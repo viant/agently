@@ -222,7 +222,7 @@ it('keeps Manage Workspace available when DS2 applications are unavailable', asy
   expect(manage).toHaveBeenCalledOnce();
 });
 
-it('retains the compact DS2 Chat drawer dismissal and return focus', async () => {
+it.each(['chat','workspaces'])('retains the compact DS2 %s drawer dismissal and return focus', async section => {
   appearance.themeId = 'design-system-2';
   const payload = layoutPayload({applications: []});
   payload.layout.left.navigation.presentation = 'sections';
@@ -233,14 +233,14 @@ it('retains the compact DS2 Chat drawer dismissal and return focus', async () =>
   opener.focus();
   const onDismiss = vi.fn();
   const returnFocusRef = {current: opener};
-  const props = {section:'chat', drawerMode:true, onDismiss, returnFocusRef};
+  const props = {section, drawerMode:true, onDismiss, returnFocusRef};
   const mounted = render(<WorkspaceSidebar {...props} drawerHidden/>);
   await waitFor(() => expect(document.querySelector('.app-layout-sidebar.is-sections')).not.toBeNull());
   expect(document.querySelector('.app-layout-sidebar').hidden).toBe(true);
   expect(screen.queryByRole('dialog', {name:'Navigation'})).toBeNull();
   mounted.rerender(<WorkspaceSidebar {...props} drawerHidden={false}/>);
   expect(screen.getByRole('dialog', {name:'Navigation'})).not.toBeNull();
-  expect(document.activeElement).toBe(screen.getByRole('button', {name:'Chat', exact:true}));
+  expect(document.activeElement).toBe(screen.getByRole('button', {name:section === 'chat' ? 'Chat' : 'Workspaces', exact:true}));
   fireEvent.keyDown(document.activeElement, {key:'Escape'});
   expect(onDismiss).toHaveBeenCalledOnce();
   mounted.rerender(<WorkspaceSidebar {...props} drawerHidden/>);

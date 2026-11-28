@@ -638,7 +638,6 @@ export default function Root() {
   const [sectionNavigation, setSectionNavigation] = useState(null);
   const [appSection, setAppSection] = useState('chat');
   const workspaceThemeId = useWorkspaceStyle()?.state.themeId;
-  const fixedNavigation = workspaceThemeId === 'design-system-2' && sectionNavigation && appSection === 'workspaces';
   const [sectionDestination, setSectionDestination] = useState('');
   const [sectionView, setSectionView] = useState(null);
   const [brandMount, setBrandMount] = useState(null);
@@ -671,6 +670,7 @@ export default function Root() {
     if (typeof window === 'undefined') return false;
     return isCompactShellViewport(window.innerWidth);
   });
+  const fixedNavigation = workspaceThemeId === 'design-system-2' && sectionNavigation && appSection === 'workspaces' && !isCompactShell;
   const resizeStateRef = useRef(null);
   const workspaceResizeStateRef = useRef(null);
   const sidebarOpenRef = useRef(isSidebarOpen);

@@ -62,7 +62,7 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
   const workspaceStyle = useWorkspaceStyle();
   const themeId = workspaceStyle?.state.themeId;
   const fixedRail = themeId === 'design-system-2';
-  const fixedSecondary = fixedRail && section === 'workspaces';
+  const fixedSecondary = fixedRail && section === 'workspaces' && !drawerMode;
   const nextColorMode = workspaceStyle?.state.mode === 'dark' ? 'light' : 'dark';
   const colorModeAction = `Switch to ${nextColorMode} mode`;
   const navigationIcon = (icon, fallback = 'lucide:folder') => {

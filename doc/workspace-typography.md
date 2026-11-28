@@ -923,3 +923,10 @@ from keyboard navigation; a status announces appearance loading. Ready controls
 retain their component-owned semantics and focus recipes. Theme loading does not
 add a focus or input-modality listener. Check pointer and Tab/Shift+Tab navigation
 in both color modes and preserve other themes' native focus behavior.
+
+
+At the existing compact-shell breakpoint, Design System 2.0 reuses the native
+navigation drawer for Workspaces as well as Chat. Desktop keeps its fixed rails.
+Opening and dismissing the drawer retains native focus return and leaves the
+active table and its pending draft mounted. Use the same shared table-edit
+review and inset keyboard focus policy in both color modes.
