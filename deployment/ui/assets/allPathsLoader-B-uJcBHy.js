@@ -1,0 +1,2 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/forge-reporting-DqARZnWd.js","assets/forge-reporting-CK4ccgQv.css"])))=>i.map(i=>d[i]);
+import{_ as n}from"./forge-reporting-DqARZnWd.js";const _=async(t,a)=>{const{getIconPaths:o}=await n(async()=>{const{getIconPaths:r}=await import("./forge-reporting-DqARZnWd.js").then(e=>e.hm);return{getIconPaths:r}},__vite__mapDeps([0,1]));return o(t,a)};export{_ as allPathsLoader};
