@@ -8,8 +8,10 @@ import {saveBrowserWorkspaceVisibility,workspaceVisibilityScope,workspaceApplica
 const openWindow = vi.fn();
 const getAuthMeSilently = vi.fn();
 const sidebarRender = vi.fn();
+const appearance = {themeId: 'baseline'};
 
 vi.mock('../services/agentlyClient', () => ({ getAuthMeSilently }));
+vi.mock('./WorkspaceStyleProvider.jsx', () => ({useWorkspaceStyle: () => ({state: appearance})}));
 vi.mock('../services/httpClient', async () => {
  const original=await vi.importActual('../services/httpClient');
  return {...original,request:vi.fn((path,options)=>path==='/v1/api/me/preferences'?Promise.resolve({workspace:{}}):original.request(path,options))};
@@ -20,7 +22,8 @@ vi.mock('./Sidebar', () => ({ default: props => {sidebarRender(props); return <d
 vi.mock('forge/components', async () => {
   const {default: Typography, typographyProps} = await import('forge/components/Typography.jsx');
   const {default: Icon} = await import('forge/components/Icon.jsx');
-  return {Typography, typographyProps, Icon};
+  const {default: Button} = await import('forge/components/Button.jsx');
+  return {Typography, typographyProps, Icon, Button};
 });
 vi.mock('forge/core', async () => {
   const {signal} = await import('@preact/signals-react');
@@ -41,6 +44,7 @@ afterAll(() => {
 });
 
 beforeEach(() => {
+  appearance.themeId = 'baseline';
   cleanup?.();
   window.localStorage.clear();
   openWindow.mockReset();
@@ -50,6 +54,309 @@ beforeEach(() => {
   windowSignals.getFormSignal.mockReset().mockReturnValue({value: {}});
   getAuthMeSilently.mockReset().mockResolvedValue({ subject: 'menu-test-user' });
   vi.stubGlobal('fetch', vi.fn());
+});
+
+it('keeps DS2 categories and additional application menus without a workspace switcher or personal entry', async () => {
+  appearance.themeId = 'design-system-2';
+  request.mockResolvedValueOnce({workspace:{enabled:true}});
+  const payload = layoutPayload({applications: [
+    {id: 'first', title: 'First workspace', icon: 'application', menus: [{id: 'records', title: 'Records', children: [{id: 'list', title: 'Record list', action: {type: 'window', windowKey: 'recordList'}}]}]},
+    {id: 'second', title: 'Second workspace', icon: 'chart', menus: [{id: 'history', title: 'Report history', action: {type: 'window', windowKey: 'reportHistory'}}]},
+  ]});
+  payload.layout.left.navigation.presentation = 'sections';
+  fetch.mockResolvedValue(response(payload));
+  const manage = vi.fn();
+  render(<WorkspaceSidebar section="workspaces" onManageWorkspace={manage}/>);
+  const category = await screen.findByRole('button', {name: 'Records'});
+  expect(category.closest('.app-secondary-rail-items')).not.toBeNull();
+  expect(screen.queryByRole('button', {name: 'First workspace', exact: true})).toBeNull();
+  expect(screen.queryByRole('button', {name: 'My workspace', exact: true})).toBeNull();
+  expect(screen.queryByRole('menu', {name: 'Applications'})).toBeNull();
+  expect([...document.querySelectorAll('.app-secondary-rail-footer button')].map(button => button.getAttribute('aria-label')))
+    .toEqual(['Switch to dark mode', 'Manage Workspace', 'Reload navigation']);
+  fireEvent.click(screen.getByRole('button', {name: 'Manage Workspace'}));
+  expect(manage).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole('button', {name: 'Second workspace'}));
+  expect(screen.getByRole('button', {name: 'Records'})).not.toBeNull();
+  expect([...document.querySelectorAll('.app-section-navigation svg')].every(icon => icon.classList.contains('lucide'))).toBe(true);
+  expect((await screen.findByRole('menuitem', {name: 'Report history'})).querySelector('svg')).toBeNull();
+});
+
+it.each(['agently.personal-workspace','second'])('keeps the primary DS2 categories after restoring the previous %s collection', async activeApp => {
+  appearance.themeId = 'design-system-2';
+  request.mockResolvedValueOnce({workspace:{enabled:true,presentation:'tiles'}});
+  const payload=layoutPayload({applications:[
+    {id:'first',title:'First workspace',menus:[{id:'records',title:'Records',action:{type:'window',windowKey:'records'}}]},
+    {id:'second',title:'Second workspace',menus:[{id:'reports',title:'Original report',action:{type:'report',resourceUri:'report://example/summary'}}]},
+  ]});
+  payload.layout.left.navigation.presentation='sections';
+  window.localStorage.setItem('agently.layoutPreferences.v1:'+JSON.stringify([payload.workspaceId,'menu-test-user',payload.layout.id]),JSON.stringify({activeApp}));
+  fetch.mockResolvedValue(response(payload));
+  render(<WorkspaceSidebar section="workspaces"/>);
+  expect(await screen.findByRole('button',{name:'Records',exact:true})).toBeTruthy();
+  expect(screen.getByRole('button',{name:'Second workspace',exact:true})).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'First workspace',exact:true})).toBeNull();
+  expect(screen.queryByRole('button',{name:'My workspace',exact:true})).toBeNull();
+  expect(screen.queryByRole('button',{name:'Open My workspace tiles',exact:true})).toBeNull();
+});
+
+it('shows even a single destination in the additional application hover menu on the DS2 rail', async () => {
+  appearance.themeId = 'design-system-2';
+  const payload = layoutPayload({applications: [
+    {id:'primary',title:'Primary workspace',menus:[]},
+    {id:'analysis',title:'Analysis workspace',providerIdentity:'analysis-owner',menus:[
+      {id:'summary',title:'Original summary',action:{type:'report',resourceUri:'report://analysis/summary',parameters:{Period:'month'}}},
+    ]},
+  ]});
+  const original = JSON.stringify(payload);
+  payload.layout.left.navigation.presentation = 'sections';
+  fetch.mockResolvedValue(response(payload));
+  const onSectionChange = vi.fn();
+  render(<WorkspaceSidebar section="workspaces" onSectionChange={onSectionChange}/>);
+  const entry = await screen.findByRole('button',{name:'Analysis workspace',exact:true});
+  expect(entry.closest('.app-secondary-rail-items')).not.toBeNull();
+  expect(screen.queryByRole('menu',{name:'Applications'})).toBeNull();
+  fireEvent.mouseEnter(entry);
+  fireEvent.mouseEnter(entry.parentElement);
+  const option = await screen.findByRole('menuitem',{name:'Original summary',exact:true});
+  expect(onSectionChange).not.toHaveBeenCalled();
+  fireEvent.click(option);
+  expect(onSectionChange).toHaveBeenCalledWith('workspaces','["analysis","summary"]');
+  expect(payload.layout.applications[1].menus[0].action).toEqual(JSON.parse(original).layout.applications[1].menus[0].action);
+});
+
+it('uses the existing flyout for additional application menus and retains disabled destinations', async () => {
+  appearance.themeId = 'design-system-2';
+  const payload = layoutPayload({applications: [
+    {id:'primary',title:'Primary workspace',menus:[]},
+    {id:'review',title:'Review workspace',menus:[
+      {id:'locked',title:'Unavailable record',disabled:true,action:{type:'window',windowKey:'locked'}},
+      {id:'records',title:'Available records',action:{type:'window',resourceUri:'window://review/records',providerIdentity:'review-owner'}},
+    ]},
+  ]});
+  payload.layout.left.navigation.presentation = 'sections';
+  fetch.mockResolvedValue(response(payload));
+  const onSectionChange = vi.fn();
+  render(<WorkspaceSidebar section="workspaces" onSectionChange={onSectionChange}/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Review workspace',exact:true}));
+  const locked = await screen.findByRole('menuitem',{name:'Unavailable record',exact:true});
+  expect(locked.getAttribute('aria-disabled')).toBe('true');
+  fireEvent.click(locked);
+  expect(onSectionChange).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('menuitem',{name:'Available records',exact:true}));
+  expect(onSectionChange).toHaveBeenCalledWith('workspaces','["review","records"]');
+});
+
+it('renders multiple metadata-owned application entries and every option in a larger native menu', async () => {
+  appearance.themeId = 'design-system-2';
+  const options=Array.from({length:24},(_,index)=>({id:`option-${index}`,title:`Collection option ${index+1}`,action:{type:'window',windowKey:`collectionWindow${index}`}}));
+  const payload=layoutPayload({applications:[
+    {id:'primary',title:'Primary collection',menus:[{id:'records',title:'Records',action:{type:'window',windowKey:'records'}}]},
+    {id:'analysis',title:'Analysis collection',icon:'lucide:chart-no-axes-combined',menus:options},
+    {id:'research',title:'Research collection',icon:'lucide:flask-conical',menus:[{id:'research',title:'Research records',action:{type:'window',windowKey:'research'}}]},
+    {id:'future',title:'Future collection',icon:'not-installed',menus:[{id:'future',title:'Future records',action:{type:'window',windowKey:'future'}}]},
+  ]});
+  payload.layout.left.navigation.presentation='sections';
+  const original=JSON.stringify(payload.layout.applications);
+  fetch.mockResolvedValue(response(payload));
+  const change=vi.fn();
+  render(<WorkspaceSidebar section="workspaces" onSectionChange={change}/>);
+  const analysis=await screen.findByRole('button',{name:'Analysis collection',exact:true});
+  expect(analysis.querySelector('svg.lucide-chart-no-axes-combined')).not.toBeNull();
+  expect(screen.getByRole('button',{name:'Research collection',exact:true}).querySelector('svg.lucide-flask-conical')).not.toBeNull();
+  expect(screen.getByRole('button',{name:'Future collection',exact:true}).querySelector('svg.lucide-layout-grid')).not.toBeNull();
+  fireEvent.mouseEnter(analysis);
+  fireEvent.mouseEnter(analysis.parentElement);
+  const menu=await screen.findByRole('menu',{name:'Analysis collection',exact:true});
+  expect([...menu.querySelectorAll('[role="menuitem"]')].map(option=>option.textContent)).toEqual(options.map(option=>option.title));
+  expect(change).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('menuitem',{name:'Collection option 24',exact:true}));
+  expect(change).toHaveBeenCalledWith('workspaces','["analysis","option-23"]');
+  expect(JSON.stringify(payload.layout.applications)).toBe(original);
+});
+
+it('removes revoked direct applications from the DS2 rail on the native layout refresh', async () => {
+  appearance.themeId = 'design-system-2';
+  const initial = layoutPayload({applications:[
+    {id:'primary',title:'Primary workspace',menus:[]},
+    {id:'optional',title:'Optional workspace',menus:[{id:'records',title:'Optional records',action:{type:'window',windowKey:'optionalRecords'}}]},
+  ]});
+  initial.layout.left.navigation.presentation = 'sections';
+  initial.layoutRevision = 'before-revocation';
+  const next = structuredClone(initial);
+  next.layout.applications.pop();
+  next.layoutRevision = 'after-revocation';
+  fetch.mockResolvedValueOnce(response(initial)).mockResolvedValue(response(next));
+  render(<WorkspaceSidebar section="workspaces"/>);
+  await screen.findByRole('button',{name:'Optional workspace',exact:true});
+  await act(async()=>window.dispatchEvent(new Event('focus')));
+  await waitFor(()=>expect(screen.queryByRole('button',{name:'Optional workspace',exact:true})).toBeNull());
+  expect(screen.getByRole('button',{name:'Overview',exact:true})).not.toBeNull();
+  expect(screen.queryByRole('button',{name:'Primary workspace',exact:true})).toBeNull();
+});
+
+it.each(['baseline','legacy'])('keeps additional applications in the native %s application tabs', async themeId => {
+  appearance.themeId = themeId;
+  const payload = layoutPayload({applications:[
+    {id:'primary',title:'Primary workspace',menus:[]},
+    {id:'optional',title:'Optional workspace',menus:[{id:'records',title:'Optional records',action:{type:'window',windowKey:'optionalRecords'}}]},
+  ]});
+  payload.layout.left.navigation.presentation = 'sections';
+  fetch.mockResolvedValue(response(payload));
+  render(<WorkspaceSidebar section="workspaces"/>);
+  expect(await screen.findByRole('tab',{name:'Optional workspace',exact:true})).not.toBeNull();
+  expect(screen.queryByRole('button',{name:'Optional workspace',exact:true})).toBeNull();
+});
+
+it('keeps Manage Workspace available when DS2 applications are unavailable', async () => {
+  appearance.themeId = 'design-system-2';
+  const payload=layoutPayload({applications: []});
+  payload.layout.left.navigation.presentation='sections';
+  fetch.mockResolvedValue(response(payload));
+  const manage=vi.fn();
+  render(<WorkspaceSidebar section="workspaces" onManageWorkspace={manage}/>);
+  await waitFor(() => expect(document.querySelector('.app-secondary-rail-footer')).not.toBeNull());
+  const button=screen.getByRole('button', {name:'Manage Workspace'});
+  expect(button.closest('.app-secondary-rail-footer')).not.toBeNull();
+  fireEvent.click(button);
+  expect(manage).toHaveBeenCalledOnce();
+});
+
+it.each(['chat','workspaces'])('retains the compact DS2 %s drawer dismissal and return focus', async section => {
+  appearance.themeId = 'design-system-2';
+  const payload = layoutPayload({applications: []});
+  payload.layout.left.navigation.presentation = 'sections';
+  fetch.mockResolvedValue(response(payload));
+  const opener = document.createElement('button');
+  opener.textContent = 'Open navigation';
+  document.body.appendChild(opener);
+  opener.focus();
+  const onDismiss = vi.fn();
+  const returnFocusRef = {current: opener};
+  const props = {section, drawerMode:true, onDismiss, returnFocusRef};
+  const mounted = render(<WorkspaceSidebar {...props} drawerHidden/>);
+  await waitFor(() => expect(document.querySelector('.app-layout-sidebar.is-sections')).not.toBeNull());
+  expect(document.querySelector('.app-layout-sidebar').hidden).toBe(true);
+  expect(screen.queryByRole('dialog', {name:'Navigation'})).toBeNull();
+  mounted.rerender(<WorkspaceSidebar {...props} drawerHidden={false}/>);
+  expect(screen.getByRole('dialog', {name:'Navigation'})).not.toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('button', {name:section === 'chat' ? 'Chat' : 'Workspaces', exact:true}));
+  fireEvent.keyDown(document.activeElement, {key:'Escape'});
+  expect(onDismiss).toHaveBeenCalledOnce();
+  mounted.rerender(<WorkspaceSidebar {...props} drawerHidden/>);
+  expect(screen.queryByRole('dialog', {name:'Navigation'})).toBeNull();
+  expect(document.querySelector('.app-layout-sidebar').hidden).toBe(true);
+  expect(document.activeElement).toBe(opener);
+  opener.remove();
+});
+
+function contextApplicationPayload() {
+  const payload=layoutPayload({applications:[
+    {id:'records-app',title:'Records workspace',scope:{keys:['entityId']},menus:[
+      {id:'reports',title:'Reports',children:[{id:'summary',title:'Record summary',action:{type:'window',windowKey:'recordSummary',parameterBindings:{Entity:{from:'entityId',optional:true}}}}]},
+    ]},
+    {id:'review-app',title:'Review workspace',icon:'chart',providerIdentity:'review-provider',scope:{keys:['entityId','entityName']},menus:[
+      {id:'entities',title:'Entity',scopeLabelKey:'entityName',action:{type:'window',resourceUri:'window://review/entities',providerIdentity:'review-provider',parameters:{Chooser:true},parameterBindings:{Entity:{from:'entityId',optional:true}}}},
+    ]},
+  ]});
+  payload.layout.left.navigation.presentation='sections';
+  return payload;
+}
+
+it('opens another application context selector from its DS2 menu while retaining collection and native scope ownership', async () => {
+  appearance.themeId='design-system-2';
+  const {applicationScope}=await import('../services/applicationScope');
+  applicationScope.clear();
+  const payload=contextApplicationPayload();
+  fetch.mockResolvedValue(response(payload));
+  openWindow.mockImplementation((key,title,refs,options)=>{
+    const entry={windowId:`opened-${key}`,windowKey:key,parameters:options.parameters};
+    windowSignals.activeWindows.value=[...windowSignals.activeWindows.value,entry];
+    return entry;
+  });
+  windowSignals.activeWindows.value=[{windowId:'foreign-context',parameters:{entityId:999}}];
+  windowSignals.selectedWindowId.value='foreign-context';
+  function RoutedSidebar() {
+    const [destination,setDestination]=useState('');
+    return <WorkspaceSidebar section="workspaces" destination={destination} onSectionChange={(_,next='')=>setDestination(next)}/>;
+  }
+  render(<RoutedSidebar/>);
+  const link=await screen.findByRole('button',{name:'Review workspace',exact:true});
+  const primaryGroup=screen.getByRole('button',{name:'Reports',exact:true});
+  expect(primaryGroup.compareDocumentPosition(link)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  fireEvent.click(link);
+  fireEvent.click(await screen.findByRole('menuitem',{name:'Entity',exact:true}));
+  await waitFor(()=>expect(openWindow).toHaveBeenCalledWith('window://review/entities','Entity',[],expect.objectContaining({parameters:{Chooser:true},providerIdentity:'review-provider',region:'app.section'})));
+  expect(screen.getByRole('button',{name:'Reports',exact:true})).toBeTruthy();
+  expect(screen.getByRole('button',{name:'Review workspace',exact:true}).getAttribute('aria-current')).toBe('true');
+  expect(screen.getByLabelText('Records workspace navigation')).toBeTruthy();
+  await act(async()=>applicationScope.set({identity:{windowId:'opened-window://review/entities'}},{entityId:12,entityName:'Example entity'}));
+  expect(applicationScope.inputs(payload.layout.applications[1]).entityId).toBe(12);
+  expect(applicationScope.inputs(payload.layout.applications[0]).entityId).toBeUndefined();
+  await waitFor(()=>expect(fetch.mock.calls.some(([url])=>String(url).includes('applicationId=review-app'))).toBe(true));
+  fireEvent.click(screen.getByRole('button',{name:'Reports',exact:true}));
+  fireEvent.click(await screen.findByRole('menuitem',{name:'Record summary',exact:true}));
+  await waitFor(()=>expect(openWindow).toHaveBeenLastCalledWith('recordSummary','Record summary',[],expect.objectContaining({parameters:{}})));
+  expect(screen.getByRole('button',{name:'Review workspace',exact:true}).getAttribute('aria-current')).toBeNull();
+  applicationScope.clear();
+});
+
+it.each(['application','selector'])('retains the native disabled state of the %s in a DS2 context shortcut',async owner=>{
+  appearance.themeId='design-system-2';
+  const payload=contextApplicationPayload();
+  if(owner==='application')payload.layout.applications[1].disabled=true;
+  else payload.layout.applications[1].menus[0].disabled=true;
+  fetch.mockResolvedValue(response(payload));
+  const change=vi.fn();
+  render(<WorkspaceSidebar section="workspaces" onSectionChange={change}/>);
+  const link=await screen.findByRole('button',{name:'Review workspace',exact:true});
+  expect(link.disabled).toBe(owner==='application');
+  fireEvent.click(link);
+  if(owner==='selector') {
+    const option=await screen.findByRole('menuitem',{name:'Entity',exact:true});
+    expect(option.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(option);
+  }
+  expect(change).not.toHaveBeenCalled();
+  expect(openWindow).not.toHaveBeenCalled();
+});
+
+it('honors hidden context menus instead of exposing a second path through a DS2 application shortcut',async()=>{
+  appearance.themeId='design-system-2';
+  const payload=contextApplicationPayload();
+  request.mockResolvedValueOnce({workspace:{hiddenMenus:[JSON.stringify(['review-provider','review-app','entities'])]}});
+  fetch.mockResolvedValue(response(payload));
+  render(<WorkspaceSidebar section="workspaces"/>);
+  await screen.findByRole('button',{name:'Reports',exact:true});
+  await waitFor(()=>expect(screen.queryByRole('button',{name:'Review workspace',exact:true})).toBeNull());
+  expect(screen.queryByRole('button',{name:'Records workspace',exact:true})).toBeNull();
+  expect(screen.queryByRole('menu',{name:'Applications',exact:true})).toBeNull();
+});
+
+it('uses workspace theme defaults for rail and flyout names and restores original names in other profiles', async () => {
+  appearance.themeId = 'design-system-2';
+  const payload = layoutPayload({applications: [{id:'example',providerIdentity:'example-provider',title:'Example',menus:[
+    {id:'group',title:'Original group',children:[{id:'records',title:'Record list',action:{type:'window',windowKey:'recordList'}}]},
+    {id:'people',title:'Original people',action:{type:'window',windowKey:'peopleList'}},
+  ]}]});
+  payload.layout.left.navigation.presentation = 'sections';
+  payload.layout.left.navigation.labelsByTheme = {'design-system-2':{
+    '["example-provider","example","group"]':'Records',
+    '["example-provider","example","people"]':'People',
+  }};
+  fetch.mockResolvedValue(response(payload));
+  const onSectionChange=vi.fn();
+  const mounted=render(<WorkspaceSidebar section="workspaces" onSectionChange={onSectionChange}/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Records',exact:true}));
+  expect(screen.getByText('Records',{selector:'.forge-navigation-flyout-heading'})).not.toBeNull();
+  fireEvent.click(await screen.findByRole('menuitem',{name:'Record list',exact:true}));
+  expect(onSectionChange).toHaveBeenCalledWith('workspaces','["example","group","records"]');
+  expect(screen.getByRole('button',{name:'People',exact:true})).not.toBeNull();
+  appearance.themeId='baseline';
+  mounted.rerender(<WorkspaceSidebar section="workspaces" onSectionChange={onSectionChange}/>);
+  expect(screen.getByRole('button',{name:'Original group',exact:true})).not.toBeNull();
+  expect(screen.getByRole('button',{name:'Original people',exact:true})).not.toBeNull();
+  expect(screen.queryByRole('button',{name:'People',exact:true})).toBeNull();
 });
 
 function response(payload, status = 200) {

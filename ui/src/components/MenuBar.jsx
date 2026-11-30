@@ -4,9 +4,11 @@ import {ReviewTable} from 'forge/components';
 import { openLayoutURL } from './layoutNavigation';
 import { resolveBrandLogoSrc, resolveBrandMonogram, resolveStartupAuthAction, openWindow, APPROVALS_PAGE_SIZE, paginateApprovalItems, normalizeQueueApprovalDialog, extractSchemaDefaultValues, findApprovalItemById, resolveReturnFocusTarget, restoreReturnFocusTarget, nextApprovalDialogFocusReturn } from './menuBarHelpers';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {useNavigate} from 'react-router-dom';
 import {createPortal} from 'react-dom';
 import {Icon as SharedIcon, Typography, SelectControl, typographyProps} from 'forge/components';
 import {ShellIconButton, ShellLocation} from './ShellHeader.jsx';
+import {useWorkspaceStyle} from './WorkspaceStyleProvider';
 import { Button, Dialog, Spinner, Tooltip } from '@blueprintjs/core';
 import { activeWindows, getWindowContext, selectedTabId, selectedWindowId } from 'forge/core';
 import SchemaBasedForm from 'forge/widgets/SchemaBasedForm.jsx';
@@ -52,11 +54,14 @@ export default function MenuBar({
   heading = 'New Chat',
   history,
   viewerHeaderRef,
+  chatHeaderRef,
   viewerVisible = false,
   viewerExpanded = false,
   sidebarCollapsed = false,
   compactNavigation = false,
 }) {
+  const navigate = useNavigate();
+  const themed = useWorkspaceStyle()?.state.themeId === 'design-system-2';
   const {
     items = [],
     pendingCount = 0,
@@ -388,7 +393,7 @@ export default function MenuBar({
           <div className={`app-user-menu${sectionNavigation ? ' is-document' : ''}`} {...(sectionNavigation ? typographyProps('body') : {})} id="app-user-menu" data-testid="user-menu" role="menu">
             {user?.email ? <div className="app-user-menu-email">{user.email}</div> : null}
             {compactViewerUtilities ? renderUtilityActions(true) : null}
-            {sectionNavigation && !compactNavigation ? <Button minimal role="menuitem" icon={<SharedIcon name="lucide:menu"/>}
+            {sectionNavigation && !compactNavigation && onToggleSidebar ? <Button minimal role="menuitem" icon={<SharedIcon name="lucide:menu"/>}
               {...typographyProps('label')} text={sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'}
               onClick={() => {setUserMenuOpen(false); onToggleSidebar?.();}} className="app-navigation-collapse"/> : null}
             <Button
@@ -399,7 +404,7 @@ export default function MenuBar({
               className="app-user-menu-settings"
               data-testid="ui-settings-link"
               role="menuitem"
-              onClick={() => { setUserMenuOpen(false); window.location.href = uiSettingsHref(); }}
+              onClick={() => { setUserMenuOpen(false); navigate(uiSettingsHref()); }}
             />
             <Button
               minimal
@@ -433,6 +438,7 @@ export default function MenuBar({
         </div>}
         {!brandMount ? <div className="app-topbar-divider" /> : null}
         {sectionNavigation ? <ShellLocation sidebarCollapsed={sidebarCollapsed} compact={compactNavigation} title={heading} history={history} onToggleNavigation={onToggleSidebar} navigationRef={sidebarToggleRef}/> : null}
+        {sectionNavigation && themed && chatHeaderRef ? <div className="app-shell-chat-controls" ref={chatHeaderRef}/> : null}
         {!compactViewerUtilities ? renderUtilityActions() : null}
       </div>
       {sectionNavigation ? <div className="app-shell-viewer-header" ref={viewerHeaderRef}/> : null}

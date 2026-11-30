@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import './requestLifecycle.contract.test.jsx';
+import {MemoryRouter} from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
-import { activeWindows, selectedWindowId, selectedTabId } from 'forge/core';
+import { activeWindows, selectedWindowId, selectedTabId, getMetadataSignal } from 'forge/core';
 import { MAIN_CHAT_WINDOW_ID, CHAT_WINDOW_KEY, openConversationInMainWindow, setScopedActiveSurface, setScopedWorkspaceSelection, setScopedWorkspaceState } from '../services/conversationWindow.js';
 
 import {
@@ -544,6 +545,18 @@ describe('Root window selection helpers', () => {
     expect(resolveMainWindowCloseConversationId(null)).toBe('');
   });
 
+  it('uses an authored constant title before records load instead of the selector route label', () => {
+    const windowId = 'authored-title-example';
+    const metadata = getMetadataSignal(windowId);
+    const previous = metadata.peek();
+    try {
+      metadata.value = {window:{titleBinding:{dataSourceRef:'records',template:'Records'}}};
+      expect(resolveMainWindowHeaderTitle({windowId,windowKey:'recordPicker',windowTitle:'Context selector'})).toBe('Records');
+    } finally {
+      metadata.value = previous;
+    }
+  });
+
   it('shows the main window header only for non-chat windows with a title', () => {
     expect(resolveMainWindowHeaderTitle({ windowTitle: 'Runs', windowKey: 'schedule/history' })).toBe('Runs');
     expect(resolveMainWindowHeaderTitle({ windowKey: 'schedule' })).toBe('schedule');
@@ -896,7 +909,7 @@ it('keeps phone viewer utilities available in the account menu and dismisses the
   const setOpen=vi.fn(),onNativeAction=vi.fn();
   const host=document.createElement('div');document.body.append(host);const root=createRoot(host);globalThis.IS_REACT_ACT_ENVIRONMENT=true;
   try {
-    await React.act(async()=>{root.render(React.createElement(MenuBar,{sectionNavigation:true,compactNavigation:true,viewerVisible:true,conversationId:'example-conversation',approvals:{items:[],open:false,setOpen},onNativeAction}));});
+    await React.act(async()=>{root.render(React.createElement(MemoryRouter,null,React.createElement(MenuBar,{sectionNavigation:true,compactNavigation:true,viewerVisible:true,conversationId:'example-conversation',approvals:{items:[],open:false,setOpen},onNativeAction})));});
     expect(host.querySelector('[data-testid="approval-bell"]')).toBeNull();
     await React.act(async()=>host.querySelector('[data-testid="user-menu-btn"]').click());
     expect(host.querySelector('[data-testid="user-menu"] [data-testid="approval-bell"]').textContent).toBe('Approvals');

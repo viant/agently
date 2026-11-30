@@ -332,6 +332,18 @@ shell suites. The typography browser proof exercises the specimen at desktop and
 phone widths. Making checks merge-required remains an administrator dependency.
 
 
+### Navigation appearance menu
+
+SectionNavigation places ThemeModeMenu immediately above the account control.
+It reuses WorkspaceStyleProvider and the existing appearance preference manager
+for Light, Dark and System, including local persistence and settings synchronization.
+The shared Forge Popover prefers right-end placement so the menu bottom aligns
+with the trigger, while its native viewport containment, dismissal and focus
+return remain intact. Menu options support Arrow keys, Home and End. The control
+is unavailable until the theme catalog loads. Legacy split navigation is unchanged.
+ThemeModeMenu.test.jsx exercises the real Popover and icons in the existing
+design-system check; authenticated workspace integration remains separate evidence.
+
 ## Document shell header and viewer
 
 `MenuBar` selects the shared document header only with the existing section
@@ -857,3 +869,76 @@ In DS2, Chat defaults reuses the existing Forge SelectControl for Agent and Mode
 and the shared Skeleton while their native metadata request is pending.
 Connections uses the same Skeleton through its existing loading state. Preserve
 the original callbacks, saved preferences, loading announcements and recovery.
+
+## DS2 application navigation
+
+WorkspaceSidebar renders the current authorized layout without substituting
+reference-design labels or actions. In DS2, Overview and the first visible
+producer application's categories appear directly in the rail. Each additional
+authorized application with visible destinations follows as an icon-and-label
+entry. Keep the DSP/application switcher and the personal My workspace entry
+out of this rail; do not repeat the application collection around its categories.
+Saved collection selection continues to own native context loading but does not
+replace these primary categories. The personal workspace configuration and its
+existing resource routes remain intact, and other profiles retain their native
+application selection and personal workspace UI.
+
+Application labels and Lucide icons come from the signed-in account metadata
+after explicit personal visibility preferences. Hover opens each additional
+application's original options through NavigationFlyout, including a single
+option. Click, tap and keyboard open the same menu; only choosing an option
+follows its original route. Preserve context selectors, required inputs,
+disabled states, provider ownership, scoped routes and the original menu tree.
+Hidden or empty additional applications add no entry. Do not infer access from
+the reviewing account, hard-code available applications or guess a landing page
+from report order. Navigation appearance never grants publication or data access.
+
+The number and order of additional applications and their options come from
+native layout metadata; no product-name allowlist or fixed count is used. Each
+newly admitted application follows the same entry and menu recipe. Resolve its
+icon through the existing Lucide registry, using the existing application-icon
+fallback when a declared icon is absent or unsupported. Preserve native rail
+scrolling and viewport-safe menu placement/scrolling as collections grow; do not
+remove options to fit. Check multiple applications, long option collections,
+long names, icon fallback and access refresh independently of visual examples.
+
+Overview, unavailable destination states, category groups, Manage Workspace and
+Reload navigation retain their existing actions. Known legacy icon names use
+the matching existing Lucide glyphs in DS2. Native aria-current follows the
+actual destination; opening another menu keeps the neutral hover treatment.
+Tab/Shift+Tab reaches the visible categories and applications in rail order;
+Enter/Space opens the existing menu, arrow keys reach its available options,
+and Escape dismisses it. Reuse the native keyboard-only inset focus policy and
+existing semantic values in both modes. No alternate router, scope store,
+permission check or focus mechanism is added.
+
+### Appearance before application chrome
+
+Agently's existing workspace style provider completes its metadata and Global CSS
+load before exposing the interactive application. Its readiness follows the
+existing load promises, including stylesheet preparation and theme selection;
+it does not add a cache, assume Design System 2.0, or change preference ownership.
+The existing account/workspace-scoped selection wins when available. Unavailable
+saved themes use the catalog's configured default, and intentional unthemed
+workspaces continue to use their existing appearance after metadata resolves.
+Color-mode resolution remains owned by the same manager.
+
+The routes stay mounted but hidden during initial appearance loading and native
+sign-in recovery, preserving auth discovery and in-memory drafts. OAuth callbacks
+and the native sign-in screen must remain reachable. An initial load failure
+keeps unthemed app controls hidden and exposes the existing application recovery
+action. UI Settings uses the native router in both directions to retain the
+active provider and avoid another document/theme bootstrap.
+
+Accessibility: pending app content uses the native hidden state and is absent
+from keyboard navigation; a status announces appearance loading. Ready controls
+retain their component-owned semantics and focus recipes. Theme loading does not
+add a focus or input-modality listener. Check pointer and Tab/Shift+Tab navigation
+in both color modes and preserve other themes' native focus behavior.
+
+
+At the existing compact-shell breakpoint, Design System 2.0 reuses the native
+navigation drawer for Workspaces as well as Chat. Desktop keeps its fixed rails.
+Opening and dismissing the drawer retains native focus return and leaves the
+active table and its pending draft mounted. Use the same shared table-edit
+review and inset keyboard focus policy in both color modes.
