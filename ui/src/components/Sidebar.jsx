@@ -391,7 +391,8 @@ export default function Sidebar({ collapsed = false, onNavigate = null, onExpand
   const historyScrollRef = React.useRef(null);
   const lastAutoCursorRef = React.useRef('');
   const rowVirtualizer = useVirtualizer({
-    enabled: virtualized && !hidden,
+    // Collapsing removes the scroll element. Its offset must not survive into the replacement.
+    enabled: virtualized && !hidden && !collapsed,
     count: rows.length,
     getScrollElement: () => historyScrollRef.current,
     initialOffset: () => historyScrollRef.current?.scrollTop || 0,
