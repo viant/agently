@@ -465,11 +465,11 @@ try {
         const control = node.getBoundingClientRect();
         const glyph = icon?.getBoundingClientRect();
         const css = getComputedStyle(node);
-        return {native:node.tagName,shared:node.parentElement.classList.contains('forge-select-control'),appearance:css.appearance,padding:parseFloat(css.paddingInlineEnd),inset:glyph ? control.right-glyph.right : null,size:glyph?.width,decorative:icon?.getAttribute('aria-hidden'),pointer:icon ? getComputedStyle(icon).pointerEvents : null,height:control.height};
+        return {native:node.tagName,shared:node.parentElement.classList.contains('forge-select-control'),appearance:css.appearance,baseSelectSupported:CSS.supports('appearance','base-select'),padding:parseFloat(css.paddingInlineEnd),inset:glyph ? control.right-glyph.right : null,size:glyph?.width,decorative:icon?.getAttribute('aria-hidden'),pointer:icon ? getComputedStyle(icon).pointerEvents : null,height:control.height};
       });
       assert.equal(geometry.native, 'SELECT');
       assert.equal(geometry.shared, true, 'Settings dropdowns must use the shared select');
-      assert.equal(geometry.appearance, 'none');
+      assert.equal(geometry.appearance, geometry.baseSelectSupported ? 'base-select' : 'none', 'Settings retain the shared native popup appearance and platform fallback');
       assert.equal(geometry.padding, 32);
       assert.ok(Math.abs(geometry.inset-10)<0.1, 'Chevron must be inset from the right edge');
       assert.equal(geometry.size, 16);
