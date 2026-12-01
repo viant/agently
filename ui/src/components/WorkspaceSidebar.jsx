@@ -583,7 +583,7 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
           {error ? <div role="alert">{error}</div> : null}
         </>}>
         <div className="app-section-history" hidden={section !== 'chat'} data-section-hidden={section !== 'chat' ? '' : undefined}>
-          {historyEnabled ? <Sidebar appearance="document" hidden={drawerHidden || section !== 'chat'} searchMount={searchMount} history={history} onNavigate={onNavigate} showNewConversation={history.newConversation !== false}/> : null}
+          {historyEnabled ? <Sidebar appearance="document" hidden={drawerHidden || collapsed || section !== 'chat'} searchMount={searchMount} history={history} onNavigate={onNavigate} showNewConversation={history.newConversation !== false}/> : null}
         </div>
         {section !== 'chat' ? <>
           <div className="app-section-menu-heading"><Typography as="h2" typeRole="section">{action?.title || 'Workspaces'}</Typography>
