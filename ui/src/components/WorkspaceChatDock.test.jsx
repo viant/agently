@@ -3,10 +3,10 @@ import React, {useEffect, useState} from 'react';
 import {render, fireEvent, screen, cleanup} from '@testing-library/react';
 import {afterEach, expect, it, vi} from 'vitest';
 const theme = vi.hoisted(() => ({id: 'baseline'}));
-vi.mock('./WorkspaceStyleProvider', () => ({useWorkspaceStyle: () => ({state: {themeId: theme.id}})}));
+vi.mock('./WorkspaceStyleProvider', () => ({useWorkspaceStyle: () => ({state: {themeId: theme.id, componentSystem:theme.componentSystem,mode:theme.mode}})}));
 vi.mock('forge/components',async()=>({Button:(await import('forge/components/Button.jsx')).default, DropdownMenu:(await import('forge/components/DropdownMenu.jsx')).default}));
 import WorkspaceChatDock from './WorkspaceChatDock.jsx';
-afterEach(() => {cleanup(); theme.id = 'baseline';});
+afterEach(() => {cleanup(); theme.id = 'baseline';delete theme.componentSystem;delete theme.mode;});
 it('retains one conversation and draft across opening, closing, and leaving a workspace',()=>{
   let mounts=0;
   function Conversation(){const [value,setValue]=useState('');useEffect(()=>{mounts++;},[]);return <input aria-label="Message" value={value} onChange={event=>setValue(event.target.value)}/>;}
@@ -47,8 +47,8 @@ it('opens split chat directly from the closed launcher', () => {
   expect(chat.classList.contains('is-split')).toBe(false);
 });
 
-it('changes split position only in DS2 without replacing the conversation or draft', () => {
-  theme.id = 'design-system-2';
+it.each(['design-system-2','brand-one','brand-two'].flatMap(id=>['light','dark'].map(mode=>[id,mode])))('keeps the shared split/overlay controls and draft in %s %s', (id,mode) => {
+  Object.assign(theme,{id,mode,componentSystem:'shared'});
   let mounts = 0;
   function Conversation() {
     useEffect(() => {mounts++;}, []);
@@ -80,7 +80,7 @@ it('changes split position only in DS2 without replacing the conversation or dra
   expect(dock.style.transform).not.toContain('-16px');
   expect(screen.getByLabelText('Message')).toBe(message);
   expect(message.value).toBe('Keep my draft');
-  theme.id = 'baseline';
+  theme.id = 'baseline';delete theme.componentSystem;delete theme.mode;
   view.rerender(<WorkspaceChatDock active><Conversation/></WorkspaceChatDock>);
   expect(screen.queryByRole('button', {name: 'Chat options'})).toBeNull();
   expect(dock.dataset.chatSide).toBeUndefined();

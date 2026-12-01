@@ -1,3 +1,4 @@
+import {usesSharedDesignSystem} from 'forge/utils/componentSystem';
 import {resolveWorkspaceWindowTitle} from '../services/workspaceWindowTitle.js';
 import SplitShellFloatingWindows from './SplitShellFloatingWindows.jsx';
 import { useWorkspaceAdapters, setWorkspaceLifecycle } from '../services/useWorkspaceAdapters.js';
@@ -637,7 +638,7 @@ export default function Root() {
   const [layoutTopbarActions, setLayoutTopbarActions] = useState([]);
   const [sectionNavigation, setSectionNavigation] = useState(null);
   const [appSection, setAppSection] = useState('chat');
-  const workspaceThemeId = useWorkspaceStyle()?.state.themeId;
+  const workspaceTheme = useWorkspaceStyle()?.state;
   const [sectionDestination, setSectionDestination] = useState('');
   const [sectionView, setSectionView] = useState(null);
   const [brandMount, setBrandMount] = useState(null);
@@ -670,7 +671,7 @@ export default function Root() {
     if (typeof window === 'undefined') return false;
     return isCompactShellViewport(window.innerWidth);
   });
-  const fixedNavigation = workspaceThemeId === 'design-system-2' && sectionNavigation && appSection === 'workspaces' && !isCompactShell;
+  const fixedNavigation = usesSharedDesignSystem(workspaceTheme) && sectionNavigation && appSection === 'workspaces' && !isCompactShell;
   const resizeStateRef = useRef(null);
   const workspaceResizeStateRef = useRef(null);
   const sidebarOpenRef = useRef(isSidebarOpen);
@@ -1575,7 +1576,7 @@ export default function Root() {
               destination={sectionDestination}
               onSectionChange={shellNavigation.selectSection}
               onManageWorkspace={() => {
-                if (workspaceThemeId === 'design-system-2') { window.location.href = workspaceSettingsHref(); return; }
+                if (usesSharedDesignSystem(workspaceTheme)) { window.location.href = workspaceSettingsHref(); return; }
                 backendSelection.select('agently');shellNavigation.selectSection('chat');
                 openWorkspaceSettingsWindow(mainConversationId);setWorkspacePresentationMode('split');setActiveSurface('workspace');
               }}

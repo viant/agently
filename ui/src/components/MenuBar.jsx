@@ -1,3 +1,4 @@
+import {usesSharedDesignSystem} from 'forge/utils/componentSystem';
 import {Icon as UnifiedIcon} from 'forge/components';
 import RequestReviewDialog, {ReviewAction,reviewDecisionError} from './RequestReviewDialog.jsx';
 import {ReviewTable} from 'forge/components';
@@ -61,7 +62,7 @@ export default function MenuBar({
   compactNavigation = false,
 }) {
   const navigate = useNavigate();
-  const themed = useWorkspaceStyle()?.state.themeId === 'design-system-2';
+  const themed = usesSharedDesignSystem(useWorkspaceStyle()?.state);
   const {
     items = [],
     pendingCount = 0,

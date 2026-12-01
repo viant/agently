@@ -57,7 +57,7 @@ export function showToast(message, { intent = 'danger', key = '', ttlMs = 4200 }
   if (now - seenAt < TOAST_DEDUP_MS) return;
   recentToasts.set(dedupeKey, now);
 
-  const themeRoot = document.querySelector?.('.agently-application[data-agently-theme="design-system-2"]');
+  const themeRoot = document.querySelector?.('.agently-application[data-agently-component-system="shared"]');
   if (themeRoot) {
     let dismissed = false;
     let dismissNative;

@@ -1,3 +1,4 @@
+import {usesSharedDesignSystem} from 'forge/utils/componentSystem';
 import React, {useId, useRef, useState, useEffect, useLayoutEffect, useCallback} from 'react';
 import Draggable from 'react-draggable';
 import {Button} from 'forge/components';
@@ -8,12 +9,12 @@ import './workspaceChatDock.css';
 // Presentation changes never remount the existing conversation or its draft.
 export default function WorkspaceChatDock({active, children, onOpen}) {
   const [expanded,setExpanded]=useState(false),[mode,setMode]=useState('overlay');
-  const isDesignSystem2 = useWorkspaceStyle()?.state.themeId === 'design-system-2';
+  const sharedDesignSystem = usesSharedDesignSystem(useWorkspaceStyle()?.state);
   const [side, setSide] = useState('left');
   const [position, setPosition] = useState({x: 0, y: 0});
   const [bounds, setBounds] = useState(false);
   const positionRef = useRef(position);
-  const movable = isDesignSystem2 && active && expanded && mode === 'overlay';
+  const movable = sharedDesignSystem && active && expanded && mode === 'overlay';
   const id=useId(),content=useRef(null);
   const moveTo = useCallback(next => {
     positionRef.current = next;
@@ -69,10 +70,10 @@ export default function WorkspaceChatDock({active, children, onOpen}) {
   };
   return <>
     {active && !expanded && <div className="app-workspace-chat-toggle" role="group" aria-label="Open workspace chat">
-      <Button variant="secondary" icon="lucide:message-square" title={isDesignSystem2 ? 'Overlay Chat' : 'Open overlay chat'}
-        aria-controls={id} aria-expanded={false} onClick={() => openChat('overlay')}>{isDesignSystem2 ? 'Overlay Chat' : 'Chat'}</Button>
-      <Button variant="secondary" icon="lucide:panel-right" className="app-chat-left-toggle" aria-label={isDesignSystem2 ? 'Split Chat' : 'Open chat in split view'}
-        title={isDesignSystem2 ? 'Split Chat' : 'Open chat in split view'} aria-controls={id} onClick={() => openChat('split')}>{isDesignSystem2 ? 'Split Chat' : null}</Button>
+      <Button variant="secondary" icon="lucide:message-square" title={sharedDesignSystem ? 'Overlay Chat' : 'Open overlay chat'}
+        aria-controls={id} aria-expanded={false} onClick={() => openChat('overlay')}>{sharedDesignSystem ? 'Overlay Chat' : 'Chat'}</Button>
+      <Button variant="secondary" icon="lucide:panel-right" className="app-chat-left-toggle" aria-label={sharedDesignSystem ? 'Split Chat' : 'Open chat in split view'}
+        title={sharedDesignSystem ? 'Split Chat' : 'Open chat in split view'} aria-controls={id} onClick={() => openChat('split')}>{sharedDesignSystem ? 'Split Chat' : null}</Button>
     </div>}
     <Draggable nodeRef={content} disabled={!movable} handle=".app-workspace-chat-controls"
       cancel="button, a, input, select, textarea, [role=button]" bounds={bounds}
@@ -80,15 +81,15 @@ export default function WorkspaceChatDock({active, children, onOpen}) {
       positionOffset={active && mode === 'overlay' ? {x: '-50%', y: 0} : undefined}
       onStart={measureBounds} onDrag={(_, next) => moveTo({x: next.x, y: next.y})}>
     <div ref={content} id={id} className={`app-workspace-chat-dock${active ? ` is-${mode}` : ''}`} data-forge-component="chat-dock"
-      data-chat-side={isDesignSystem2 ? side : undefined}
+      data-chat-side={sharedDesignSystem ? side : undefined}
       data-expanded={active?expanded:undefined} role={active?'region':undefined} aria-label={active?'Workspace chat':undefined}
       style={active&&!expanded?{display:'none'}:undefined}>
       {active&&expanded&&<div className="app-workspace-chat-controls" data-movable={movable || undefined}
-        data-chat-options={isDesignSystem2 || undefined}
+        data-chat-options={sharedDesignSystem || undefined}
         tabIndex={movable ? 0 : undefined} role={movable ? 'group' : undefined}
         aria-label={movable ? 'Move chat. Use arrow keys to move; Home to reset position.' : undefined}
         onKeyDown={moveWithKeyboard}>
-        {isDesignSystem2 ? <>
+        {sharedDesignSystem ? <>
           <span className="app-workspace-chat-title">Chat</span>
           <ChatPlacementMenu placement={mode === 'overlay' ? 'overlay' : side}
             onChange={next => {if (next !== 'overlay') setSide(next);setMode(next === 'overlay' ? 'overlay' : 'split');}}
@@ -96,7 +97,7 @@ export default function WorkspaceChatDock({active, children, onOpen}) {
         </> : <Button variant="ghost" icon={mode==='overlay'?'lucide:panel-right':'lucide:panel-right-close'} onClick={()=>setMode(value=>value==='overlay'?'split':'overlay')}>
           {mode==='overlay'?'Split view':'Overlay'}
         </Button>}
-        <Button variant="ghost" size={isDesignSystem2 ? 'compact' : 'default'} hideLabel={isDesignSystem2 || undefined}
+        <Button variant="ghost" size={sharedDesignSystem ? 'compact' : 'default'} hideLabel={sharedDesignSystem || undefined}
           icon="lucide:x" aria-label="Hide chat" onClick={()=>setExpanded(false)}/>
       </div>}
       {children}

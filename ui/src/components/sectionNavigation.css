@@ -9,7 +9,7 @@
   background: var(--app-surface-soft);
   color: var(--app-text);
 }
-.agently-application[data-agently-theme="design-system-2"] .app-section-navigation { background: var(--app-surface); }
+.agently-application[data-agently-component-system="shared"] .app-section-navigation { background: var(--app-surface); }
 .app-section-rail {
   --forge-icon-size: var(--app-shell-icon-size, 18px);
   display: flex; flex-direction: column; align-items: center;
@@ -25,7 +25,7 @@
   background: transparent; color: var(--app-text-secondary); cursor: pointer;
 }
 .app-section-rail-button:hover { background: var(--app-surface); }
-.agently-application[data-agently-theme="design-system-2"] .app-section-rail-button:hover { background: var(--app-surface-soft); }
+.agently-application[data-agently-component-system="shared"] .app-section-rail-button:hover { background: var(--app-surface-soft); }
 .app-section-rail-button[aria-current] { color: var(--app-accent); background: var(--app-selected-background); }
 .app-section-rail-button:disabled { opacity: .5; cursor: default; }
 .app-section-rail-button:focus-visible, .app-layout-sidebar.is-sections .app-layout-menu:focus-visible, .app-sidebar.is-document :where(button, input):focus-visible {

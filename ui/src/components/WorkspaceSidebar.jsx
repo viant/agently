@@ -1,3 +1,4 @@
+import {usesSharedDesignSystem} from 'forge/utils/componentSystem';
 import {Icon as UnifiedIcon} from 'forge/components';
 import {applicationScope} from '../services/applicationScope';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -61,7 +62,7 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
   useSignals();
   const workspaceStyle = useWorkspaceStyle();
   const themeId = workspaceStyle?.state.themeId;
-  const fixedRail = themeId === 'design-system-2';
+  const fixedRail = usesSharedDesignSystem(workspaceStyle?.state);
   const fixedSecondary = fixedRail && section === 'workspaces' && !drawerMode;
   const nextColorMode = workspaceStyle?.state.mode === 'dark' ? 'light' : 'dark';
   const colorModeAction = `Switch to ${nextColorMode} mode`;

@@ -2,14 +2,14 @@
 
 ## Appearance profiles in source
 
-`ui/src/styles/shell.css` holds the shared application structure and incumbent
-Baseline values. `ui/src/styles/profiles/design-system-2.css` is the opt-in
-adapter for the selected profile’s semantic colors, typography, menus and conversation
-roles. Component files keep neutral anatomy; 2.0-only visual states require
-the explicit `data-agently-theme="design-system-2"` boundary. The theme
-provider selects a profile and Light/Dark mode from the published catalog.
-Baseline remains the catalog default and keeps its original menu and chat
-treatments. Shared interaction behavior remains in the owning components.
+`ui/src/styles/shell.css` holds the application structure and neutral defaults.
+`ui/src/styles/shared-components.css` maps the shared shell, menus and conversation
+to the loaded semantic appearance roles. The trusted global style package selects
+the shared component system once; each brand supplies its colors, typography and
+fonts through the existing catalog. Component structure and interactions do not
+branch on the selected brand. The published catalog currently offers Design
+System 2.0 in Light/Dark mode. Unmarked legacy packages retain their prior
+compatibility behavior.
 
 In document split view, the conversation owns the inline-end divider in both
 the header and body. Keep its 380px border-box width unchanged so the painted
@@ -26,9 +26,9 @@ their intrinsic aspect ratio at the shared spacing-5 height (20px fallback),
 so horizontal wordmarks remain readable beside the application name. Keep brand
 artwork in the owning workspace; do not package workspace logos in the host.
 
-The collapsed DS2 launch actions read "Overlay Chat" and "Split Chat". The
+The collapsed shared launch actions read "Overlay Chat" and "Split Chat". The
 existing footer spacing is retained. Opening either action preserves the existing
-conversation and draft; Baseline keeps its prior controls.
+conversation and draft. Unmarked legacy packages keep their prior controls.
 
 ## Consistent action states and icons
 
@@ -937,8 +937,35 @@ add a focus or input-modality listener. Check pointer and Tab/Shift+Tab navigati
 in both color modes and preserve other themes' native focus behavior.
 
 
-At the existing compact-shell breakpoint, Design System 2.0 reuses the native
+At the existing compact-shell breakpoint, the shared component system reuses the native
 navigation drawer for Workspaces as well as Chat. Desktop keeps its fixed rails.
 Opening and dismissing the drawer retains native focus return and leaves the
 active table and its pending draft mounted. Use the same shared table-edit
 review and inset keyboard focus policy in both color modes.
+
+## Brand-independent component behavior
+
+Read the prepared Global CSS resource's existing --forge-component-system token
+once and forward it through the native WorkspaceStyleProvider/ForgeThemeProvider
+boundary. Shared structure, controls, interactions and owned portals follow this
+component system; selected brand/profile IDs supply appearance. Keep the current
+style-readiness, font loading, saved selection and account/workspace isolation.
+A theme profile cannot select another navigation, settings, table-edit or save
+implementation. Existing unmarked packages retain their compatibility behavior.
+
+Owned pages declare their common editable columns, native guards, operations and
+list presentation directly on the page/table metadata. Theme overrides are not
+feature switches. Never branch component behavior on a username or reviewing
+account. Producer/server authorization remains authoritative for every account;
+visual availability and a synthetic test principal never grant data permission.
+
+The historical DS2/Baseline names in the examples above describe the migration boundary. New brands in the shared package use the same component context, semantic mappings and interactions. Unmarked legacy packages retain their prior contract; do not create another brand-specific component branch.
+
+
+Shared application shell/chat mappings live in `ui/src/styles/shared-components.css`.
+A new brand reuses this file and the loaded shared Global CSS; it supplies semantic
+appearance values and registered fonts through AI Studio. Do not clone a profile
+stylesheet to obtain navigation, Chat, settings or editing behavior. Common menu
+names belong in the owning navigation records, with personal naming preferences
+applied afterward. Keep legacy theme-label declarations out of new workspace
+configuration; the pinned host's native menu uses `title`.
