@@ -45,6 +45,8 @@ afterAll(() => {
 
 beforeEach(() => {
   appearance.themeId = 'baseline';
+  delete appearance.componentSystem;
+  delete appearance.mode;
   cleanup?.();
   window.localStorage.clear();
   openWindow.mockReset();
@@ -54,6 +56,23 @@ beforeEach(() => {
   windowSignals.getFormSignal.mockReset().mockReturnValue({value: {}});
   getAuthMeSilently.mockReset().mockResolvedValue({ subject: 'menu-test-user' });
   vi.stubGlobal('fetch', vi.fn());
+});
+
+it.each(['brand-one','brand-two'].flatMap(theme=>['light','dark'].flatMap(mode=>['first-editor','second-editor'].map(subject=>[theme,mode,subject]))))('keeps the same authorized navigation for %s in %s as %s',async(theme,mode,subject)=>{
+  Object.assign(appearance,{themeId:theme,componentSystem:'shared',mode});
+  getAuthMeSilently.mockResolvedValue({subject});
+  request.mockResolvedValueOnce({workspace:{enabled:true}});
+  const payload=layoutPayload({applications:[{id:'records-app',title:'Records workspace',icon:'application',menus:[{id:'records',title:'Records',children:[{id:'list',title:'Record list',action:{type:'window',windowKey:'recordList'}}]}]}]});
+  payload.layout.left.navigation.presentation='sections';
+  fetch.mockResolvedValue(response(payload));
+  const onSectionChange=vi.fn();
+  render(<WorkspaceSidebar section="workspaces" onSectionChange={onSectionChange}/>);
+  const trigger=await screen.findByRole('button',{name:'Records',exact:true});
+  expect(trigger.closest('.app-secondary-rail-items')).not.toBeNull();
+  expect(screen.queryByRole('button',{name:'My workspace',exact:true})).toBeNull();
+  fireEvent.click(trigger);
+  fireEvent.click(await screen.findByRole('menuitem',{name:'Record list',exact:true}));
+  expect(onSectionChange).toHaveBeenCalledWith('workspaces',JSON.stringify(['records-app','records','list']));
 });
 
 it('keeps DS2 categories and additional application menus without a workspace switcher or personal entry', async () => {

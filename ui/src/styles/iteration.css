@@ -17,7 +17,7 @@
   border-color: var(--agently-theme-status-success-border, #a8dfc0);
 }
 
-.agently-application[data-agently-theme="design-system-2"] .app-iteration-card:where(:not(.is-contained)).tone-success {
+.agently-application[data-agently-component-system="shared"] .app-iteration-card:where(:not(.is-contained)).tone-success {
   border-color: var(--forge-status-success-border, var(--agently-theme-status-success-border, #a8dfc0));
 }
 
@@ -30,7 +30,7 @@
   border-color: var(--agently-theme-status-danger-border, #e8b4b4);
 }
 
-.agently-application[data-agently-theme="design-system-2"] .app-iteration-card:where(:not(.is-contained)).tone-error {
+.agently-application[data-agently-component-system="shared"] .app-iteration-card:where(:not(.is-contained)).tone-error {
   border-color: var(--forge-status-danger-border, var(--agently-theme-status-danger-border, #e8b4b4));
 }
 
@@ -38,7 +38,7 @@
   border-color: var(--agently-theme-status-warning-border, #e8d49e);
 }
 
-.agently-application[data-agently-theme="design-system-2"] .app-iteration-card:where(:not(.is-contained)).tone-warning {
+.agently-application[data-agently-component-system="shared"] .app-iteration-card:where(:not(.is-contained)).tone-warning {
   border-color: var(--forge-status-warning-border, var(--agently-theme-status-warning-border, #e8d49e));
 }
 
@@ -73,7 +73,7 @@
   color: var(--agently-theme-status-success-foreground, #0d5e3c);
 }
 
-.agently-application[data-agently-theme="design-system-2"] .app-iteration-card:where(:not(.is-contained)).tone-success .app-iteration-head {
+.agently-application[data-agently-component-system="shared"] .app-iteration-card:where(:not(.is-contained)).tone-success .app-iteration-head {
   color: var(--forge-status-success-foreground, var(--agently-theme-status-success-foreground, #0d5e3c));
 }
 
@@ -87,7 +87,7 @@
   color: var(--agently-theme-status-danger-foreground, #a11d13);
 }
 
-.agently-application[data-agently-theme="design-system-2"] .app-iteration-card:where(:not(.is-contained)).tone-error .app-iteration-head {
+.agently-application[data-agently-component-system="shared"] .app-iteration-card:where(:not(.is-contained)).tone-error .app-iteration-head {
   color: var(--forge-status-danger-foreground, var(--agently-theme-status-danger-foreground, #a11d13));
 }
 
@@ -96,7 +96,7 @@
   color: var(--agently-theme-status-warning-foreground, #8a5d00);
 }
 
-.agently-application[data-agently-theme="design-system-2"] .app-iteration-card:where(:not(.is-contained)).tone-warning .app-iteration-head {
+.agently-application[data-agently-component-system="shared"] .app-iteration-card:where(:not(.is-contained)).tone-warning .app-iteration-head {
   background: linear-gradient(135deg, var(--forge-status-warning-background, var(--agently-theme-status-warning-background, #fef8e6)) 0%, var(--app-surface-soft, #fffbf0) 100%);
   color: var(--forge-status-warning-foreground, var(--agently-theme-status-warning-foreground, #8a5d00));
 }
@@ -229,7 +229,7 @@
   background: var(--agently-theme-status-success-background, #e4f5ec);
 }
 
-.agently-application[data-agently-theme="design-system-2"] .app-iteration-status.tone-success {
+.agently-application[data-agently-component-system="shared"] .app-iteration-status.tone-success {
   color: var(--forge-status-success-foreground, var(--agently-theme-status-success-foreground, #0d5e3c));
   background: var(--forge-status-success-background, var(--agently-theme-status-success-background, #e4f5ec));
 }
@@ -244,7 +244,7 @@
   background: var(--agently-theme-status-danger-background, #fde8e8);
 }
 
-.agently-application[data-agently-theme="design-system-2"] .app-iteration-status.tone-error {
+.agently-application[data-agently-component-system="shared"] .app-iteration-status.tone-error {
   color: var(--forge-status-danger-foreground, var(--agently-theme-status-danger-foreground, #a11d13));
   background: var(--forge-status-danger-background, var(--agently-theme-status-danger-background, #fde8e8));
 }
@@ -254,7 +254,7 @@
   background: var(--agently-theme-status-warning-background, #fef3d6);
 }
 
-.agently-application[data-agently-theme="design-system-2"] .app-iteration-status.tone-warning {
+.agently-application[data-agently-component-system="shared"] .app-iteration-status.tone-warning {
   color: var(--forge-status-warning-foreground, var(--agently-theme-status-warning-foreground, #8a5d00));
   background: var(--forge-status-warning-background, var(--agently-theme-status-warning-background, #fef3d6));
 }

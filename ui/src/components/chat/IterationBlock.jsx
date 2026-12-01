@@ -1,3 +1,4 @@
+import {usesSharedDesignSystem} from 'forge/utils/componentSystem';
 import {Icon as UnifiedIcon} from 'forge/components';
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@blueprintjs/core';
@@ -1806,7 +1807,7 @@ function NativeIterationBlock({ message, canonicalRow = null, conversationId = '
   const { showDetail } = useContext(DetailContext);
   const { developerMode = false, showIntakeDetails = false, toolFeedDock = 'inline', presentation, inlineQuestionConversationId } = useContext(ConversationViewContext);
   const workspaceStyle = useWorkspaceStyle();
-  const stateIcons = presentation === 'document' && workspaceStyle?.state.themeId === 'design-system-2';
+  const stateIcons = presentation === 'document' && usesSharedDesignSystem(workspaceStyle?.state);
   const stepStatusIcon = (status, fallback) => {
     if (!stateIcons) return fallback;
     const tone = statusTone(status);

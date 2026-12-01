@@ -41,8 +41,8 @@ export default function WorkspaceStyleProvider({metadata, accountKey = '', works
     const root = typeof document === 'undefined' ? null : document.documentElement;
     applyApplicationThemeBoundary(root, state);
     return () => clearApplicationThemeBoundary(root);
-  }, [state.themeId, state.mode]);
-  return <WorkspaceStyleContext.Provider value={{state, manager, refresh: onRefresh, ...appearance}}><ForgeThemeProvider themeId={state.themeId} mode={state.mode}>
+  }, [state.themeId, state.mode, state.componentSystem]);
+  return <WorkspaceStyleContext.Provider value={{state, manager, refresh: onRefresh, ...appearance}}><ForgeThemeProvider themeId={state.themeId} mode={state.mode} componentSystem={state.componentSystem}>
     {typeof children === 'function' ? children(state, manager, appearance) : children}
   </ForgeThemeProvider></WorkspaceStyleContext.Provider>;
 }

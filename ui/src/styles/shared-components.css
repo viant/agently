@@ -1,7 +1,6 @@
-/* Agently's Design System 2.0 adapter. Shared shell and chat anatomy remains
- * in its component styles; these values and visual states apply only while the
- * published appearance profile is selected. */
-:root:where(.agently-application[data-agently-theme="design-system-2"]) {
+/* Shared application component bindings. The loaded global style supplies
+ * appearance values; the shared package retains this shell and chat anatomy. */
+:root:where(.agently-application[data-agently-component-system="shared"]) {
   --app-bg: var(--forge-canvas, #f5f6f8);
   --app-surface: var(--forge-surface, #ffffff);
   --app-surface-soft: var(--forge-surface-subtle, #f1f3f7);
@@ -34,27 +33,27 @@
   --app-navigation-icon-size: var(--agently-theme-icon-size, 16px);
 }
 
-/* Menu values are deliberately separate from the incumbent Baseline rules. */
-.agently-application[data-agently-theme="design-system-2"] .app-topbar-settings-menu,
-.agently-application[data-agently-theme="design-system-2"] .app-user-menu {
+/* Unmarked legacy packages retain their existing menu rules. */
+.agently-application[data-agently-component-system="shared"] .app-topbar-settings-menu,
+.agently-application[data-agently-component-system="shared"] .app-user-menu {
   border-radius: var(--forge-menu-radius, 6px);
   box-shadow: var(--forge-menu-shadow, none);
 }
-.agently-application[data-agently-theme="design-system-2"] .app-user-menu .bp6-button.bp6-minimal,
-.agently-application[data-agently-theme="design-system-2"] .app-saved-output-list,
-.agently-application[data-agently-theme="design-system-2"] .app-turn-feedback-menu.bp6-popover {
+.agently-application[data-agently-component-system="shared"] .app-user-menu .bp6-button.bp6-minimal,
+.agently-application[data-agently-component-system="shared"] .app-saved-output-list,
+.agently-application[data-agently-component-system="shared"] .app-turn-feedback-menu.bp6-popover {
   border-radius: var(--forge-menu-radius, 6px);
 }
-.agently-application[data-agently-theme="design-system-2"] .app-turn-feedback-menu.bp6-popover {
+.agently-application[data-agently-component-system="shared"] .app-turn-feedback-menu.bp6-popover {
   box-shadow: var(--forge-menu-shadow, none);
 }
 
 /* Conversation roles come from the selected profile’s semantic tokens. */
-.agently-application[data-agently-theme="design-system-2"] .app-bubble-row .app-bubble-avatar { display: none; }
-.agently-application[data-agently-theme="design-system-2"] .app-bubble-row-user { justify-content: flex-end; }
-.agently-application[data-agently-theme="design-system-2"] .app-bubble-user { flex: 0 1 auto; width: auto; max-width: min(780px, 88%); border-color: transparent; box-shadow: none; }
-.agently-application[data-agently-theme="design-system-2"] .app-bubble-assistant { border-color: transparent; background: transparent; box-shadow: none; }
-.agently-application[data-agently-theme="design-system-2"] .app-bubble-row.is-document > .app-bubble-user {
+.agently-application[data-agently-component-system="shared"] .app-bubble-row .app-bubble-avatar { display: none; }
+.agently-application[data-agently-component-system="shared"] .app-bubble-row-user { justify-content: flex-end; }
+.agently-application[data-agently-component-system="shared"] .app-bubble-user { flex: 0 1 auto; width: auto; max-width: min(780px, 88%); border-color: transparent; box-shadow: none; }
+.agently-application[data-agently-component-system="shared"] .app-bubble-assistant { border-color: transparent; background: transparent; box-shadow: none; }
+.agently-application[data-agently-component-system="shared"] .app-bubble-row.is-document > .app-bubble-user {
   background: var(--forge-chat-user-background, var(--forge-surface-subtle));
   color: var(--forge-chat-user-text, var(--forge-text));
 }

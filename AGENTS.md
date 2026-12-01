@@ -1,5 +1,38 @@
 # Design-system contributor entry point
 
+## Theme-independent shared components (required)
+
+- Apply this rule to all current and future UI work: components, interactions,
+  behavior, responsive layouts, navigation, Chat, settings, reports and tables
+  belong in the existing owning shared library. Forge owns reusable UI;
+  Agently owns reusable host and Chat composition. AI Studio supplies authored
+  page metadata and semantic appearance values, including brand colors,
+  typography, registered fonts and brand artwork.
+- Reuse the native component, API, state, callbacks and configuration first.
+  Improve its owning implementation, documentation, examples and existing
+  checks when needed. Do not copy components or state recipes into a new theme,
+  page or customer fork. A missing framework capability still requires the
+  explicit approval described below before implementation.
+- A brand/profile ID and its token namespace must never select functionality,
+  routes, editing capabilities, columns, save phases, loading/error behavior,
+  permissions or a different component implementation. Declare common page
+  behavior outside theme overrides. Keep producer-owned business rules, data
+  access and server authorization in their existing owner.
+- Themes map semantic appearance roles; shared components own anatomy,
+  interaction states, accessibility, focus, portals and responsive behavior.
+  Reuse the existing global component-system context independently of the
+  selected brand. Do not introduce per-brand behavior flags or adapters.
+- Preserve the approved current appearance and behavior. Validate light/dark,
+  desktop/phone and a contrasting synthetic brand through the real shared path:
+  the same actions, disabled states, save lifecycle, drafts and focus must remain
+  intact while colors or typography change. Distinguish synthetic access tests
+  from real account verification; never bypass or expand permissions for a demo.
+- Review new changes for theme-name gates and duplicated state/layout recipes.
+  Document existing unmarked legacy scope explicitly; do not extend it to new
+  work. This rule supersedes older DS2-only wording for shared structure and
+  behavior. Existing release, local-only and explicit-approval boundaries remain
+  in force; these instructions do not authorize a push, publication or deploy.
+
 ## Capability reuse and explicit user approval
 
 - Before adding any feature or mechanism, inspect the owning framework's existing APIs, configuration, documentation, implementation, tests, and callers at the exact version used by the application. Prove the relevant native behavior with an executable example before proposing an alternative.

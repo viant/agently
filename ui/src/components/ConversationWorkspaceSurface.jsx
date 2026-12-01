@@ -1,3 +1,4 @@
+import {usesSharedDesignSystem} from 'forge/utils/componentSystem';
 import {Icon as UnifiedIcon} from 'forge/components';
 import InlineReportWorkspace from './InlineReportWorkspace.jsx';
 import {WorkspaceRuntimeTabs,WorkspaceRuntimePanels,shouldShowWorkspaceTabs as sharedShouldShowWorkspaceTabs} from 'forge/components/WorkspaceRuntimeSurface.jsx';
@@ -115,7 +116,7 @@ export default function ConversationWorkspaceSurface({
   onSelectWorkspaceTab,
 }) {
   const documentPresentation = presentation === 'document';
-  const isDesignSystem2 = useWorkspaceStyle()?.state.themeId === 'design-system-2';
+  const sharedDesignSystem = usesSharedDesignSystem(useWorkspaceStyle()?.state);
   const [chatSide, setChatSide] = useState('left');
   const hasWorkspace = !!workspaceWindow;
   const showObjectTabs = shouldShowWorkspaceTabs(workspaceTabs.length, workspaceTabsVisibility);
@@ -139,8 +140,8 @@ export default function ConversationWorkspaceSurface({
     return () => query.removeEventListener('change', update);
   }, [documentPresentation]);
   const capabilities = workspaceWindow?.workspaceObject?.capabilities || {};
-  const effectiveMode = compact || capabilities.split === false ? 'focus' : workspaceMode ?? (isDesignSystem2 ? 'split' : 'focus');
-  const reportChat = isDesignSystem2 && workspaceActive;
+  const effectiveMode = compact || capabilities.split === false ? 'focus' : workspaceMode ?? (sharedDesignSystem ? 'split' : 'focus');
+  const reportChat = sharedDesignSystem && workspaceActive;
   const chatPlacement = effectiveMode === 'split' ? chatSide : 'overlay';
   const menuInShellHeader = reportChat && documentPresentation && headerActive && effectiveMode === 'split' && chatHeaderMount;
   const changeChatPlacement = next => {
@@ -189,7 +190,7 @@ export default function ConversationWorkspaceSurface({
         <SavedOutputInventory entries={savedOutputs} conversationId={conversationId} onOpen={onOpenSavedOutput}/>
         <div className={`app-shell-viewer-controls${compact ? ' is-compact' : ''}`}>
           <span className="app-shell-viewer-status" {...typographyProps('metadata')} role="status" aria-live="polite">{chatRunning ? 'Working…' : unreadCount > 0 ? `${unreadCount} new` : ''}</span>
-          {workspaceActive && !isDesignSystem2 ? <ShellIconButton icon={effectiveMode === 'focus' ? 'lucide:minimize' : 'lucide:maximize'}
+          {workspaceActive && !sharedDesignSystem ? <ShellIconButton icon={effectiveMode === 'focus' ? 'lucide:minimize' : 'lucide:maximize'}
             className="app-shell-viewer-expand" label={effectiveMode === 'focus' ? 'Show chat on the left' : 'Show chat as overlay'}
             aria-pressed={effectiveMode === 'focus'} disabled={compact || capabilities.split === false}
             onClick={() => onChangeWorkspaceMode?.(effectiveMode === 'focus' ? 'split' : 'focus')}/> : null}
@@ -279,7 +280,7 @@ export default function ConversationWorkspaceSurface({
                     <SharedIcon name="lucide:x"/>
                   </span>
                 </button>
-                {!isDesignSystem2 ? <button type="button" className="app-workspace-window-control is-layout"
+                {!sharedDesignSystem ? <button type="button" className="app-workspace-window-control is-layout"
                   disabled={compact || capabilities.split === false}
                   aria-label={compact ? 'Workspace is maximized on small screens' : effectiveMode === 'focus' ? 'Restore split view' : 'Maximize workspace'}
                   aria-pressed={effectiveMode === 'focus'}
@@ -318,7 +319,7 @@ export default function ConversationWorkspaceSurface({
           <span className="app-workspace-chat-title" {...typographyProps('label')}>Chat</span>
           <ChatPlacementMenu placement={chatPlacement} onChange={changeChatPlacement} splitDisabled={compact || capabilities.split === false}/>
         </div> : null}
-        {!isDesignSystem2 && workspaceActive && effectiveMode === 'focus' ? (
+        {!sharedDesignSystem && workspaceActive && effectiveMode === 'focus' ? (
           <Button
             minimal
             small

@@ -1,3 +1,4 @@
+import {usesSharedDesignSystem} from 'forge/utils/componentSystem';
 import {Icon as UnifiedIcon} from 'forge/components';
 import React, { useEffect, useMemo, useState } from 'react';
 import {createPortal} from 'react-dom';
@@ -344,7 +345,7 @@ async function fetchPage({ query = '', direction = 'latest', cursor = '' }) {
 export default function Sidebar({ collapsed = false, onNavigate = null, onExpand = null, showNewConversation = true, history = {}, appearance = '', hidden = false, searchMount }) {
   const documentAppearance = appearance === 'document';
   const workspaceStyle = useWorkspaceStyle();
-  const inlineSearch = documentAppearance && workspaceStyle?.state.themeId === 'design-system-2';
+  const inlineSearch = documentAppearance && usesSharedDesignSystem(workspaceStyle?.state);
   const [searchOpen, setSearchOpen] = useState(false);
   const searchButtonRef = React.useRef(null);
   const returnSearchFocusRef = React.useRef(false);

@@ -74,6 +74,45 @@ describe('portable theme catalog', () => {
   });
 });
 describe('application theme boundary', () => {
+  it('keeps the shared component system while profiles and accounts change appearance', async () => {
+    const {manager} = fixture();
+    const remote = structuredClone(catalog);
+    for (const id of ['brand-one', 'brand-two']) remote.themes.push({...structuredClone(remote.themes[0]), id, label: id});
+    const globalStyle = {resourceUri:'style://global/workspace',resourceConnection:'public',providerIdentity:'publisher',styleRevision:'shared-example'};
+    const readResource = async ({uri}) => ({contents:[{uri,text:JSON.stringify({schemaVersion:1,css:'.shared-example{color:var(--forge-text)}',tokens:{'--forge-component-system':'shared'},themeCatalog:remote})}]});
+    try {
+      await manager.loadApplicationStyles([], {accountKey:'first-editor',styleSource:'managed',globalStyle,readResource});
+      for (const profile of ['baseline','brand-one','brand-two']) for (const mode of ['light','dark']) {
+        manager.setPreference(profile,mode);
+        expect(manager.getSnapshot()).toMatchObject({themeId:profile,mode,componentSystem:'shared'});
+      }
+      await manager.loadApplicationStyles([], {accountKey:'second-editor',styleSource:'managed',globalStyle:{...globalStyle,styleRevision:'unmarked-example'},readResource:async ({uri})=>({contents:[{uri,text:JSON.stringify({schemaVersion:1,css:'.unmarked-example{color:var(--forge-text)}',themeCatalog:remote})}]})});
+      expect(manager.getSnapshot().componentSystem).toBeUndefined();
+    } finally {manager.dispose();}
+  });
+  it.each(['light','dark'])('restores an unmarked package on the same account without shared-state leakage (%s)', async mode => {
+    const {manager} = fixture();
+    const element = document.createElement('div');
+    const globalStyle = {resourceUri:'style://global/workspace',resourceConnection:'public',providerIdentity:'publisher'};
+    const load = (revision, tokens) => manager.loadApplicationStyles([], {
+      accountKey:'same-editor',styleSource:'managed',globalStyle:{...globalStyle,styleRevision:revision},
+      readResource:async ({uri})=>({contents:[{uri,text:JSON.stringify({schemaVersion:1,css:'.package-example{color:var(--forge-text)}',...(tokens?{tokens}:{}),themeCatalog:catalog})}]}),
+    });
+    try {
+      await load('legacy-first');manager.setPreference('baseline',mode);
+      applyApplicationThemeBoundary(element,manager.getSnapshot());
+      expect(element.getAttribute('data-agently-component-system')).toBe('legacy');
+      await load('shared-middle',{'--forge-component-system':'shared'});
+      applyApplicationThemeBoundary(element,manager.getSnapshot());
+      expect(manager.getSnapshot()).toMatchObject({themeId:'baseline',mode,componentSystem:'shared'});
+      expect(element.getAttribute('data-agently-component-system')).toBe('shared');
+      await load('legacy-return');
+      applyApplicationThemeBoundary(element,manager.getSnapshot());
+      expect(manager.getSnapshot()).toMatchObject({themeId:'baseline',mode});
+      expect(manager.getSnapshot().componentSystem).toBeUndefined();
+      expect(element.getAttribute('data-agently-component-system')).toBe('legacy');
+    } finally {manager.dispose();}
+  });
   it('exposes the active workspace selection to the full application and cleans it up', () => {
     const classes = new Set();
     const attributes = new Map();

@@ -43,7 +43,7 @@ describe('shared response color delivery', () => {
     expect(usage).toMatch(/\.conversation-usage-error[^}]*border: 1px solid var\(--forge-status-danger-border[^}]*background: var\(--forge-status-danger-background[^}]*color: var\(--forge-status-danger-foreground/s);
   });
 
-  it('keeps Design System 2.0 status rules semantic while Baseline retains its original colors', () => {
+  it('keeps shared component status rules semantic while unmarked packages retain their original colors', () => {
     const files = [
       './styles/shell.css',
       './styles/iteration.css',
@@ -54,8 +54,8 @@ describe('shared response color delivery', () => {
     ];
     const directLegacyRole = /(?:color|background|border(?:-[a-z-]+)?|--app-[a-z-]+)\s*:\s*var\(--agently-theme-status-/;
     for (const file of files) {
-      const scoped = Array.from(read(file).matchAll(/\.agently-application\[data-agently-theme="design-system-2"\][^{]*\{[^}]*\}/g), match => match[0]).join('\n');
-      expect(scoped).toContain('design-system-2');
+      const scoped = Array.from(read(file).matchAll(/\.agently-application\[data-agently-component-system="shared"\][^{]*\{[^}]*\}/g), match => match[0]).join('\n');
+      expect(scoped).toContain('data-agently-component-system="shared"');
       expect(scoped).not.toMatch(directLegacyRole);
     }
     expect(read('./styles/shell.css')).toMatch(/\.app-sidebar-error\s*\{\s*color: var\(--agently-theme-status-danger-foreground/);

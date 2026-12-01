@@ -19,6 +19,7 @@ vi.mock('forge/components',async()=>({
   typographyProps:(await import('forge/components/Typography.jsx')).typographyProps,
   Icon:(await import('forge/components/Icon.jsx')).default,
   SelectControl:(await import('forge/components/SelectControl.jsx')).default,
+  Button:(await import('forge/components/Button.jsx')).default,
 }));
 import WorkspaceSidebar from './WorkspaceSidebar.jsx';
 import ConversationWorkspaceSurface from './ConversationWorkspaceSurface.jsx';

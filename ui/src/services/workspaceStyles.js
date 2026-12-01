@@ -1,5 +1,6 @@
 // Shared by the application and standalone window preview. Selection is local;
 // CSS/catalog bytes are immutable server-owned snapshots.
+import {resolveComponentSystem} from 'forge/utils/componentSystem';
 const requiredColors = ['surface', 'text', 'control.background', 'control.foreground', 'control.border',
   'focus.color', 'button.background', 'button.foreground', 'disabled.background', 'disabled.foreground', 'validation.border'];
 const optionalColors = ['canvas', 'surface.subtle', 'surface.raised', 'text.secondary', 'text.muted', 'text.inverse',
@@ -29,6 +30,7 @@ const identifier = /^[a-z][a-z0-9-]{0,63}$/;
 export const APPLICATION_THEME_CLASS = 'agently-application';
 const APPLICATION_THEME_ATTRIBUTE = 'data-agently-theme';
 const APPLICATION_MODE_ATTRIBUTE = 'data-agently-color-mode';
+const APPLICATION_COMPONENT_SYSTEM_ATTRIBUTE = 'data-agently-component-system';
 
 export function applyApplicationThemeBoundary(element, state = {}) {
   if (!element) return;
@@ -37,9 +39,11 @@ export function applyApplicationThemeBoundary(element, state = {}) {
   if (!themeId) {
     element.removeAttribute?.(APPLICATION_THEME_ATTRIBUTE);
     element.removeAttribute?.(APPLICATION_MODE_ATTRIBUTE);
+    element.removeAttribute?.(APPLICATION_COMPONENT_SYSTEM_ATTRIBUTE);
     return;
   }
   element.setAttribute?.(APPLICATION_THEME_ATTRIBUTE, themeId);
+  element.setAttribute?.(APPLICATION_COMPONENT_SYSTEM_ATTRIBUTE, resolveComponentSystem(themeId, state.componentSystem));
   element.setAttribute?.(APPLICATION_MODE_ATTRIBUTE, state.mode === 'dark' ? 'dark' : 'light');
 }
 
@@ -48,6 +52,7 @@ export function clearApplicationThemeBoundary(element) {
   element.classList?.remove(APPLICATION_THEME_CLASS);
   element.removeAttribute?.(APPLICATION_THEME_ATTRIBUTE);
   element.removeAttribute?.(APPLICATION_MODE_ATTRIBUTE);
+  element.removeAttribute?.(APPLICATION_COMPONENT_SYSTEM_ATTRIBUTE);
 }
 
 export function validateThemeCatalog(catalog) {
@@ -150,6 +155,7 @@ export class WorkspaceStyleManager {
     }
   }
   effectiveCatalog() { return this.applicationStyleOrder.map(id=>this.applicationStyles.get(id)?.resourceThemeCatalog).find(Boolean) || this.workspaceThemeCatalog; }
+  effectiveComponentSystem() { return this.applicationStyleOrder.map(id=>this.applicationStyles.get(id)?.resourceComponentSystem).find(Boolean); }
   effectiveRevision() { return this.styleSource==='managed' ? this.applicationStyles.get(this.applicationStyleOrder[0])?.dataset.applicationStyleRevision||'' : this.state.revision; }
   themeSelection(catalog) {
     const external=this.externalSelection,theme=catalog?.themes.find(theme=>theme.id===external?.themeId);
@@ -158,7 +164,7 @@ export class WorkspaceStyleManager {
   }
   publishCatalog() {
     const catalog=this.effectiveCatalog(),revision=this.effectiveRevision();
-    const selected=this.themeSelection(catalog);
+    const selected={...this.themeSelection(catalog),componentSystem:this.effectiveComponentSystem()};
     if(catalog===this.state.catalog&&revision===this.state.revision&&Object.entries(selected).every(([key,value])=>this.state[key]===value))return;
     this.publish({...this.state,catalog,revision,...selected});
   }
@@ -227,6 +233,7 @@ export class WorkspaceStyleManager {
         if (generation !== this.applicationStyleGeneration) return;
         const style = this.doc.createElement('style');
         style.resourceThemeCatalog=themeCatalog;
+        style.resourceComponentSystem=entry.global?prepared.tokens['--forge-component-system']:undefined;
         style.dataset.applicationResourceStyle = entry.uri;
         style.dataset.applicationStyleRevision = entry.revision;
         if (this.nonce) style.nonce = this.nonce;

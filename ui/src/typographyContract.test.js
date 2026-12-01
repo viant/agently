@@ -1,3 +1,5 @@
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
 import fs from 'node:fs';
 import {describe, expect, it} from 'vitest';
 
@@ -60,7 +62,7 @@ describe('shared typography delivery', () => {
   it('lets a workspace-selected family reach shell, controls, and portals', () => {
     const typography = read('./styles/typography.css');
     const shell = read('./styles/shell.css');
-    const designSystemProfile = read('./styles/profiles/design-system-2.css');
+    const designSystemProfile = read('./styles/shared-components.css');
     const executionWorkspace = read('./styles/execution-workspace.css');
     expect(typography).not.toMatch(/--agently-font-workspace-primary\s*:/);
     expect(typography).toMatch(/\.agently-application :where\(button, input, textarea, select, optgroup, option\)[\s\S]*?font-family: inherit;/);
@@ -98,15 +100,15 @@ describe('anchored panel design-system adoption', () => {
   it('uses shared positioning for host panels', () => {
     const inspect = directory => {
       for (const entry of fs.readdirSync(directory, {withFileTypes:true})) {
-        const file = new URL(entry.name + (entry.isDirectory() ? '/' : ''), directory);
+        const file = path.join(directory, entry.name);
         if (entry.isDirectory()) inspect(file);
         else if (/\.[jt]sx?$/.test(entry.name)) {
           const imports = [...fs.readFileSync(file,'utf8').matchAll(/import\s*\{([^}]+)\}\s*from\s*['"]@blueprintjs\/core['"]/g)];
-          expect(imports.some(match => /\bPopover\b/.test(match[1])), file.pathname).toBe(false);
+          expect(imports.some(match => /\bPopover\b/.test(match[1])), file).toBe(false);
         }
       }
     };
-    inspect(new URL('./',import.meta.url));
+    inspect(path.dirname(fileURLToPath(import.meta.url)));
   });
 });
 
