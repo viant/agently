@@ -69,7 +69,7 @@ it.each(['brand-one','brand-two'].flatMap(theme=>['light','dark'].flatMap(mode=>
   render(<WorkspaceSidebar section="workspaces" onSectionChange={onSectionChange}/>);
   const trigger=await screen.findByRole('button',{name:'Records',exact:true});
   expect(trigger.closest('.app-secondary-rail-items')).not.toBeNull();
-  expect(document.querySelector('.app-secondary-rail-footer button[aria-label^="Switch to "]')).toBeNull();
+  expect(document.querySelector('.app-section-rail-footer button[aria-label^="Switch to "]')).toBeNull();
   expect(screen.queryByRole('button',{name:'My workspace',exact:true})).toBeNull();
   fireEvent.click(trigger);
   fireEvent.click(await screen.findByRole('menuitem',{name:'Record list',exact:true}));
@@ -92,7 +92,7 @@ it('keeps DS2 categories and additional application menus without a workspace sw
   expect(screen.queryByRole('button', {name: 'First workspace', exact: true})).toBeNull();
   expect(screen.queryByRole('button', {name: 'My workspace', exact: true})).toBeNull();
   expect(screen.queryByRole('menu', {name: 'Applications'})).toBeNull();
-  expect([...document.querySelectorAll('.app-secondary-rail-footer button')].map(button => button.getAttribute('aria-label')))
+  expect([...document.querySelectorAll('.app-section-rail-footer button')].map(button => button.getAttribute('aria-label')))
     .toEqual(['Manage Workspace', 'Reload navigation']);
   fireEvent.click(screen.getByRole('button', {name: 'Manage Workspace'}));
   expect(manage).toHaveBeenCalledOnce();
@@ -235,9 +235,9 @@ it('keeps Manage Workspace available when DS2 applications are unavailable', asy
   fetch.mockResolvedValue(response(payload));
   const manage=vi.fn();
   render(<WorkspaceSidebar section="workspaces" onManageWorkspace={manage}/>);
-  await waitFor(() => expect(document.querySelector('.app-secondary-rail-footer')).not.toBeNull());
+  await waitFor(() => expect(document.querySelector('.app-section-rail-footer')).not.toBeNull());
   const button=screen.getByRole('button', {name:'Manage Workspace'});
-  expect(button.closest('.app-secondary-rail-footer')).not.toBeNull();
+  expect(button.closest('.app-section-rail-footer')).not.toBeNull();
   fireEvent.click(button);
   expect(manage).toHaveBeenCalledOnce();
 });

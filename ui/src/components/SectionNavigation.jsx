@@ -13,7 +13,7 @@ export function SectionDestinationButton({selected = false, className = '', ...p
 
 // Section selection never changes a conversation or opens a business window.
 // The host supplies those actions through the existing layout contract.
-export default function SectionNavigation({section = 'chat', actions = [], onSelect, brandRef, headingActionsRef, profileRef, children, workspaceNavigation, drawerOpen = false, onDismiss, returnFocusRef}) {
+export default function SectionNavigation({section = 'chat', actions = [], onSelect, brandRef, headingActionsRef, profileRef, children, workspaceNavigation, railUtilities, drawerOpen = false, onDismiss, returnFocusRef}) {
   const fixedRail = usesSharedDesignSystem(useWorkspaceStyle()?.state);
   const rootRef = React.useRef(null);
   const dismissRef = React.useRef(onDismiss);
@@ -41,8 +41,8 @@ export default function SectionNavigation({section = 'chat', actions = [], onSel
     return () => {document.removeEventListener('keydown', keydown); if (invoking?.isConnected) invoking.focus();};
   }, [drawerOpen, returnFocusRef]);
   const destinations = [
-    {id: 'chat', title: 'Chat', icon: 'lucide:house'},
-    {id: 'workspaces', title: 'Workspaces', icon: 'lucide:layout-grid'},
+    {id: 'chat', title: 'Chat', icon: 'lucide:messages-square'},
+    {id: 'workspaces', title: 'Workspaces', icon: 'lucide:layout-panel-left'},
     ...actions.map(action => ({...action, id: `action:${action.id}`})),
   ];
   return <div className={`app-section-navigation${fixedRail && section === 'workspaces' && !drawerOpen ? ' has-fixed-secondary' : ''}`} ref={rootRef} role={drawerOpen ? 'dialog' : undefined} aria-modal={drawerOpen ? true : undefined} aria-label={drawerOpen ? 'Navigation' : undefined}>
@@ -55,8 +55,11 @@ export default function SectionNavigation({section = 'chat', actions = [], onSel
         onClick={() => onSelect?.(destination.id)}>
         <Icon name={destination.icon || 'lucide:clock-3'}/>
       </button>)}
-      <ThemeModeMenu/>
-      <div className="app-section-profile" ref={profileRef}/>
+      <div className="app-section-rail-footer">
+        {railUtilities}
+        <ThemeModeMenu/>
+        <div className="app-section-profile" ref={profileRef}/>
+      </div>
     </nav>
     <div className="app-section-menu" {...typographyProps('body')}>
       <div className="app-section-masthead"><div className="app-section-brand" ref={brandRef}/><div ref={headingActionsRef} hidden={section !== 'chat'}/></div>
