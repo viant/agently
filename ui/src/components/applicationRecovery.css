@@ -1,10 +1,14 @@
+/* Host shell only — page anatomy comes from shared RuntimeErrorPage. */
 .app-application-recovery {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--agently-theme-spacing-3, 12px);
-  padding: var(--agently-theme-spacing-4, 16px);
-  max-width: 48rem;
+  flex: 1 1 auto;
+  align-self: stretch;
+  min-height: 100%;
+  min-height: 100dvh;
+  width: 100%;
 }
-.app-application-recovery > h2,
-.app-application-recovery > p { margin: 0; }
+
+.app-application-recovery > .forge-runtime-error-page {
+  flex: 1 1 auto;
+  width: 100%;
+}

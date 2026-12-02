@@ -1,7 +1,7 @@
 import React from 'react';
 import WorkspaceSettingsDestination,{isWorkspaceSettingsWindow} from './WorkspaceSettingsDestination';
 import PersonalWorkspaceTiles from './PersonalWorkspaceTiles';
-import {Typography, WindowManager, Icon, typographyProps} from 'forge/components';
+import {EmptyState, WindowManager, Icon, typographyProps} from 'forge/components';
 import {activeWindows} from 'forge/core';
 import {useSignals} from '@preact/signals-react/runtime';
 import {sectionWindowIds} from './sectionWindowTree.js';
@@ -22,8 +22,12 @@ export default function AppSectionContent({window: entry, title = 'Workspace', e
         ? <ConversationAuditWindow key={window.windowId}/>
         : isReportWindow(window) ? <ReportWindow key={window.windowId} window={window}/> : defaultContent}/>
       : overview ? <PersonalWorkspaceTiles title={overview.title} groups={overview.groups} onSelect={overview.onSelect} onManage={overview.onManage}/> : <div className="app-section-empty">
-        <Typography as="h1" typeRole="heading">{error ? 'Destination unavailable' : title}</Typography>
-        <Typography as="p" typeRole="body" role={error ? 'alert' : undefined}>{error || 'Choose a destination from the menu.'}</Typography>
+        <EmptyState
+          tone={error ? 'danger' : 'muted'}
+          icon={error ? 'lucide:circle-alert' : 'lucide:layout-grid'}
+          title={error ? 'Destination unavailable' : title}
+          description={error || 'Choose a destination from the menu.'}
+        />
       </div>}
   </section>;
 }

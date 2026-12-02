@@ -1,6 +1,6 @@
 import React from 'react';
 import {useRouteError} from 'react-router-dom';
-import {Button,Typography} from 'forge/components';
+import {RuntimeErrorPage} from 'forge/components';
 import './applicationRecovery.css';
 
 export function isAssetLoadError(error) {
@@ -9,11 +9,18 @@ export function isAssetLoadError(error) {
 
 export function ApplicationRecovery({error,onReload=()=>window.location.reload()}) {
   const asset=isAssetLoadError(error);
-  return <section role="alert" className="app-application-recovery">
-    <Typography as="h2" typeRole="section">{asset?'Reload the app':'Unable to display this page'}</Typography>
-    <Typography as="p" typeRole="body">{asset?'Some application files could not load. The app may have been updated. Reload to retry.':'This page could not be displayed. Reload the app to try again.'}</Typography>
-    <Button variant="secondary" onClick={onReload}>Reload app</Button>
-  </section>;
+  return <div role="alert" className="app-application-recovery">
+    <RuntimeErrorPage
+      kind="unexpected"
+      statusCode={asset ? 503 : 500}
+      title={asset ? 'Reload the app' : 'Unable to display this page'}
+      description={asset
+        ? 'Some application files could not load. The app may have been updated. Reload to retry.'
+        : 'This page could not be displayed. Reload the app to try again.'}
+      actionLabel="Reload app"
+      onAction={onReload}
+    />
+  </div>;
 }
 
 // Keep an expired lazy chunk from unmounting the conversation and its draft.
