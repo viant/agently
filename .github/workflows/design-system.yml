@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: viant/forge
-          ref: 3d73d3c59f2b1f8cefd82ae900cf145682341130
+          ref: 04db00820c42373d7b914c8104b9cc0ed8b49ca6
           path: forge
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
