@@ -11,6 +11,12 @@ export function SectionDestinationButton({selected = false, className = '', ...p
     {...typographyProps('body')} aria-current={selected ? 'page' : undefined}/>;
 }
 
+function sectionDestinationIcon(destination) {
+  if (destination.icon) return destination.icon;
+  if (destination.action?.resourceUri === 'window://system/schedule') return 'lucide:rotate-cw-fading-clock';
+  return 'lucide:clock-3';
+}
+
 // Section selection never changes a conversation or opens a business window.
 // The host supplies those actions through the existing layout contract.
 export default function SectionNavigation({section = 'chat', actions = [], onSelect, brandRef, headingActionsRef, profileRef, children, workspaceNavigation, railUtilities, drawerOpen = false, onDismiss, returnFocusRef}) {
@@ -53,7 +59,7 @@ export default function SectionNavigation({section = 'chat', actions = [], onSel
         aria-label={destination.title} title={destination.title}
         aria-current={section === destination.id ? 'page' : undefined}
         onClick={() => onSelect?.(destination.id)}>
-        <Icon name={destination.icon || 'lucide:clock-3'}/>
+        <Icon name={sectionDestinationIcon(destination)}/>
       </button>)}
       <div className="app-section-rail-footer">
         {railUtilities}

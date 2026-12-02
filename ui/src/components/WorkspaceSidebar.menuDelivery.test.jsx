@@ -102,6 +102,29 @@ it('keeps DS2 categories and additional application menus without a workspace sw
   expect((await screen.findByRole('menuitem', {name: 'Report history'})).querySelector('svg')).toBeNull();
 });
 
+it('owns the built-in Scheduled Tasks icon while preserving other workspace icons', async () => {
+  Object.assign(appearance, {themeId: 'brand-one', componentSystem: 'shared', mode: 'dark'});
+  const schedule = {type: 'window', resourceUri: 'window://system/schedule'};
+  const payload = layoutPayload({
+    applications: menuApplications,
+    topbarActions: [
+      {id: 'schedule', title: 'Scheduled Tasks', action: schedule},
+      {id: 'clock-override', title: 'Schedule With Clock Override', icon: 'lucide:clock-3', action: schedule},
+      {id: 'custom-schedule', title: 'Custom Schedule', icon: 'lucide:flag', action: schedule},
+      {id: 'other-action', title: 'Other Action', action: {type: 'window', windowKey: 'otherWindow'}},
+    ],
+  });
+  payload.layout.left.navigation.presentation = 'sections';
+  fetch.mockResolvedValue(response(payload));
+  render(<WorkspaceSidebar section="workspaces"/>);
+
+  const scheduledTasks = await screen.findByRole('button', {name: 'Scheduled Tasks', exact: true});
+  expect(scheduledTasks.querySelector('svg.lucide-rotate-cw-fading-clock')).toBeTruthy();
+  expect(screen.getByRole('button', {name: 'Schedule With Clock Override'}).querySelector('svg.lucide-clock-3')).toBeTruthy();
+  expect(screen.getByRole('button', {name: 'Custom Schedule'}).querySelector('svg.lucide-flag')).toBeTruthy();
+  expect(screen.getByRole('button', {name: 'Other Action'}).querySelector('svg.lucide-clock-3')).toBeTruthy();
+});
+
 it.each(['agently.personal-workspace','second'])('keeps the primary DS2 categories after restoring the previous %s collection', async activeApp => {
   appearance.themeId = 'design-system-2';
   request.mockResolvedValueOnce({workspace:{enabled:true,presentation:'tiles'}});
