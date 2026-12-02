@@ -125,8 +125,8 @@
 .app-shell.has-section-navigation > .app-statusbar { grid-column: 2; grid-row: 3; }
 .app-shell.has-section-navigation .app-sidebar-resizer { grid-column: 1; grid-row: 1 / -1; justify-self: end; margin-inline-end: -3px; }
 .app-section-page { height: 100%; min-height: 0; overflow: auto; background: var(--app-surface); }
+/* Host padding only — empty/error anatomy comes from shared EmptyState. */
 .app-section-empty { padding: var(--agently-theme-spacing-6, 32px); }
-.app-section-empty p { max-width: 70ch; margin-top: var(--agently-theme-spacing-2, 8px); }
 .app-navigation-specimen { width: min(100%, 420px); height: 320px; border: 1px solid var(--app-border, var(--forge-border-color)); }
 .app-navigation-specimen .app-section-menu { padding: var(--agently-theme-spacing-4, 16px); }
 @media (pointer: coarse) {
