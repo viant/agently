@@ -21,28 +21,34 @@ export default function WorkspaceOutputState({loading = false, error, onRetry, o
         ? 'Try again, or return to the conversation. If this continues, ask the owner to check the output.'
         : 'Check your connection and try again. Your conversation and draft are still here.';
 
+  // Host owns polite/assertive announcement. Shared EmptyState stays quiet so
+  // content empties do not all become alerts; failure surfaces keep role=alert.
   if (loading) {
     return (
       <div className="app-workspace-output-state" aria-busy="true">
-        <EmptyState icon="lucide:file-text" title={title} />
+        <div role="status">
+          <EmptyState icon="lucide:file-text" title={title} />
+        </div>
       </div>
     );
   }
 
   return (
     <div className="app-workspace-output-state">
-      <EmptyState
-        tone={status === 403 || status === 404 || renderFailure ? 'muted' : 'danger'}
-        icon={status === 403 ? 'lucide:shield-alert' : status === 404 ? 'lucide:search' : 'lucide:circle-alert'}
-        title={title}
-        description={detail}
-        action={(onRetry || onReturn) ? (
-          <>
-            {onRetry ? <Button variant="ghost" onClick={onRetry}>Try again</Button> : null}
-            {onReturn ? <Button variant="ghost" onClick={onReturn}>Return to conversation</Button> : null}
-          </>
-        ) : null}
-      />
+      <div role="alert">
+        <EmptyState
+          tone={status === 403 || status === 404 || renderFailure ? 'muted' : 'danger'}
+          icon={status === 403 ? 'lucide:shield-alert' : status === 404 ? 'lucide:search' : 'lucide:circle-alert'}
+          title={title}
+          description={detail}
+          action={(onRetry || onReturn) ? (
+            <>
+              {onRetry ? <Button variant="ghost" onClick={onRetry}>Try again</Button> : null}
+              {onReturn ? <Button variant="ghost" onClick={onReturn}>Return to conversation</Button> : null}
+            </>
+          ) : null}
+        />
+      </div>
     </div>
   );
 }
