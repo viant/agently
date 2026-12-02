@@ -11,7 +11,7 @@ import { getAuthMeSilently } from '../services/agentlyClient';
 import Sidebar from './Sidebar';
 import SectionNavigation, {SectionDestinationButton} from './SectionNavigation.jsx';
 import NavigationFlyout, {NavigationSubmenu} from 'forge/components/NavigationFlyout.jsx';
-import {Button as SharedButton, Icon as SharedIcon, Typography, typographyProps} from 'forge/components';
+import {Icon as SharedIcon, Typography, typographyProps} from 'forge/components';
 import { openWindow } from './menuBarHelpers';
 import { MAIN_CHAT_WINDOW_ID } from '../services/conversationWindow';
 
@@ -64,8 +64,6 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
   const themeId = workspaceStyle?.state.themeId;
   const fixedRail = usesSharedDesignSystem(workspaceStyle?.state);
   const fixedSecondary = fixedRail && section === 'workspaces' && !drawerMode;
-  const nextColorMode = workspaceStyle?.state.mode === 'dark' ? 'light' : 'dark';
-  const colorModeAction = `Switch to ${nextColorMode} mode`;
   const navigationIcon = (icon, fallback = 'lucide:folder') => {
     const alias = {'volume-up': 'megaphone', exchange: 'handshake', media: 'image', shop: 'building', 'group-objects': 'users', tags: 'tag', 'timeline-events': 'calendar', 'timeline-line-chart': 'chart-no-axes-combined', 'predictive-analysis': 'trending-up'}[icon] || icon;
     const name = `lucide:${String(alias || '').replace(/^lucide:/, '')}`;
@@ -572,10 +570,6 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
             {!displayedMenus.length && !applicationLinks.length ? <Typography typeRole="small" role="status">No navigation is available.</Typography> : null}
           </div>
           <div className="app-secondary-rail-footer">
-            <SharedButton variant="ghost" size="compact" hideLabel icon={`lucide:${nextColorMode === 'dark' ? 'moon' : 'sun'}`}
-              aria-label={colorModeAction} title={colorModeAction}
-              disabled={!workspaceStyle?.state.catalog?.themes.find(theme => theme.id === workspaceStyle.state.themeId)?.modes[nextColorMode]}
-              onClick={() => workspaceStyle.manager.setPreference(workspaceStyle.state.themeId, nextColorMode)}/>
             <Button minimal small aria-label="Manage Workspace" title="Manage Workspace" disabled={!onManageWorkspace}
               icon={<SharedIcon name="lucide:settings"/>} onClick={() => {onManageWorkspace?.();onNavigate?.();}}/>
             <Button minimal small icon={<SharedIcon name="lucide:refresh-cw"/>} aria-label="Reload navigation" onClick={() => setReloadVersion(value => value + 1)}/>
