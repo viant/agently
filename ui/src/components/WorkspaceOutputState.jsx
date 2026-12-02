@@ -23,7 +23,7 @@ export default function WorkspaceOutputState({loading = false, error, onRetry, o
 
   if (loading) {
     return (
-      <div className="app-workspace-output-state" aria-busy="true">
+      <div className="app-workspace-output-state" role="status" aria-busy="true">
         <EmptyState icon="lucide:file-text" title={title} />
       </div>
     );
@@ -31,6 +31,7 @@ export default function WorkspaceOutputState({loading = false, error, onRetry, o
 
   return (
     <div className="app-workspace-output-state">
+      <span className="bp6-visually-hidden" role="alert">{title}. {detail}</span>
       <EmptyState
         tone={status === 403 || status === 404 || renderFailure ? 'muted' : 'danger'}
         icon={status === 403 ? 'lucide:shield-alert' : status === 404 ? 'lucide:search' : 'lucide:circle-alert'}
