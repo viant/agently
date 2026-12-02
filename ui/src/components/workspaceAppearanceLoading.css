@@ -1,0 +1,110 @@
+.app-workspace-appearance-loading {
+  --eclipse-surface: #f5f7f9;
+  --eclipse-ink: #0f172a;
+  --eclipse-muted: #6b7a8a;
+  --eclipse-brand: #e11d3c;
+  --eclipse-fill: 0.28;
+  color-scheme: light dark;
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--eclipse-surface);
+  color: var(--eclipse-ink);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  .app-workspace-appearance-loading {
+    --eclipse-surface: #070b12;
+    --eclipse-ink: #e8eef5;
+    --eclipse-muted: #93a1b0;
+    --eclipse-brand: #ff3b57;
+  }
+}
+
+.app-workspace-appearance-loading__stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  width: min(180px, 70vw);
+  text-align: center;
+}
+
+.app-workspace-appearance-loading__logo {
+  display: block;
+  width: 148px;
+  height: auto;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+  animation: eclipse-breathe 2.8s ease-in-out infinite;
+}
+
+.app-workspace-appearance-loading__meter {
+  width: 100%;
+  height: 2px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--eclipse-ink) 10%, transparent);
+}
+
+.app-workspace-appearance-loading__meter-fill {
+  display: block;
+  height: 100%;
+  width: calc(var(--eclipse-fill) * 100%);
+  border-radius: inherit;
+  background: var(--eclipse-brand);
+  transition: width 140ms linear;
+}
+
+.app-workspace-appearance-loading__status {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  color: transparent;
+  background-image: linear-gradient(
+    100deg,
+    var(--eclipse-muted) 0%,
+    var(--eclipse-muted) 36%,
+    color-mix(in srgb, var(--eclipse-ink) 72%, #fff) 50%,
+    var(--eclipse-muted) 64%,
+    var(--eclipse-muted) 100%
+  );
+  background-size: 220% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: eclipse-text-shimmer 1.8s ease-in-out infinite;
+}
+
+@keyframes eclipse-breathe {
+  0%, 100% { transform: translateY(0); opacity: 1; }
+  50% { transform: translateY(-2px); opacity: 0.96; }
+}
+
+@keyframes eclipse-text-shimmer {
+  0% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-workspace-appearance-loading__logo,
+  .app-workspace-appearance-loading__meter-fill,
+  .app-workspace-appearance-loading__status {
+    animation: none;
+    transition: none;
+  }
+
+  .app-workspace-appearance-loading__status {
+    color: var(--eclipse-muted);
+    background: none;
+    -webkit-text-fill-color: currentColor;
+  }
+}
