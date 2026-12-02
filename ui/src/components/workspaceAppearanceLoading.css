@@ -1,8 +1,9 @@
+/* DS2 canvas/text/crimson roles — hardcoded because this gate runs before theme CSS installs. */
 .app-workspace-appearance-loading {
-  --eclipse-surface: #f5f7f9;
-  --eclipse-ink: #0f172a;
-  --eclipse-muted: #6b7a8a;
-  --eclipse-brand: #e11d3c;
+  --eclipse-surface: #f7faff; /* surface-canvas / blue-25 */
+  --eclipse-ink: #1b212b; /* text-primary / neutral-950 */
+  --eclipse-muted: #838ea6; /* text-tertiary / neutral-500 */
+  --eclipse-brand: #ae0020; /* danger / crimson-700 */
   --eclipse-fill: 0.28;
   color-scheme: light dark;
   position: fixed;
@@ -19,10 +20,10 @@
 
 @media (prefers-color-scheme: dark) {
   .app-workspace-appearance-loading {
-    --eclipse-surface: #070b12;
-    --eclipse-ink: #e8eef5;
-    --eclipse-muted: #93a1b0;
-    --eclipse-brand: #ff3b57;
+    --eclipse-surface: #12151c; /* surface-canvas / neutral-1000 */
+    --eclipse-ink: #ffffff; /* text-primary / neutral-0 */
+    --eclipse-muted: #a6aec1; /* text-tertiary / neutral-400 */
+    --eclipse-brand: #fc8c85; /* danger / crimson-200 */
   }
 }
 
