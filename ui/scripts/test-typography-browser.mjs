@@ -16,6 +16,7 @@ const core = path.resolve(process.env.AGENTLY_CORE_SOURCE_ROOT || path.resolve(r
 const forge = resolveForgeRoot(root, process.env);
 const hostConfig = createHostConfig({mode: 'test', command: 'serve'});
 const {verifyChartFoundation,verifyAuthoredCharts} = await import(pathToFileURL(path.join(forge,'src/demos/theme/chartFoundation.browser.mjs')));
+const {verifyCalendarOpening} = await import(pathToFileURL(path.join(forge,'src/demos/theme/calendarOpening.browser.mjs')));
 const proofDirectory = process.env.AGENTLY_TYPOGRAPHY_WORKSPACE_PROOF;
 const readProof = name => readFileSync(path.join(proofDirectory, name));
 const revision = 'a'.repeat(64);
@@ -621,6 +622,11 @@ try {
       }
       await mode.selectOption('light');
     }
+    for (const calendarMode of ['light', 'dark']) {
+      await mode.selectOption(calendarMode);
+      await verifyCalendarOpening(page);
+    }
+    await mode.selectOption('light');
     const before = await size('.app-ui-settings-title');
     await page.evaluate(content => { document.querySelector('style[data-workspace-style]').textContent += content; }, `.agently-application[data-agently-theme="${selected}"][data-agently-color-mode="light"], .agently-application[data-agently-theme="${selected}"][data-agently-color-mode="light"] [data-agently-presentation] {--agently-theme-type-section-size:21px;--agently-theme-type-section-weight:400;--agently-theme-type-section-line-height:30px;--agently-theme-type-section-letter-spacing:0.02em;--forge-type-section-size:21px;--forge-type-section-weight:400;--forge-type-section-line-height:30px;--forge-type-section-letter-spacing:0.02em;} .agently-workspace[data-forge-theme="${selected}"][data-forge-color-mode="light"] {--forge-type-section-size:21px;--forge-type-section-weight:400;--forge-type-section-line-height:30px;--forge-type-section-letter-spacing:0.02em;}`);
     assert.notEqual(before, '21px');
