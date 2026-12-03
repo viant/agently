@@ -846,7 +846,11 @@ it('renders a hosted canonical report from its admitted conversation and retains
     expect(host.textContent).toContain('Existing row');
     read.mockRejectedValueOnce(Object.assign(new Error('Not found'),{status:404}));
     await React.act(async()=>{root.render(React.createElement(InlineReportWorkspace,{entry:{...entry,conversationId:'missing-report-test'},onLifecycle:lifecycle}));});
-    expect(host.querySelector('[role="alert"]').textContent).toContain('output is unavailable');
+    const alert = host.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain('output is unavailable');
+    expect(alert?.textContent).toContain('access may have changed');
+    expect(alert?.querySelector('button')).toBeNull();
+    expect(host.querySelector('h2')?.textContent).toBe('This output is unavailable');
     expect(host.textContent).not.toContain('Existing row');
     expect(lifecycle).toHaveBeenCalledWith('failed');
     const invalid = structuredClone(renderedContent);
