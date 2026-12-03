@@ -21,28 +21,33 @@ export default function WorkspaceOutputState({loading = false, error, onRetry, o
         ? 'Try again, or return to the conversation. If this continues, ask the owner to check the output.'
         : 'Check your connection and try again. Your conversation and draft are still here.';
 
-  if (loading) {
-    return (
-      <div className="app-workspace-output-state" aria-busy="true">
-        <EmptyState icon="lucide:file-text" title={title} />
-      </div>
-    );
-  }
-
+  // Shared EmptyState is quiet by design. This host surface owns the live region:
+  // status while loading, alert on failure. Keep recovery actions outside the
+  // alert node — same contract as before EmptyState adoption.
   return (
-    <div className="app-workspace-output-state">
-      <EmptyState
-        tone={status === 403 || status === 404 || renderFailure ? 'muted' : 'danger'}
-        icon={status === 403 ? 'lucide:shield-alert' : status === 404 ? 'lucide:search' : 'lucide:circle-alert'}
-        title={title}
-        description={detail}
-        action={(onRetry || onReturn) ? (
-          <>
-            {onRetry ? <Button variant="ghost" onClick={onRetry}>Try again</Button> : null}
-            {onReturn ? <Button variant="ghost" onClick={onReturn}>Return to conversation</Button> : null}
-          </>
-        ) : null}
-      />
+    <div className="app-workspace-output-state" aria-busy={loading || undefined}>
+      <div role={loading ? 'status' : 'alert'}>
+        <EmptyState
+          tone={loading || status === 403 || status === 404 || renderFailure ? 'muted' : 'danger'}
+          icon={
+            loading
+              ? 'lucide:file-text'
+              : status === 403
+                ? 'lucide:shield-alert'
+                : status === 404
+                  ? 'lucide:search'
+                  : 'lucide:circle-alert'
+          }
+          title={title}
+          description={loading ? undefined : detail}
+        />
+      </div>
+      {!loading && (onRetry || onReturn) ? (
+        <div className="app-workspace-output-state-actions">
+          {onRetry ? <Button variant="ghost" onClick={onRetry}>Try again</Button> : null}
+          {onReturn ? <Button variant="ghost" onClick={onReturn}>Return to conversation</Button> : null}
+        </div>
+      ) : null}
     </div>
   );
 }
