@@ -672,6 +672,8 @@ export default function Root() {
     return isCompactShellViewport(window.innerWidth);
   });
   const fixedNavigation = usesSharedDesignSystem(workspaceTheme) && sectionNavigation && appSection === 'workspaces' && !isCompactShell;
+  const primaryRailOnly = sectionNavigation && appSection.startsWith('action:');
+  const desktopSidebarExpanded = isSidebarOpen && !primaryRailOnly;
   const resizeStateRef = useRef(null);
   const workspaceResizeStateRef = useRef(null);
   const sidebarOpenRef = useRef(isSidebarOpen);
@@ -1528,9 +1530,9 @@ export default function Root() {
         <div
           data-presentation-pending={sectionNavigation === null || undefined}
           data-agently-presentation={sectionNavigation ? 'document' : undefined}
-          className={`app-shell${isCompactShell ? ' is-compact-shell' : ''}${sectionNavigation ? ' has-section-navigation' : ''}`}
+          className={`app-shell${isCompactShell ? ' is-compact-shell' : ''}${sectionNavigation ? ' has-section-navigation' : ''}${primaryRailOnly ? ' has-primary-only-navigation' : ''}`}
           style={{
-            '--app-sidebar-width': `${isCompactShell ? 0 : (isSidebarOpen ? clampSidebarWidth(sidebarWidth, sidebarBoundsRef.current.min, sidebarBoundsRef.current.max) : sectionNavigation ? 48 : 64)}px`
+            '--app-sidebar-width': `${isCompactShell ? 0 : (desktopSidebarExpanded ? clampSidebarWidth(sidebarWidth, sidebarBoundsRef.current.min, sidebarBoundsRef.current.max) : sectionNavigation ? 48 : 64)}px`
           }}
         >
           <MenuBar
@@ -1553,7 +1555,7 @@ export default function Root() {
             sidebarCollapsed={!isSidebarOpen}
             compactNavigation={isCompactShell && !fixedNavigation}
             inert={!fixedNavigation && sectionNavigation && isCompactShell && isSidebarOpen}
-            onToggleSidebar={fixedNavigation ? undefined : () => setIsSidebarOpen((open) => !open)}
+            onToggleSidebar={fixedNavigation || (primaryRailOnly && !isCompactShell) ? undefined : () => setIsSidebarOpen((open) => !open)}
             conversationId={backendSelection.isRemote ? '' : conversationIDFromPath(typeof window !== 'undefined' ? window.location.pathname : '')}
           />
 
@@ -1592,15 +1594,15 @@ export default function Root() {
                 setWorkspacePresentationMode('full');
                 setActiveSurface('workspace');
               }}
-              collapsed={!fixedNavigation && !isCompactShell && !isSidebarOpen}
-              onExpand={() => setIsSidebarOpen(true)}
+              collapsed={primaryRailOnly || (!fixedNavigation && !isCompactShell && !isSidebarOpen)}
+              onExpand={primaryRailOnly ? undefined : () => setIsSidebarOpen(true)}
               onTopbarActionsChange={setLayoutTopbarActions}
               onNavigate={() => {
                 backendSelection.select('agently');
                 if (isCompactShell) setIsSidebarOpen(false);
               }}
             />
-          {!fixedNavigation && !isCompactShell && isSidebarOpen ? (
+          {!fixedNavigation && !isCompactShell && desktopSidebarExpanded ? (
             <div
               className="app-sidebar-resizer"
               role="separator"

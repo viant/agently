@@ -1,8 +1,8 @@
 columns:
   - id: name
-    name: Schedule Name
+    name: Task Name
     sortable: true
-    width: 180
+    width: 220
     enforceColumnSize: true
     tooltip: Friendly name for this automation
   - id: agentRef
@@ -54,6 +54,68 @@ columns:
     on:
       - event: onValue
         handler: schedule.formatStatus
+    badge:
+      appearance: status
+      field: lastStatus
+      replaceValue: true
+      valueMap:
+        success: Success
+        SUCCESS: Success
+        completed: Success
+        COMPLETED: Success
+        ok: Success
+        OK: Success
+        failed: Failed
+        FAILED: Failed
+        error: Failed
+        ERROR: Failed
+        failure: Failed
+        FAILURE: Failed
+        running: Running
+        RUNNING: Running
+        in_progress: Running
+        IN_PROGRESS: Running
+        pending: Pending
+        PENDING: Pending
+        queued: Queued
+        QUEUED: Queued
+        cancelled: Cancelled
+        CANCELLED: Cancelled
+        canceled: Cancelled
+        CANCELED: Cancelled
+        skipped: Skipped
+        SKIPPED: Skipped
+        timeout: Timed Out
+        TIMEOUT: Timed Out
+      toneMap:
+        success: success
+        SUCCESS: success
+        completed: success
+        COMPLETED: success
+        ok: success
+        OK: success
+        failed: danger
+        FAILED: danger
+        error: danger
+        ERROR: danger
+        failure: danger
+        FAILURE: danger
+        running: info
+        RUNNING: info
+        in_progress: info
+        IN_PROGRESS: info
+        pending: neutral
+        PENDING: neutral
+        queued: neutral
+        QUEUED: neutral
+        cancelled: neutral
+        CANCELLED: neutral
+        canceled: neutral
+        CANCELED: neutral
+        skipped: neutral
+        SKIPPED: neutral
+        timeout: warning
+        TIMEOUT: warning
   - id: lastRunAt
     name: Last Run
     sortable: true
@@ -67,34 +129,16 @@ columns:
 toolbar: $import('toolbar/schedules.yaml')
 
 emptyState:
-  icon: time
-  kicker: Automation workspace
-  title: Create your first automation
-  body: Turn a repeatable task into a reliable agent workflow. Keep it as a draft, activate it when ready, and inspect every run.
-  hideToolbarItems: [quickFilter, history, edit, run, delete]
-  steps:
-    - id: agent
-      number: 1
-      title: Choose an agent
-      body: Select who will perform the task.
-    - id: timing
-      number: 2
-      title: Set the timing
-      body: Pick a calendar, interval, or cron schedule.
-    - id: review
-      number: 3
-      title: Review every run
-      body: Track outcomes and open the conversation.
-  action:
-    id: addNew
-    icon: plus
-    label: New automation
-    intent: primary
-    on:
-      - event: onClick
-        handler: schedule.addNewSchedule
-        state:
-          automationView: editor
-
+  icon: lucide:clock-3
+  title: No Scheduled Tasks Yet
+  body: Create a task, choose when it runs, and review its results here.
+  hideToolbarItems: []
+  filtered:
+    icon: lucide:search
+    title: No Matching Tasks
+    body: Try another search to find a scheduled task.
 
 pagination: {}
+presentation: list-page
+title: Scheduled Tasks
+fullWidth: true

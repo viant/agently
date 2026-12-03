@@ -37,7 +37,14 @@
 .app-section-brand { display: flex; align-items: center; }
 .app-section-brand .app-brand-name { color: var(--app-text); border-inline-start: 1px solid var(--app-border); padding-inline-start: var(--agently-theme-spacing-2, 8px); }
 .app-section-brand .app-brand-logo { width: auto; height: var(--agently-theme-spacing-5, 20px); object-fit: contain; }
-.app-theme-mode-control { position: relative; margin-top: auto; }
+.app-section-rail-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: inherit;
+  margin-block-start: auto;
+}
+.app-theme-mode-control { position: relative; }
 .app-theme-mode-trigger[aria-expanded="true"] { color: var(--app-accent); background: var(--app-selected-background); }
 .app-theme-mode-popover.bp6-popover, .app-theme-mode-popover.bp6-popover .bp6-popover-content {
   background: var(--app-surface); color: var(--app-text);
@@ -72,8 +79,7 @@
 .app-theme-mode-option:focus-visible { outline: var(--agently-theme-focus-width, 2px) solid var(--app-accent); outline-offset: -2px; }
 .app-theme-mode-option svg { width: 16px; height: 16px; color: var(--app-text-secondary); }
 .app-theme-mode-option[aria-checked="true"] svg:last-child { color: var(--app-accent); }
-.app-section-profile { margin-top: auto; position: relative; }
-.app-theme-mode-control + .app-section-profile { margin-top: 0; }
+.app-section-profile { position: relative; }
 .app-section-profile .app-user-btn { width: 36px; min-width: 0; padding: 0; }
 .app-section-profile .app-user-menu { position: fixed; top: auto; right: auto; bottom: var(--agently-theme-spacing-4, 16px); left: var(--app-section-rail-width); width: min(240px, calc(100vw - 64px)); }
 .app-section-menu { min-width: 0; min-height: 0; overflow: auto; }
@@ -84,6 +90,8 @@
 .app-layout-sidebar.is-sections.is-collapsed { width: 48px; flex-basis: 48px; }
 .app-layout-sidebar.is-sections.is-collapsed .app-section-navigation { grid-template-columns: 48px; }
 .app-layout-sidebar.is-sections.is-collapsed .app-section-menu { display: none; }
+.app-shell.has-primary-only-navigation .app-layout-sidebar.is-sections.is-collapsed { width: 48px; }
+.app-shell.has-primary-only-navigation:not(.is-compact-shell) .app-shell-menu-toggle { display: none; }
 .app-section-history { flex: 1; min-height: 0; }
 .app-section-menu { display: flex; flex-direction: column; }
 .app-section-profile .app-account-initials { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--agently-theme-radius-pill, 999px); background: var(--app-selected-background); color: var(--app-accent); }

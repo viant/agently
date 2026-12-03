@@ -8,6 +8,7 @@ import {request} from '../services/httpClient';
 import {getWorkspaceStyleManager,workspaceStyleAccountKey} from '../services/workspaceStyles';
 import {sdkBaseURL} from '../endpoint';
 import {ApplicationRecovery} from './ApplicationRecovery.jsx';
+import WorkspaceAppearanceLoading from './WorkspaceAppearanceLoading.jsx';
 
 export default function AppWorkspaceStyles({children}) {
   const [metadata, setMetadata] = useState(null);
@@ -73,9 +74,13 @@ export default function AppWorkspaceStyles({children}) {
       const callback = typeof window !== 'undefined' && window.location.pathname === '/v1/api/auth/oauth/callback';
       const failure = error || appearance.error;
       const pending = !callback && phase !== 'auth-required' && (phase !== 'loaded' || !appearance.ready || !!failure);
+      const appearanceStage = phase === 'loaded';
       return <>
         {pending && (failure ? <ApplicationRecovery error={failure}/> :
-          <div className="app-application-recovery" role="status" aria-busy="true">Loading workspace appearance…</div>)}
+          <WorkspaceAppearanceLoading
+            statusText={appearanceStage ? 'Applying appearance…' : 'Loading the platform…'}
+            progress={appearanceStage ? 0.78 : 0.32}
+          />)}
         {/* Keep routes mounted so native auth discovery and callbacks can run. */}
         <div hidden={pending} style={{display: pending ? 'none' : 'contents'}}>{children}</div>
       </>;
