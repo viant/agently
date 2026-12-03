@@ -4,7 +4,8 @@ view:
   content:
     containers:
       - id: automationGuidance
-        title: Automations
+        title: Scheduled Tasks
+        suppressTitle: true
         dataSourceRef: schedules
         visibleWhen:
           all:
@@ -28,7 +29,8 @@ view:
         containers: $import('form.yaml')
 
       - id: automationCatalogue
-        title: Automations
+        title: Scheduled Tasks
+        suppressTitle: true
         dataSourceRef: schedules
         visibleWhen:
           all:

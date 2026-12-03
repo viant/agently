@@ -11,7 +11,7 @@ import { getAuthMeSilently } from '../services/agentlyClient';
 import Sidebar from './Sidebar';
 import SectionNavigation, {SectionDestinationButton} from './SectionNavigation.jsx';
 import NavigationFlyout, {NavigationSubmenu} from 'forge/components/NavigationFlyout.jsx';
-import {Button as SharedButton, Icon as SharedIcon, Typography, typographyProps} from 'forge/components';
+import {Icon as SharedIcon, Typography, typographyProps} from 'forge/components';
 import { openWindow } from './menuBarHelpers';
 import { MAIN_CHAT_WINDOW_ID } from '../services/conversationWindow';
 
@@ -64,8 +64,6 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
   const themeId = workspaceStyle?.state.themeId;
   const fixedRail = usesSharedDesignSystem(workspaceStyle?.state);
   const fixedSecondary = fixedRail && section === 'workspaces' && !drawerMode;
-  const nextColorMode = workspaceStyle?.state.mode === 'dark' ? 'light' : 'dark';
-  const colorModeAction = `Switch to ${nextColorMode} mode`;
   const navigationIcon = (icon, fallback = 'lucide:folder') => {
     const alias = {'volume-up': 'megaphone', exchange: 'handshake', media: 'image', shop: 'building', 'group-objects': 'users', tags: 'tag', 'timeline-events': 'calendar', 'timeline-line-chart': 'chart-no-axes-combined', 'predictive-analysis': 'trending-up'}[icon] || icon;
     const name = `lucide:${String(alias || '').replace(/^lucide:/, '')}`;
@@ -543,7 +541,7 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
       const destination = actions.find(entry => `action:${entry.id}` === next);
       if (destination?.disabled) return;
       if (destination && openLayoutURL(destination.action)) return;
-      if (collapsed && !fixedSecondary) onExpand?.();
+      if (collapsed && !fixedSecondary && !next.startsWith('action:')) onExpand?.();
       onSectionChange?.(next);
       if (next === 'chat') {
         selectedWindowId.value = MAIN_CHAT_WINDOW_ID;
@@ -554,6 +552,16 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
     return <div className={`app-layout-sidebar is-sections${fixedSecondary ? ' has-fixed-secondary' : collapsed ? ' is-collapsed' : ''}`} hidden={!fixedSecondary && drawerHidden} inert={!fixedSecondary && drawerHidden ? '' : undefined}>
       <SectionNavigation section={section} actions={actions} onSelect={selectSection} brandRef={brandRef} headingActionsRef={setSearchMount} profileRef={profileRef}
         drawerOpen={!fixedSecondary && drawerMode && !drawerHidden} onDismiss={onDismiss} returnFocusRef={returnFocusRef}
+        railUtilities={<>
+          <button type="button" className="app-section-rail-button" aria-label="Manage Workspace" title="Manage Workspace"
+            disabled={!onManageWorkspace} onClick={() => {onManageWorkspace?.();onNavigate?.();}}>
+            <SharedIcon name="lucide:settings"/>
+          </button>
+          <button type="button" className="app-section-rail-button" aria-label="Reload navigation" title="Reload navigation"
+            onClick={() => setReloadVersion(value => value + 1)}>
+            <SharedIcon name="lucide:refresh-cw"/>
+          </button>
+        </>}
         workspaceNavigation={<>
           <div className="app-secondary-rail-items" aria-label={`${navigationApp?.title || 'Application'} navigation`}>
             <Button minimal className="forge-navigation-trigger app-secondary-rail-button" {...typographyProps('metadata')}
@@ -571,15 +579,6 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
             })}
             {!displayedMenus.length && !applicationLinks.length ? <Typography typeRole="small" role="status">No navigation is available.</Typography> : null}
           </div>
-          <div className="app-secondary-rail-footer">
-            <SharedButton variant="ghost" size="compact" hideLabel icon={`lucide:${nextColorMode === 'dark' ? 'moon' : 'sun'}`}
-              aria-label={colorModeAction} title={colorModeAction}
-              disabled={!workspaceStyle?.state.catalog?.themes.find(theme => theme.id === workspaceStyle.state.themeId)?.modes[nextColorMode]}
-              onClick={() => workspaceStyle.manager.setPreference(workspaceStyle.state.themeId, nextColorMode)}/>
-            <Button minimal small aria-label="Manage Workspace" title="Manage Workspace" disabled={!onManageWorkspace}
-              icon={<SharedIcon name="lucide:settings"/>} onClick={() => {onManageWorkspace?.();onNavigate?.();}}/>
-            <Button minimal small icon={<SharedIcon name="lucide:refresh-cw"/>} aria-label="Reload navigation" onClick={() => setReloadVersion(value => value + 1)}/>
-          </div>
           {error ? <div role="alert">{error}</div> : null}
         </>}>
         <div className="app-section-history" hidden={section !== 'chat'} data-section-hidden={section !== 'chat' ? '' : undefined}>
@@ -587,8 +586,6 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
         </div>
         {section !== 'chat' ? <>
           <div className="app-section-menu-heading"><Typography as="h2" typeRole="section">{action?.title || 'Workspaces'}</Typography>
-            <Button minimal small disabled={!onManageWorkspace} onClick={()=>{onManageWorkspace?.();onNavigate?.();}} aria-label="Manage Workspace" icon={<SharedIcon name="lucide:settings"/>}/>
-            <Button minimal small icon={<SharedIcon name="lucide:refresh-cw"/>} aria-label="Reload navigation" onClick={() => setReloadVersion(value => value + 1)}/>
           </div>
           {section === 'workspaces' ? <>
             <SectionDestinationButton icon={<SharedIcon name="lucide:layout-grid"/>} selected={!destination}

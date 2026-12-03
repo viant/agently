@@ -133,8 +133,15 @@
 .app-user-menu.is-document .app-topbar-actions.is-menu { display: flex; flex-direction: column; align-items: stretch; margin: 0; }
 .app-user-menu.is-document .app-topbar-actions.is-menu .app-shell-icon-button { display: flex; justify-content: flex-start; gap: 8px; width: 100%; min-height: 44px; padding-inline: 8px; }
 
-/* Host padding only — empty/error anatomy comes from shared EmptyState. */
+/* Host padding/actions only — empty/error anatomy comes from shared EmptyState. */
 .app-workspace-output-state { width: 100%; padding: var(--agently-theme-spacing-5, 24px); }
+.app-workspace-output-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--agently-theme-spacing-2, 8px);
+  margin-top: var(--agently-theme-spacing-4, 16px);
+}
 
 /* Collapsed workspace composers retain their toggle without showing the transcript. */
 .app-summary-conversation-content { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }

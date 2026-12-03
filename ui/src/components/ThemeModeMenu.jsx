@@ -12,7 +12,6 @@ export default function ThemeModeMenu() {
   const appearance = useWorkspaceStyle();
   const state = appearance?.state;
   const manager = appearance?.manager;
-  const triggerRef = React.useRef(null);
   const menuRef = React.useRef(null);
   const [open, setOpen] = React.useState(false);
 
@@ -48,14 +47,13 @@ export default function ThemeModeMenu() {
         }}>
         <Icon name={mode.icon}/><span>{mode.label}</span>{mode.id === selectedMode ? <Icon name="lucide:check"/> : null}
       </button>)}
-      </div>}>
-      <button type="button" className="app-section-rail-button app-theme-mode-trigger" ref={triggerRef} disabled={!state.catalog}
+      </div>}
+      renderTarget={({ref, className, onClick}) => <button type="button" className={`app-section-rail-button app-theme-mode-trigger ${className}`} ref={ref} onClick={onClick} disabled={!state.catalog}
         aria-label="Theme settings" title="Theme settings" aria-haspopup="menu" aria-expanded={open}
         onKeyDown={event => {
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setOpen(true); }
         }}>
         <Icon name="lucide:sun-moon"/>
-      </button>
-    </Popover>
+      </button>}/>
   </div>;
 }
