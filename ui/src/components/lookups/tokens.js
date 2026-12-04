@@ -204,11 +204,24 @@ export function flattenStored(storedText, registry, options = {}) {
 }
 
 export function inlineLookupSource(entry) {
-  if (!entry?.dataSource) return null;
+  if (!entry) return null;
   const queryInput = entry.token?.queryInput;
   const reference = entry.dataSourceResource;
   const providerIdentity = entry.providerIdentity;
   const usesPicker = entry.pickerResource || entry.windowId || entry.dialogId;
+  if (!entry.dataSource) {
+    // An authored lookup can send its search query to one source inside the
+    // same published picker. Ordinary input/output mappings still use its window.
+    const [binding] = entry.inputs || [];
+    const dataSource = /^([\w.-]+):query$/.exec(binding?.to || '')?.[1];
+    const picker = entry.pickerResource;
+    if (!queryInput || entry.token?.resolveInput || !entry.pickerRoot || !providerIdentity
+      || !picker?.uri || picker.uri !== entry.windowId || entry.dialogId || reference
+      || entry.inputs?.length !== 1 || entry.outputs?.length || !dataSource
+      || binding.from !== ':query' || binding.name !== queryInput
+      || (binding.location && binding.location !== queryInput)) return null;
+    return {queryInput, providerIdentity, windowSource: {picker, dataSource}};
+  }
   // Published starter attachments must explicitly declare the same provider's
   // searchable source. Bindings with extra picker parameters keep their window.
   if (usesPicker && (!entry.pickerRoot || !reference?.uri || !providerIdentity || !queryInput
@@ -220,8 +233,16 @@ export function matchesPickerSelection(selection, token, entry) {
   const rootMatches = selection?.token === token && !!entry.pickerRoot?.version && !!entry.pickerRoot?.contentFingerprint &&
     selection.pickerRoot?.version === entry.pickerRoot.version &&
     selection.pickerRoot?.contentFingerprint === entry.pickerRoot.contentFingerprint;
-  if (!rootMatches || !selection.lookupSource) return rootMatches;
+  if (!rootMatches) return false;
   const source = inlineLookupSource(entry);
+  if (!selection.lookupSource) return !source?.windowSource;
+  if (source?.windowSource) {
+    const selected = selection.lookupSource;
+    return selected.windowSource?.picker?.uri === source.windowSource.picker.uri
+      && selected.windowSource?.picker?.revision === source.windowSource.picker.revision
+      && selected.windowSource?.dataSource === source.windowSource.dataSource
+      && selected.providerIdentity === source.providerIdentity && selected.queryInput === source.queryInput;
+  }
   return !!source?.reference && source.reference.uri === selection.lookupSource.reference?.uri &&
     source.reference.revision === selection.lookupSource.reference?.revision &&
     source.providerIdentity === selection.lookupSource.providerIdentity &&

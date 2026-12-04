@@ -1,6 +1,7 @@
 import React from 'react';
 import StandaloneForgeWindowSurface from './StandaloneForgeWindowSurface.jsx';
-import { useSetting, getActiveUIBridgeTransportContext } from 'forge/core';
+import { useSetting } from 'forge/core';
+import {fetchSelectedWindow} from '../../services/windowDelivery.js';
 import { installForgeGuestBridge } from '../../services/mcpApps/forgeGuestBridge.js';
 import MCPUIVerifierRouteDebug from './MCPUIVerifierRouteDebug.jsx';
 import { MCPUI_VERIFIER_ROUTE_WINDOW_KEY } from '../../services/mcpApps/mcpuiVerifierRouteDiagnostics.js';
@@ -46,51 +47,11 @@ export function buildWindowPayload(windowKey, payload, parameters) {
   };
 }
 
-export function appendTargetContext(params, targetContext = {}) {
-  const platform = String(targetContext.platform || '').trim();
-  const formFactor = String(targetContext.formFactor || '').trim();
-  const surface = String(targetContext.surface || '').trim();
-  const capabilities = Array.isArray(targetContext.capabilities)
-    ? targetContext.capabilities.map((item) => String(item || '').trim()).filter(Boolean)
-    : [];
-  if (platform) params.set('platform', platform);
-  if (formFactor) params.set('formFactor', formFactor);
-  if (surface) params.set('surface', surface);
-  capabilities.forEach((capability) => params.append('capabilities', capability));
-}
+export {appendTargetContext} from '../../services/windowDelivery.js';
 
-export function loadSelectedWindow(windowKey, parameters, targetContext = {}, routing = {}) {
-    const requestParams = new URLSearchParams();
-    appendTargetContext(requestParams, targetContext);
-    // Catalog routing hints only; never carry another window's authority.
-    if (routing.namespace) requestParams.set('namespace', routing.namespace);
-    if (routing.providerIdentity) requestParams.set('providerIdentity', routing.providerIdentity);
-    if (routing.resolvedResource) requestParams.set('resolvedResource',JSON.stringify(routing.resolvedResource));
-    if (routing.clientId) requestParams.set('clientId',routing.clientId);
-    if (routing.windowId) requestParams.set('windowId',routing.windowId);
-    // Selection parameters must reach server admission before rendering the
-    // window. Client parameters describe the selection; the server resolves
-    // the protected resource and decides its capabilities.
-    requestParams.set('applyPermission', 'true');
-    requestParams.set('windowParams', JSON.stringify(parameters));
-    const query = requestParams.toString();
-    const requestURL = `/v1/api/agently/forge/window/${encodeURIComponent(windowKey)}${query ? `?${query}` : ''}`;
-    const headers = { Accept: 'application/json' };
-    const transport = routing.windowId ? getActiveUIBridgeTransportContext() : null;
-    if (routing.windowId && transport?.sessionId) headers[transport.sessionHeader] = transport.sessionId;
-    return fetch(requestURL, {
-      method: 'GET',
-      credentials: 'include',
-      headers,
-    })
-      .then(async (response) => {
-        if (!response.ok) {
-          const text = await response.text().catch(() => '');
-          throw new Error(text || `window fetch failed (${response.status})`);
-        }
-        return response.json();
-      })
-      .then(payload => buildWindowPayload(windowKey, payload, parameters));
+export async function loadSelectedWindow(windowKey, parameters, targetContext = {}, routing = {}) {
+  const {payload} = await fetchSelectedWindow(windowKey, parameters, targetContext, routing);
+  return buildWindowPayload(windowKey, payload, parameters);
 }
 
 export default function MCPUIForgeWindowPage() {
