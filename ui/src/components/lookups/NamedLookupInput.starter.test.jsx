@@ -6,6 +6,15 @@ import Composer from 'forge/components/chat/Composer.jsx';
 import NamedLookupInput from './NamedLookupInput.jsx';
 import {flattenStored, missingStarterLookup} from './tokens.js';
 
+const bridge = vi.hoisted(() => ({
+  clientId: 'example-client', sessionId: 'example-session', sessionHeader: 'Mcp-Session-Id', url: '/v1/ui/rpc',
+}));
+vi.mock('forge/core', async importOriginal => ({
+  ...await importOriginal(),
+  getActiveUIBridgeTransportContext: () => bridge,
+  waitForUIBridgeReady: async () => true,
+}));
+
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 afterEach(() => {vi.unstubAllGlobals(); sessionStorage.clear();});
 
@@ -211,6 +220,71 @@ it('searches multiple starter selections through each declared source and reject
     expect(lookupSelections[0]).toMatchObject({token: '@{record:42 "Example record"}',
       pickerRoot: entry.pickerRoot, lookupSource: {reference: entries[0].dataSourceResource, providerIdentity: 'studio'}});
   } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it.each([false, true])('uses only the admitted published window search (changed root: %s)', async stale => {
+  const scopedEntry = {...entry, inputs: [{from: ':query', to: 'records:query', name: 'Name'}]};
+  const fetch = vi.fn(async (path, options) => {
+    if (path.includes('/lookups/registry')) return Response.json({entries: [], starterEntries: [scopedEntry]});
+    const url = new URL(path, window.location.href);
+    if (options.method === 'GET') {
+      expect(decodeURIComponent(url.pathname.split('/').at(-1))).toBe(picker);
+      expect(url.searchParams.get('clientId')).toBe(bridge.clientId);
+      expect(url.searchParams.get('providerIdentity')).toBe('studio');
+      expect(options.headers['Mcp-Session-Id']).toBe(bridge.sessionId);
+      const hash = stale ? 'c'.repeat(64) : entry.pickerRoot.contentFingerprint;
+      return Response.json({data: {
+        view: {content: {id: 'picker'}},
+        dataSource: {records: {service: {endpoint: 'agentlyAPI', uri: '/v1/api/datasources/records/fetch?cohort=1'}}},
+      }}, {headers: {'X-Artifact-Hash': hash, 'X-Artifact-Version': '1', ETag: `"${hash}.cohort-v3"`}});
+    }
+    const metadataRequest = fetch.mock.calls.find(([url]) => url.includes('/agently/forge/window/'))?.[0];
+    expect(url.searchParams.get('windowId')).toBe(new URL(metadataRequest, window.location.href).searchParams.get('windowId'));
+    expect(url.searchParams.get('cohort')).toBe('1');
+    expect(url.pathname).toBe('/v1/api/datasources/records/fetch');
+    expect(options.headers['Mcp-Session-Id']).toBe(bridge.sessionId);
+    const {inputs, reference} = JSON.parse(options.body);
+    expect(reference).toBeUndefined();
+    return Response.json({rows: inputs.Name === '42' ? [{id: 42, name: 'Example record'}] : []});
+  });
+  vi.stubGlobal('fetch', fetch);
+  const submit = vi.fn();
+  const openWindow = vi.fn();
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    const context = {handlers: {window: {openWindow}}};
+    await act(async () => root.render(<Composer appearance="document" draftValue={prompt} onSubmit={submit}
+      inputComponent={NamedLookupInput} inputProps={{context, starterLookup: starter, debounceMs: 0}}/>));
+    await act(async () => host.querySelector('button[aria-label="Record"]').click());
+    const field = document.querySelector('[aria-label="Search Record by name or ID"]');
+    expect(field).toBeTruthy();
+    if (stale) {
+      expect(document.body.textContent).toContain('Could not load options.');
+      expect(fetch.mock.calls.some(([path]) => path.includes('/fetch'))).toBe(false);
+      expect(host.querySelector('[data-testid="chat-composer-send"]').disabled).toBe(true);
+      return;
+    }
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, '42');
+      field.dispatchEvent(new Event('input', {bubbles: true}));
+    });
+    await act(async () => {await new Promise(resolve => setTimeout(resolve, 40));});
+    const option = [...document.querySelectorAll('[role="option"]')].find(node => node.textContent.includes('Example record'));
+    expect(option).toBeTruthy();
+    await act(async () => option.querySelector('a').click());
+    await pressEnter(host.querySelector('[data-testid="chat-composer-input"]'));
+    expect(submit).toHaveBeenCalledOnce();
+    const {content, lookupSelections} = submit.mock.calls[0][0];
+    expect(missingStarterLookup(content, prompt, [scopedEntry], lookupSelections)).toBe('');
+    expect(missingStarterLookup(content, prompt, [scopedEntry], [{...lookupSelections[0], lookupSource: null}])).toBe('Record');
+    expect(missingStarterLookup(content, prompt, [{...scopedEntry, inputs: [{...scopedEntry.inputs[0], to: 'other:query'}]}], lookupSelections)).toBe('Record');
+  } finally {
+    expect(openWindow).not.toHaveBeenCalled();
     await act(async () => root.unmount());
     host.remove();
   }

@@ -64,6 +64,22 @@ presentation and workspace boundaries. Local workspace proof fixtures may load
 an external compiled catalog without embedding private brand data in this repo.
 The conversation flex container keeps the empty split composer visible.
 
+## Inline search from a published picker
+
+A named Chat starter can use the existing Forge searchable dropdown with a
+source embedded in its published picker window. Declare the picker window in
+the lookup library, set `named.queryInput`, and bind that query with the
+ordinary window parameter mapping. For example, for a source called `records`
+with an input called `Name`, use `from: ":query"`, `to: "records:query"`, and
+`name: Name`. This binding uses a single input mapping and no output mappings.
+Keep `lookup.dataSource` for lookups that use a standalone resource.
+
+Agently opens the selected picker through the normal authenticated window
+route before requesting options. The browser checks the published picker
+version and uses the same window-scoped datasource route as the existing
+dialog. An unavailable or changed picker leaves the field unresolved. The
+starter check covers selection, changed bindings, and rejected stale roots.
+
 ## Execution step inspector
 
 Document execution rows use quiet divided geometry, shared model/tool icons,
