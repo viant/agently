@@ -226,144 +226,34 @@
   white-space: nowrap;
 }
 
-.app-rich-data-table {
+.app-transcript-table {
   display: grid;
-  gap: 6px;
-  margin: 6px 0 12px;
-  min-width: 0;
-  width: 100%;
-  max-width: 100%;
+  gap: var(--forge-spacing-2, 8px);
+  margin-block: var(--forge-spacing-2, 8px) var(--forge-spacing-3, 12px);
+  min-inline-size: 0;
 }
 
-.app-rich-data-table-toolbar {
+.app-transcript-table-toolbar,
+.app-transcript-table-actions,
+.app-transcript-table-pagination {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: var(--forge-spacing-2, 8px);
+  min-inline-size: 0;
+}
+
+.app-transcript-table-toolbar {
   justify-content: space-between;
-  gap: 10px;
-  min-height: 30px;
-  padding: 0 2px;
 }
 
-.app-rich-data-table-actions,
-.app-rich-data-table-pagination {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
+.app-transcript-table-count {
+  color: var(--forge-text-secondary);
 }
 
-.app-rich-data-table-count,
-.app-rich-data-table-pagination span {
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
-  padding: 0 8px;
-  border: 1px solid var(--app-border);
-  border-radius: 999px;
-  background: var(--app-surface-soft);
-  color: var(--app-text-secondary);
-  font-size: 12px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.app-rich-data-table-toolbar .bp6-button,
-.app-rich-data-table-toolbar .bp5-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  min-width: 30px;
-  min-height: 30px;
-  padding: 0;
-  border: 1px solid var(--app-border);
-  color: var(--app-text-secondary);
-  border-radius: 50%;
-  background: var(--app-surface);
-  box-shadow: var(--app-shadow, 0 3px 8px rgba(41, 72, 118, 0.10));
-}
-
-.app-rich-data-table-toolbar .bp6-button:hover,
-.app-rich-data-table-toolbar .bp5-button:hover {
-  background: var(--app-selected-background);
-  color: var(--app-accent);
-}
-
-.app-rich-data-table-frame {
-  overflow-x: auto;
-  overflow-y: hidden;
-  display: block;
-  width: 100%;
-  max-width: 100%;
-  border: 1px solid var(--app-border);
-  border-radius: 14px;
-  background: var(--app-surface);
-  box-shadow: var(--app-shadow, 0 8px 22px rgba(22, 34, 51, 0.055));
-}
-
-.app-rich-data-table-frame .bp6-table-container,
-.app-rich-data-table-frame .bp5-table-container {
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.app-rich-data-table-frame .bp6-table-column-headers,
-.app-rich-data-table-frame .bp5-table-column-headers {
-  background: var(--app-selected-background);
-  box-shadow: inset 0 -1px 0 var(--app-border);
-}
-
-.app-rich-data-table-frame .bp6-table-column-headers .bp6-table-header,
-.app-rich-data-table-frame .bp5-table-column-headers .bp5-table-header {
-  background: var(--app-selected-background);
-  border-color: var(--app-border);
-  color: var(--app-accent-strong);
-  box-shadow: none;
-}
-
-.app-rich-data-table-frame .bp6-table-header .bp6-table-header-content,
-.app-rich-data-table-frame .bp5-table-header .bp5-table-header-content {
-  color: var(--app-accent-strong);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.app-rich-data-table-frame .bp6-table-cell,
-.app-rich-data-table-frame .bp5-table-cell {
-  border-color: var(--app-border);
-  background: var(--app-surface);
-  color: var(--app-text);
-  font-size: 14px;
-  line-height: 1.4;
-  box-shadow: none;
-}
-
-.app-rich-data-table-frame .bp6-table-striped .bp6-table-cell-ledger-even,
-.app-rich-data-table-frame .bp5-table-striped .bp5-table-cell-ledger-even,
-.app-rich-data-table-frame .bp6-table-cell-ledger-even,
-.app-rich-data-table-frame .bp5-table-cell-ledger-even {
-  background: var(--app-surface-soft);
-}
-
-.app-rich-data-table-frame .bp6-table-cell-interactive:hover,
-.app-rich-data-table-frame .bp5-table-cell-interactive:hover,
-.app-rich-data-table-frame .bp6-table-cell:hover,
-.app-rich-data-table-frame .bp5-table-cell:hover {
-  background: var(--app-selected-background);
-}
-
-.app-rich-data-table-frame .bp6-table-quadrant-main .bp6-table-cell-client,
-.app-rich-data-table-frame .bp5-table-quadrant-main .bp5-table-cell-client {
-  background: var(--app-surface);
-}
-
-.app-rich-data-table-frame .bp6-table-horizontal-cell-divider,
-.app-rich-data-table-frame .bp5-table-horizontal-cell-divider {
-  background: var(--app-border);
+.app-transcript-table-frame {
+  overflow: auto hidden;
+  min-inline-size: 0;
 }
 
 .app-rich-code {

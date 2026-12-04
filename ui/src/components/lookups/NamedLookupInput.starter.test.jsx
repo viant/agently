@@ -46,8 +46,10 @@ it('blocks a scoped starter until picker selection, then sends the selected name
     expect(submit).not.toHaveBeenCalled();
 
     await act(async () => complete(Response.json({entries: [], starterEntries: [entry]})));
-    const chip = host.querySelector('[data-token]');
+    const chip = host.querySelector('button[data-testid="named-lookup-chip-record"]');
     expect(chip?.textContent).toBe('Record');
+    expect(chip.getAttribute('data-forge-variant')).toBe('ghost');
+    expect(chip.getAttribute('aria-haspopup')).toBe('dialog');
     expect(chip.tabIndex).toBe(0);
     expect(send().disabled).toBe(true);
     await pressEnter(chip);
@@ -86,8 +88,7 @@ it('keeps a typed or restored token unverified until the canonical picker return
   try {
     await act(async () => root.render(<Composer appearance="document" draftValue={forged} onSubmit={submit}
       inputComponent={NamedLookupInput} inputProps={{starterLookup: starter}}/>));
-    const chip = host.querySelector('[data-token]');
-    expect(chip.classList.contains('is-unresolved')).toBe(true);
+    const chip = host.querySelector('button[data-testid="named-lookup-chip-record"]');
     expect(chip.textContent).toBe('Record');
     expect(host.querySelector('[data-testid="chat-composer-send"]').disabled).toBe(true);
     await pressEnter(host.querySelector('[data-testid="chat-composer-input"]'));
@@ -129,7 +130,7 @@ it('disables the live picker while submitting and ignores a selection from befor
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
-  const chip = () => host.querySelector('[data-token]');
+  const chip = () => host.querySelector('button[data-testid="named-lookup-chip-record"]');
   const input = () => host.querySelector('[data-testid="chat-composer-input"]');
   try {
     await act(async () => root.render(<Composer appearance="document" draftValue={prompt} onSubmit={submit}

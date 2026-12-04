@@ -682,6 +682,20 @@ describe('RichContent fence parsing', () => {
     expect(html).not.toContain('sandbox:/mnt/data/mouse_story.pdf');
   });
 
+  it('styles a saved Markdown table through the shared report frame and controls', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(RichContent, {
+        content: 'Sample listings.\n\n| Listing | Channel |\n| --- | --- |\n| **Mountain Cycling** | Online video |',
+      })
+    );
+
+    expect(html).toContain('forge-dashboard-table-wrap forge-virtual-table-frame');
+    expect(html).not.toContain('app-rich-data-table-frame');
+    expect(html).toMatch(/<button(?=[^>]*aria-label="Columns and display")(?=[^>]*data-forge-variant="ghost")[^>]*>/);
+    expect(html).toMatch(/<button(?=[^>]*aria-label="Download CSV")(?=[^>]*data-forge-variant="ghost")[^>]*>/);
+    expect(html).toContain('1–1 of 1');
+  });
+
   it('separates a collapsed markdown heading from a following pipe table', () => {
     const html = renderToStaticMarkup(
       React.createElement(RichContent, {
