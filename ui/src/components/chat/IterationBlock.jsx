@@ -1424,7 +1424,7 @@ export function resolveIterationStatusDetail(data = {}) {
   return '';
 }
 
-export function resolveTerminalFailureMessage(errorMessage = '') {
+export function resolveTerminalFailureMessage(errorMessage = '', fallbackMessage = 'I couldn’t complete this request. You can review the details and retry.') {
   const text = String(errorMessage || '').trim();
   if (/api key is required/i.test(text)) return 'The selected model has no API key configured. Choose a configured model or add its provider API key, then try again.';
   if (/^load template "/i.test(text)) return 'The selected output template could not be loaded.';
@@ -1436,7 +1436,7 @@ export function resolveTerminalFailureMessage(errorMessage = '') {
     const bundles = String(match[1] || '').trim();
     return `Required tools are unavailable${bundles ? ` (${bundles})` : ''}. Check the configured connection or authorization, then retry.`;
   }
-  return 'I couldn’t complete this request. You can review the details and retry.';
+  return fallbackMessage;
 }
 
 export function resolveMCPLinkRequired(errorMessage = '') {
@@ -2252,8 +2252,9 @@ function NativeIterationBlock({ message, canonicalRow = null, conversationId = '
   const summaryContent = String(summaryModeMessageContent(data?.summary)).trim();
   const generatedFiles = Array.isArray(message?.generatedFiles) ? message.generatedFiles : [];
   const normalizedTerminalStatus = String(iterationDisplayStatus || '').trim().toLowerCase();
+  const terminalFailed = isErrorStatus(normalizedTerminalStatus);
   const showTerminalNotice = !developerMode && (
-    isErrorStatus(normalizedTerminalStatus)
+    terminalFailed
     || normalizedTerminalStatus === 'canceled'
     || normalizedTerminalStatus === 'cancelled'
   );
@@ -2267,8 +2268,13 @@ function NativeIterationBlock({ message, canonicalRow = null, conversationId = '
   const terminalCategory = normalizedTerminalStatus.startsWith('cancel')
     ? 'Canceled'
     : (normalizedTerminalStatus.includes('timeout') ? 'Timed out' : 'Needs attention');
-  const terminalFailureMessage = resolveTerminalFailureMessage(data?.errorMessage || message?.errorMessage);
-  const mcpLinkRequired = resolveMCPLinkRequired(data?.errorMessage || message?.errorMessage);
+  const terminalError = data?.errorMessage || message?.errorMessage;
+  const retryPromptText = String(retryPrompt || '').trim();
+  const canRetry = Boolean(retryPromptText);
+  const showFailureBanner = terminalFailed && !mcpConnectionReady;
+  const retryGuidance = canRetry ? 'Edit your original prompt before sending it again.' : 'Try sending your request again.';
+  const terminalFailureMessage = resolveTerminalFailureMessage(terminalError, presentation === 'document' ? retryGuidance : undefined);
+  const mcpLinkRequired = resolveMCPLinkRequired(terminalError);
 
   useEffect(() => {
     const server = mcpLinkRequired?.server;
@@ -2302,11 +2308,10 @@ function NativeIterationBlock({ message, canonicalRow = null, conversationId = '
   };
 
   const prefillRetry = () => {
-    const prompt = String(retryPrompt || '').trim();
-    if (!prompt || typeof window === 'undefined') return;
+    if (!canRetry || typeof window === 'undefined') return;
     try {
       window.dispatchEvent(new CustomEvent('forge:composer-prefill', {
-        detail: { prompt, conversationId: iterationConversationId }
+        detail: { prompt: retryPromptText, conversationId: iterationConversationId }
       }));
     } catch (_) {}
   };
@@ -2732,11 +2737,11 @@ function NativeIterationBlock({ message, canonicalRow = null, conversationId = '
     <>
       {activityProgress || showExecutionDetails || showTerminalNotice || hasPendingExecutionElicitation ? <RunActivity appearance={presentation} progress={activityProgress}>
       {showTerminalNotice && presentation === 'document' ? <RunNotice data-testid="turn-terminal-notice"
-        tone={normalizedTerminalStatus.startsWith('cancel') || mcpConnectionReady ? 'neutral' : 'danger'}
+        tone={showFailureBanner ? 'danger' : 'neutral'}
         title={mcpConnectionReady ? 'Connection ready' : normalizedTerminalStatus.startsWith('cancel') ? 'Request canceled' : 'Request couldn’t be completed'}
         message={normalizedTerminalStatus.startsWith('cancel') ? 'The current request was stopped.' : mcpConnectionReady ? 'Connection is ready. Retry this request to continue.' : terminalFailureMessage}>
         {mcpLinkRequired && !mcpConnectionReady ? <SharedButton variant="primary" size="compact" icon="lucide:link" loading={mcpConnectPending} onClick={connectRequiredMCP}>Connect {mcpLinkRequired.server}</SharedButton> : null}
-        {String(retryPrompt || '').trim() ? <SharedButton variant="secondary" size="compact" icon="lucide:rotate-ccw" onClick={prefillRetry}>Review and retry</SharedButton> : null}
+        {canRetry ? <SharedButton variant={showFailureBanner ? 'link' : 'secondary'} size="compact" icon={showFailureBanner ? undefined : 'lucide:rotate-ccw'} onClick={prefillRetry}>{showFailureBanner ? 'Retry' : 'Review and retry'}</SharedButton> : null}
         {mcpConnectError ? <span role="alert">{mcpConnectError}</span> : null}
       </RunNotice> : showTerminalNotice ? (
         <section className={`app-turn-terminal-notice${normalizedTerminalStatus.startsWith('cancel') ? ' is-canceled' : ''}${mcpConnectionReady ? ' is-connected' : ''}`} data-testid="turn-terminal-notice">
@@ -2769,7 +2774,7 @@ function NativeIterationBlock({ message, canonicalRow = null, conversationId = '
                 onClick={() => showDetail?.(resolveCanonicalDetailStep(canonicalRow, terminalDetailStep))}
               />
             ) : null}
-            {String(retryPrompt || '').trim() ? <Button minimal small icon={<UnifiedIcon name="redo"/>} text="Try again" onClick={prefillRetry} /> : null}
+            {canRetry ? <Button minimal small icon={<UnifiedIcon name="redo"/>} text="Try again" onClick={prefillRetry} /> : null}
           </div>
           {mcpConnectError ? <div className="app-turn-terminal-message">{mcpConnectError}</div> : null}
         </section>

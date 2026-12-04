@@ -1,6 +1,8 @@
 import {Icon as UnifiedIcon} from 'forge/components';
 import {Popover} from 'forge/components';
 import './skillHints.css';
+import {createPortal} from 'react-dom';
+import InlinePromptLookup from './InlinePromptLookup.jsx';
 import {lookupSurfaceInvocation} from './surface.js';
 import {client as skillClient} from '../../services/agentlyClient';
 import {skillHintQuery, matchingSkills, insertSkillPrefix} from './skillHints.js';
@@ -23,6 +25,7 @@ import {
   isValidMoney,
   missingStarterLookup,
   matchesPickerSelection,
+  inlineLookupSource,
 } from './tokens.js';
 import { listLookupRegistry, readLookupRegistry, fetchDatasource } from './client.js';
 import {lookupOwnerFromContext} from './owner.js';
@@ -163,6 +166,7 @@ function syncEditorContent(root, segments, options = {}) {
     onChipEditCancel = null,
     onChipEditLookup = null,
     onChipActivate = null,
+    onInlineTarget = null,
   } = options;
   if (!root) return;
   if (typeof setChipEditInputElement === 'function') {
@@ -174,6 +178,14 @@ function syncEditorContent(root, segments, options = {}) {
   for (const segment of segments) {
     if (segment.kind === 'text') {
       root.appendChild(document.createTextNode(segment.value || ''));
+      continue;
+    }
+    if (segment.inlineSource) {
+      const target = document.createElement('span');
+      target.setAttribute('contenteditable', 'false');
+      target.setAttribute('data-token', segment.raw);
+      root.appendChild(target);
+      onInlineTarget?.(target, segment);
       continue;
     }
     if (editingChip && editingChip.raw === segment.raw) {
@@ -552,7 +564,9 @@ export default function NamedLookupInput({
   const [editingChip, setEditingChip] = useState(null);
   const [debugEvents, setDebugEvents] = useState([]);
   const editorRef = useRef(null);
-  const syncedPickerDisplay = useRef({entries: EMPTY_ENTRIES, selections: EMPTY_ENTRIES, disabled: false});
+  const syncedPickerDisplay = useRef({entries: EMPTY_ENTRIES, scopes: EMPTY_ENTRIES, selections: EMPTY_ENTRIES, disabled: false});
+  const [inlineTargets, setInlineTargets] = useState(EMPTY_ENTRIES);
+  const focusInlineOrdinal = useRef(null);
   const inputRef = useRef(null);
   const chipEditInputRef = useRef(null);
   const fetchTimer = useRef(null);
@@ -632,14 +646,19 @@ export default function NamedLookupInput({
   }, [autoResolveAuthored, onChange, lookupRegistry, starterEntries, value]);
 
   const segments = useMemo(() => displaySegments(value).map(segment => {
-    if (segment.kind !== 'chip' || !starterEntries.length) return segment;
+    if (segment.kind !== 'chip') return segment;
     const attached = starterEntries.find(entry => entry.name === segment.name);
-    return attached ? {
+    const entry = attached || lookupRegistry.find(item => item.name === segment.name);
+    const inlineSource = multiline && contextKind === 'chat-composer' && !isDirectInputChip(segment.name)
+      ? inlineLookupSource(entry) : null;
+    return {
       ...segment,
-      lookupTitle: attached.title || unresolvedChipLabel(segment.name),
-      unresolved: segment.unresolved || (attached.required && !verifiedSelections.some(selection => matchesPickerSelection(selection, segment.raw, attached))),
-    } : segment;
-  }), [starterEntries, value, verifiedSelections]);
+      lookupTitle: attached?.title || (attached && unresolvedChipLabel(segment.name)),
+      unresolved: segment.unresolved || (attached?.required && !verifiedSelections.some(selection => matchesPickerSelection(selection, segment.raw, attached))),
+      inlineSource,
+      entry,
+    };
+  }), [contextKind, multiline, lookupRegistry, starterEntries, value, verifiedSelections]);
   const chips = useMemo(
     () => segments.filter((segment) => segment.kind === 'chip'),
     [segments]
@@ -1183,10 +1202,13 @@ export default function NamedLookupInput({
   }, [editingChip, editingChipEntry, openLookupSurface, scheduleFetch]);
 
   useEffect(() => {
-    if (!useInlineEditor || !editorRef.current) return;
+    if (!useInlineEditor || !editorRef.current) {
+      setInlineTargets(EMPTY_ENTRIES);
+      return;
+    }
     const previousDisplay = syncedPickerDisplay.current;
-    const pickerDisplayChanged = previousDisplay.entries !== starterEntries || previousDisplay.selections !== verifiedSelections || previousDisplay.disabled !== !!disabled;
-    syncedPickerDisplay.current = {entries: starterEntries, selections: verifiedSelections, disabled: !!disabled};
+    const pickerDisplayChanged = previousDisplay.entries !== starterEntries || previousDisplay.scopes !== lookupRegistry || previousDisplay.selections !== verifiedSelections || previousDisplay.disabled !== !!disabled;
+    syncedPickerDisplay.current = {entries: starterEntries, scopes: lookupRegistry, selections: verifiedSelections, disabled: !!disabled};
     const currentStored = serializeEditor(editorRef.current);
     const activeChipEditor = editorRef.current.querySelector?.('[data-chip-editor="true"]');
     const hasChipEditor = !!activeChipEditor;
@@ -1206,8 +1228,10 @@ export default function NamedLookupInput({
       });
       return;
     }
+    const targets = [];
     syncEditorContent(editorRef.current, segments, {
       disabled,
+      onInlineTarget: (node, segment) => targets.push({node, segment, scope: pickerScope.current}),
       editingChip,
       setChipEditInputElement: (node) => {
         chipEditInputRef.current = node || null;
@@ -1265,6 +1289,7 @@ export default function NamedLookupInput({
         openEditingChipLookup();
       },
     });
+    setInlineTargets(targets.length ? targets : EMPTY_ENTRIES);
     lastSyncedValueRef.current = value;
     if (editingChip && !disabled) {
       const target = chipEditInputRef.current;
@@ -1295,7 +1320,34 @@ export default function NamedLookupInput({
       });
       return () => cancelAnimationFrame(frame);
     }
-  }, [disabled, editingChip, openEditingChipLookup, resolveEditingChip, segments, useInlineEditor, value]);
+  }, [disabled, editingChip, lookupRegistry, openEditingChipLookup, resolveEditingChip, segments, starterEntries, useInlineEditor, value, verifiedSelections]);
+
+  useLayoutEffect(() => {
+    if (focusInlineOrdinal.current === null) return;
+    inlineTargets[focusInlineOrdinal.current]?.node.querySelector('button')?.focus({preventScroll: true});
+    focusInlineOrdinal.current = null;
+  }, [inlineTargets]);
+
+  const selectInlineToken = (target, token, ordinal) => {
+    const editor = editorRef.current;
+    if (disabledRef.current || target.scope !== pickerScope.current || target.node.parentNode !== editor) return;
+    const {segment} = target;
+    const prefix = Array.from(editor.childNodes).slice(0, Array.from(editor.childNodes).indexOf(target.node));
+    const index = prefix.reduce((length, node) => length + (node.getAttribute?.('data-token') || node.textContent || '').length, 0);
+    const resolved = applyResolvedChipToken(serializeEditor(editor), segment.raw, token, index);
+    if (!resolved.ok || token === segment.raw && !segment.unresolved) return;
+    if (starterEntries.includes(segment.entry)) {
+      setPickerSelections(previous => {
+        const tokens = previous?.key === starterKey ? [...previous.tokens] : [];
+        const replaced = tokens.findIndex(selection => selection.token === segment.raw);
+        if (replaced >= 0) tokens.splice(replaced, 1);
+        tokens.push({token, pickerRoot: segment.entry.pickerRoot, lookupSource: segment.inlineSource});
+        return {key: starterKey, tokens};
+      });
+    }
+    focusInlineOrdinal.current = ordinal;
+    onChange(resolved.nextStored);
+  };
 
   const popoverContent = (
     <Menu id={skillMenuID} className={skillOpen ? 'agently-skill-hints' : undefined} aria-label={skillOpen ? 'Available skills' : 'Lookups'}>
@@ -1604,6 +1656,14 @@ export default function NamedLookupInput({
         >
           {inputShell}
       </Popover>
+      {inlineTargets.map((target, ordinal) => {
+        const {node, segment} = target;
+        return createPortal(<InlinePromptLookup entry={segment.entry} source={segment.inlineSource}
+          label={segment.entry.title || unresolvedChipLabel(segment.name)} currentLabel={!segment.unresolved ? segment.label : undefined}
+          value={segment.unresolved ? undefined : segment.id}
+          disabled={disabled || target.scope !== pickerScope.current} debounceMs={debounceMs}
+          onSelect={token => selectInlineToken(target, token, ordinal)}/>, node, ordinal);
+      })}
       {namedLookupDebugEnabled() && debugEvents.length > 0 ? (
         <div
           data-testid="named-lookup-debug-events"

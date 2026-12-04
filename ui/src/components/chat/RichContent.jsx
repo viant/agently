@@ -1546,21 +1546,21 @@ function ForgeReportFenceInner({ assembly, diagnostics = [], conversationId = ''
             {artifactDownload?.url ? (
               <a
                 className={documentPresentation ? "forge-button forge-report-document-download" : "app-rich-inline-report__export-button app-rich-inline-report__download-link"}
-                data-forge-variant={documentPresentation ? "secondary" : undefined}
+                data-forge-variant={documentPresentation ? "ghost" : undefined}
                 data-forge-type={documentPresentation ? "label" : undefined}
                 href={artifactDownload.url}
                 download={artifactDownload.filename}
                 title={`Download ${artifactDownload.filename}`}
               >
-                {documentPresentation ? <ForgeIcon name="lucide:file-down"/> : <span className="bp6-icon bp6-icon-cloud-download" aria-hidden="true"/>}
+                {!documentPresentation && <span className="bp6-icon bp6-icon-cloud-download" aria-hidden="true"/>}
                 Download PDF
               </a>
             ) : (
               <ExportButton
                 className={documentPresentation ? undefined : "app-rich-inline-report__export-button"}
-                variant={documentPresentation ? "secondary" : undefined}
+                variant={documentPresentation ? "ghost" : undefined}
                 intent="success"
-                icon={documentPresentation ? "lucide:file-down" : "download"}
+                icon={documentPresentation ? undefined : "download"}
                 loading={lifecycleState.action === 'export'}
                 disabled={!exportReady || !!lifecycleState.action}
                 title={!exportReady ? 'Resolve the report validation issues before exporting.' : 'Export this report as PDF.'}

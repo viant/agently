@@ -38,10 +38,13 @@ it('hosts the shared analytical document and keeps the legacy report path',()=>{
   const assembly={id:'document-example',scope:'message',grammar:'report-document-v1',status:'committed',authoritative:true,sequence:1,source,dataSources:{records:{id:'records',format:'json',data:[{count:12345}]}}};
   const documentHTML=renderToStaticMarkup(<HostedInlineReport assembly={assembly}/>);
   expect(documentHTML).toContain('data-forge-report-appearance="document"');
-  expect(documentHTML).toMatch(/<h1[^>]*data-forge-type="title"/);
+  expect(documentHTML).toMatch(/<h1[^>]*data-forge-type="display"/);
   expect(documentHTML).toContain('data-forge-type="metric"');
   expect(documentHTML).toContain('12,345');
-  expect(documentHTML).toContain('data-forge-variant="secondary"');
+  const rendered = new DOMParser().parseFromString(documentHTML, 'text/html');
+  const exportButton = [...rendered.querySelectorAll('button')].find(button => button.textContent.trim() === 'Export PDF');
+  expect(exportButton?.getAttribute('data-forge-variant')).toBe('ghost');
+  expect(exportButton.querySelector('svg')).toBeNull();
   expect(documentHTML).not.toContain('app-rich-inline-report__export-button');
   const legacyHTML=renderToStaticMarkup(<HostedInlineReport assembly={{...assembly,source:{...source,viewer:undefined}}}/>);
   expect(legacyHTML).not.toContain('data-forge-report-appearance="document"');

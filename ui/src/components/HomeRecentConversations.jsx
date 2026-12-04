@@ -34,7 +34,7 @@ export default function HomeRecentConversations({loadConversations = fetchRecent
   if (state.error) return <div className="app-home-recent-note"><Typography as="p" typeRole="small" role="status">Recent conversations couldn’t load.</Typography><Button variant="link" onClick={() => setRetry(value => value + 1)}>Try again</Button></div>;
   if (!state.rows.length) return <Typography className="app-home-recent-note" as="p" typeRole="small">Your work stays in Conversations so you can come back to it.</Typography>;
   return <section className="app-home-recent" aria-label="Recent conversations">
-    <div className="app-home-recent-heading"><Typography as="h2" typeRole="section">Pick up where you left off</Typography></div>
+    <div className="app-home-recent-heading"><Typography as="h2" typeRole="heading">Pick up where you left off</Typography></div>
     <List>{state.rows.map(row => {
       const id = String(row.id || row.Id || ''), time = conversationTimestamp(row);
       const running = row.running || row.Running || ['running', 'processing'].includes(String(row.status || row.Status || '').toLowerCase());

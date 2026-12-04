@@ -1,5 +1,9 @@
 /* Shared chat landing. Space separates groups; rows come from the shared List. */
 .app-home-recent { margin-top: var(--forge-spacing-10, 40px); }
 .app-home-recent-heading { display: flex; align-items: center; margin: 0 0 var(--forge-spacing-2, 8px); }
-.app-home-recent-heading h2 { margin: 0; }
-.app-home-recent-note { padding-top: var(--forge-spacing-6, 24px); margin: 0; color: var(--forge-text-muted, var(--agently-theme-text-muted)); }
+.app-home-recent-heading h2 { margin: 0; overflow-wrap: anywhere; text-wrap: balance; }
+.app-home-recent-note { padding-top: var(--forge-spacing-6, 24px); margin: 0; }
+.app-home-recent-note,
+.app-home-recent .forge-list-item__trailing {
+  color: var(--forge-text-secondary, var(--agently-theme-text-secondary));
+}
