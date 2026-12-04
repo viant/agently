@@ -203,10 +203,29 @@ export function flattenStored(storedText, registry, options = {}) {
   });
 }
 
+export function inlineLookupSource(entry) {
+  if (!entry?.dataSource) return null;
+  const queryInput = entry.token?.queryInput;
+  const reference = entry.dataSourceResource;
+  const providerIdentity = entry.providerIdentity;
+  const usesPicker = entry.pickerResource || entry.windowId || entry.dialogId;
+  // Published starter attachments must explicitly declare the same provider's
+  // searchable source. Bindings with extra picker parameters keep their window.
+  if (usesPicker && (!entry.pickerRoot || !reference?.uri || !providerIdentity || !queryInput
+    || entry.inputs?.length || entry.outputs?.length)) return null;
+  return {queryInput: queryInput || 'q', reference, providerIdentity};
+}
+
 export function matchesPickerSelection(selection, token, entry) {
-  return selection?.token === token && !!entry.pickerRoot?.version && !!entry.pickerRoot?.contentFingerprint &&
+  const rootMatches = selection?.token === token && !!entry.pickerRoot?.version && !!entry.pickerRoot?.contentFingerprint &&
     selection.pickerRoot?.version === entry.pickerRoot.version &&
     selection.pickerRoot?.contentFingerprint === entry.pickerRoot.contentFingerprint;
+  if (!rootMatches || !selection.lookupSource) return rootMatches;
+  const source = inlineLookupSource(entry);
+  return !!source?.reference && source.reference.uri === selection.lookupSource.reference?.uri &&
+    source.reference.revision === selection.lookupSource.reference?.revision &&
+    source.providerIdentity === selection.lookupSource.providerIdentity &&
+    source.queryInput === selection.lookupSource.queryInput;
 }
 
 export function missingStarterLookup(text, prompt, starterEntries, selections) {

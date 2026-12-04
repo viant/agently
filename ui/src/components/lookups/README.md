@@ -8,6 +8,18 @@ submitted when the input loses focus by default. Change mode uses `debounceMs`.
 Authored starter chips can browse a datasource directly when no dialog/window
 is configured. Their picker is retained independently of slash text.
 
+Multiline Chat uses Forge Searchable Dropdown for prompt tokens whose named
+lookup declares a searchable datasource. Each dropdown queries the registry's
+datasource with its existing query input and provider reference, then inserts
+the named token using the published store and display templates. The same
+binding serves every lookup name. A published starter must explicitly declare
+the datasource and search input alongside its picker and use a self-contained
+search with no extra window parameters. Its selection retains the existing
+picker version and is also checked against the current datasource binding
+when sent. A window-only or parameter-dependent binding uses its authored
+picker. Dates and typed amounts keep their existing editors.
+
+
 ## Leading `$` skill hints
 
 The chat composer enables skill hints with `skillsEnabled`, `skillAgentID`, and

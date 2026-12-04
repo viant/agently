@@ -356,7 +356,8 @@ try {
     await verifyTurnFeedback(page, {touch: viewport.width < 500});
     await verifyExecutionDetails(page, {touch: viewport.width < 500});
     const lifecycle=page.getByRole('region',{name:'Request lifecycle specimen'});
-    const activity=lifecycle.getByRole('region',{name:'Request activity',exact:true});
+    const activity=lifecycle.getByRole('region',{name:'Request activity',exact:true})
+      .filter({hasNot:page.getByTestId('turn-terminal-notice')});
     await lifecycle.getByRole('button',{name:'Complete example step',exact:true}).click();
     await page.waitForFunction(()=>!document.querySelector('#foundation-request-lifecycle').textContent.includes('No new updates'));
     assert.equal(await activity.getByTestId('turn-progress-status').count(),1);
@@ -431,6 +432,11 @@ try {
     assert.equal(await lifecycle.getByRole('button',{name:'Stop response',exact:true}).count(),0);
     assert.equal(await lifecycle.getByTestId('chat-composer-send').count(),1);
     assert.doesNotMatch(await activity.textContent(),/Your response is ready|Request complete|Execution details/);
+    const failedNotice = lifecycle.getByTestId('turn-terminal-notice');
+    const retry = failedNotice.getByRole('button',{name:'Retry',exact:true});
+    assert.equal(await retry.getAttribute('data-forge-variant'),'link');
+    await activate(retry);
+    assert.equal(await lifecycle.getByTestId('chat-composer-input').inputValue(),'Summarize the example findings.');
     if(process.env.AGENTLY_TYPOGRAPHY_SCREENSHOTS)await activity.screenshot({path:path.join(process.env.AGENTLY_TYPOGRAPHY_SCREENSHOTS,`activity-complete-${viewport.width}.png`)});
     await execution.press('Enter');
     assert.equal(await history.locator('.app-iteration-tool-row').count(),6);

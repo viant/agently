@@ -11,8 +11,9 @@ export function RunActivity({appearance, progress = null, children}) {
 }
 
 export function RunNotice({title, message, tone = 'neutral', children, ...props}) {
-  return <section className="app-run-notice" data-tone={tone} role={tone === 'danger' ? 'alert' : 'status'} {...props}>
-    <Icon name={tone === 'danger' ? 'lucide:circle-alert' : 'lucide:circle-pause'} aria-hidden="true"/>
+  const danger = tone === 'danger';
+  return <section className="app-run-notice" data-tone={tone} role={danger ? 'alert' : 'status'} {...(danger ? typographyProps('label') : {})} {...props}>
+    <Icon name={danger ? 'lucide:circle-alert' : 'lucide:circle-pause'} aria-hidden="true"/>
     <div className="app-run-notice-content">
       <Typography as="p" typeRole="label">{title}</Typography>
       {message ? <Typography as="p" typeRole="body">{message}</Typography> : null}

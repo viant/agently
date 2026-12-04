@@ -6,6 +6,8 @@ import IterationBlock from './chat/IterationBlock.jsx';
 import {ConversationViewContext} from '../context/ConversationViewContext.js';
 import Composer from 'forge/components/chat/Composer.jsx';
 
+const failedConversationId = 'request-lifecycle-failure-example';
+
 export default function RequestLifecycleSpecimen() {
   const [state, setState] = React.useState('running');
   const [open, setOpen] = React.useState(false);
@@ -22,8 +24,11 @@ export default function RequestLifecycleSpecimen() {
       {state==='running' ? <><Button variant="ghost" size="compact" onClick={()=>setCompleted(value=>value+1)}>Complete example step</Button>
       <Button variant="ghost" size="compact" onClick={()=>setState('completed')}>Complete example request</Button></> : null}
     {state==='canceled' ? <RunNotice title="Request canceled" message="The current request was stopped."><Button variant="secondary" onClick={()=>{setStartedAt(new Date().toISOString());setCompleted(0);setState('running');}}>Review and retry</Button></RunNotice> : null}
-    <div className="forge-document-chat"><Composer appearance="document" draftKey="request-lifecycle-example" showAbort={state==='running'} onAbort={()=>setState('canceled')}/></div>
-    <RunNotice tone="danger" title="Request couldn’t be completed" message="Check your connection and review the request before retrying."/>
+    <ConversationViewContext.Provider value={{presentation:'document'}}>
+      <IterationBlock canonicalRow={{kind:'iteration', conversationId:failedConversationId, turnId:'failed-example', lifecycle:'failed'}}
+        retryPrompt="Summarize the example findings." suppressBubble showToolFeedDetail={false}/>
+    </ConversationViewContext.Provider>
+    <div className="forge-document-chat"><Composer appearance="document" draftKey={failedConversationId} showAbort={state==='running'} onAbort={()=>setState('canceled')}/></div>
     <Button variant="secondary" onClick={()=>setOpen(true)}>Open example review</Button>
     <RequestReviewDialog appearance="document" isOpen={open} title="Review example action" onClose={()=>setOpen(false)}>
       <div className="app-approval-dialog"><Typography as="p" typeRole="body">Review the selection before deciding. This specimen performs no business action.</Typography>

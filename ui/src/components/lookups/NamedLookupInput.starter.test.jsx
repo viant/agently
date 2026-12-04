@@ -154,3 +154,63 @@ it('disables the live picker while submitting and ignores a selection from befor
     host.remove();
   }
 });
+
+it('searches multiple starter selections through each declared source and rejects a changed binding', async () => {
+  const makeEntry = (name, title) => ({
+    ...entry, name, title, dataSource: name, dataSourceResource: {uri: `datasource://measurement/${name}`},
+  });
+  const entries = [makeEntry('record', 'Record'), makeEntry('group', 'Group')];
+  const localPrompt = 'Compare /record with /group.';
+  const localStarter = {...starter, prompt: localPrompt};
+  const fetch = vi.fn(async (path, options) => {
+    if (path.includes('/lookups/registry')) return Response.json({entries: [], starterEntries: entries});
+    const {inputs, reference, providerIdentity} = JSON.parse(options.body);
+    expect(providerIdentity).toBe('studio');
+    const name = reference.uri.split('/').at(-1);
+    expect(path).toContain(`/${name}/fetch`);
+    const row = {record: {id: 42, name: 'Example record'}, group: {id: 77, name: 'Example group'}}[name];
+    return Response.json({rows: String(row.id).includes(inputs.Name) || row.name.toLowerCase().includes(inputs.Name.toLowerCase()) ? [row] : []});
+  });
+  vi.stubGlobal('fetch', fetch);
+  const submit = vi.fn();
+  const openWindow = vi.fn();
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    const context = {handlers: {window: {openWindow}}};
+    await act(async () => root.render(<Composer appearance="document" draftValue={localPrompt} onSubmit={submit}
+      inputComponent={NamedLookupInput} inputProps={{context, starterLookup: localStarter, debounceMs: 0}}/>));
+    const send = host.querySelector('[data-testid="chat-composer-send"]');
+    expect(send.disabled).toBe(true);
+    for (const [label, search, selected] of [['Record', '42', 'Example record'], ['Group', 'example', 'Example group']]) {
+      const trigger = host.querySelector(`button[aria-label="${label}"]`);
+      expect(trigger).toBeTruthy();
+      await act(async () => trigger.click());
+      const field = document.querySelector(`[aria-label="Search ${label} by name or ID"]`);
+      expect(field).toBeTruthy();
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, search);
+        field.dispatchEvent(new Event('input', {bubbles: true}));
+      });
+      await act(async () => {await new Promise(resolve => setTimeout(resolve, 40));});
+      expect(fetch.mock.calls.some(([path, options]) => path.includes('/fetch') && JSON.parse(options.body).inputs.Name === search)).toBe(true);
+      const option = [...document.querySelectorAll('[role="option"]')].find(node => node.textContent.includes(selected));
+      expect(option).toBeTruthy();
+      await act(async () => option.querySelector('a').click());
+      expect(host.querySelector(`button[aria-label="${label}, ${selected}"]`)).toBeTruthy();
+      expect(send.disabled).toBe(label === 'Record');
+    }
+    await pressEnter(host.querySelector('[data-testid="chat-composer-input"]'));
+    expect(openWindow).not.toHaveBeenCalled();
+    expect(submit).toHaveBeenCalledTimes(1);
+    const {content, lookupSelections} = submit.mock.calls[0][0];
+    expect(missingStarterLookup(content, localPrompt, entries, lookupSelections)).toBe('');
+    expect(missingStarterLookup(content, localPrompt, [{...entries[0], dataSourceResource: {uri: 'datasource://measurement/new'}}, entries[1]], lookupSelections)).toBe('Record');
+    expect(lookupSelections[0]).toMatchObject({token: '@{record:42 "Example record"}',
+      pickerRoot: entry.pickerRoot, lookupSource: {reference: entries[0].dataSourceResource, providerIdentity: 'studio'}});
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});

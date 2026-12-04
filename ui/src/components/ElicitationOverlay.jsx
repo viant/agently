@@ -341,62 +341,64 @@ export function ElicitationDialog({ context, pending, index = 0, total = 1, appe
         {error ? <p {...(documentPresentation ? typographyProps('body') : {})} role="alert" className={documentPresentation ? 'app-request-review-error' : undefined} style={documentPresentation ? undefined : { color: "var(--agently-theme-status-danger-foreground, #ef4444)", marginTop: 8 }}>{error}</p> : null}
 
   </>;
+  const decisionActions = <>
+    {!isOOB ? (
+      <ReviewAction appearance={appearance} onClick={() => resolve('cancel', {})} disabled={submitting}>
+        {approvalMeta?.cancelLabel || 'Cancel'}
+      </ReviewAction>
+    ) : null}
+    {isOOB ? (
+      <ReviewAction appearance={appearance}
+        intent="primary"
+        disabled={submitting}
+        onClick={async () => {
+          if (isMCPOAuth && mcpAuthServer) {
+            setError('');
+            try {
+              const result = await beginBrowserMCPAuth(mcpAuthServer, {
+                conversationId: resolveConversationId,
+                elicitationId: resolveElicitationId,
+                forceRestart: true,
+              });
+              if (result?.connected === true) {
+                clearPendingMCPAuth(mcpAuthServer);
+                await resolve('accept', { connected: true });
+              }
+            } catch (err) {
+              setError(String(err?.message || err || 'Connection could not be started.'));
+            }
+            return;
+          }
+          if (url) window.open(url, '_blank', 'noopener,noreferrer');
+          resolve('accept', {});
+        }}
+      >
+        {isMCPOAuth ? 'Connect' : 'Open'}
+      </ReviewAction>
+    ) : (
+      <ReviewAction appearance={appearance} intent="primary" disabled={submitting} onClick={() => {
+        // Try to trigger SchemaBasedForm's internal submit first (sends schema-keyed values).
+        // If that fails, collect values ourselves.
+        if (!triggerFormSubmit()) {
+          resolve(submitAction);
+        }
+      }}>
+        {approvalMeta?.acceptLabel || (inline ? 'Continue' : 'Submit')}
+      </ReviewAction>
+    )}
+  </>;
   const actions = <>
-          {submitting ? <Spinner size={16} /> : null}
-          {isResolvedHistory ? (
-            <ReviewAction appearance={appearance} onClick={() => removePendingElicitation({ conversationId, elicitationId }, { allConversationsForElicitation: true })}>Close</ReviewAction>
-          ) : (
-            <>
-              <ReviewAction appearance={appearance} minimal onClick={() => resolve('decline', {})} disabled={submitting}>
-                {approvalMeta?.rejectLabel || (isOOB ? 'Decline' : 'Skip')}
-              </ReviewAction>
-              {!isOOB ? (
-                <ReviewAction appearance={appearance} onClick={() => resolve('cancel', {})} disabled={submitting}>
-                  {approvalMeta?.cancelLabel || 'Cancel'}
-                </ReviewAction>
-              ) : null}
-              {isOOB ? (
-                <ReviewAction appearance={appearance}
-                  intent="primary"
-                  disabled={submitting}
-                  onClick={async () => {
-                    if (isMCPOAuth && mcpAuthServer) {
-                      setError('');
-                      try {
-                        const result = await beginBrowserMCPAuth(mcpAuthServer, {
-                          conversationId: resolveConversationId,
-                          elicitationId: resolveElicitationId,
-                          forceRestart: true,
-                        });
-                        if (result?.connected === true) {
-                          clearPendingMCPAuth(mcpAuthServer);
-                          await resolve('accept', { connected: true });
-                        }
-                      } catch (err) {
-                        setError(String(err?.message || err || 'Connection could not be started.'));
-                      }
-                      return;
-                    }
-                    if (url) window.open(url, '_blank', 'noopener,noreferrer');
-                    resolve('accept', {});
-                  }}
-                >
-                  {isMCPOAuth ? 'Connect' : 'Open'}
-                </ReviewAction>
-              ) : (
-                <ReviewAction appearance={appearance} intent="primary" disabled={submitting} onClick={() => {
-                  // Try to trigger SchemaBasedForm's internal submit first (sends schema-keyed values).
-                  // If that fails, collect values ourselves.
-                  if (!triggerFormSubmit()) {
-                    resolve(submitAction);
-                  }
-                }}>
-                  {approvalMeta?.acceptLabel || (inline ? 'Continue' : 'Submit')}
-                </ReviewAction>
-              )}
-            </>
-          )}
-
+    {submitting ? <Spinner size={16} /> : null}
+    {isResolvedHistory ? (
+      <ReviewAction appearance={appearance} onClick={() => removePendingElicitation({ conversationId, elicitationId }, { allConversationsForElicitation: true })}>Close</ReviewAction>
+    ) : (
+      <>
+        <ReviewAction appearance={appearance} minimal onClick={() => resolve('decline', {})} disabled={submitting}>
+          {approvalMeta?.rejectLabel || (isOOB ? 'Decline' : 'Skip')}
+        </ReviewAction>
+        {inline ? <div className="app-inline-question-actions">{decisionActions}</div> : decisionActions}
+      </>
+    )}
   </>;
   const title = `${approvalMeta?.title || 'Needs your input'}${total > 1 ? ` - ${index + 1} of ${total}` : ''}`;
   if (inline) return <AccessibleSection appearance="document" role="region" title={title}

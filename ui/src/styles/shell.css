@@ -4944,6 +4944,17 @@ span.app-workspace-breadcrumb-chip.is-current { background: color-mix(in srgb, v
   color: var(--app-muted);
 }
 
+.app-inline-question-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--forge-spacing-2, 8px);
+  margin-inline-start: auto;
+  max-inline-size: 100%;
+}
+
 .app-elicitation-card {
   width: 100%;
   border: 1px solid var(--app-border);
