@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {Button, Typography} from 'forge/components';
+import {Button, List, ListItem, Typography} from 'forge/components';
 import {client} from '../services/agentlyClient';
 import {openConversationInMainWindow} from '../services/conversationWindow';
 import {resolveConversationTitle} from '../services/conversationTitle';
@@ -34,15 +34,15 @@ export default function HomeRecentConversations({loadConversations = fetchRecent
   if (state.error) return <div className="app-home-recent-note"><Typography as="p" typeRole="small" role="status">Recent conversations couldn’t load.</Typography><Button variant="link" onClick={() => setRetry(value => value + 1)}>Try again</Button></div>;
   if (!state.rows.length) return <Typography className="app-home-recent-note" as="p" typeRole="small">Your work stays in Conversations so you can come back to it.</Typography>;
   return <section className="app-home-recent" aria-label="Recent conversations">
-    <div className="app-home-recent-heading"><Typography as="h2" typeRole="section">Pick up where you left off</Typography><Typography as="span" typeRole="small">Recent conversations</Typography></div>
-    {state.rows.map(row => {
+    <div className="app-home-recent-heading"><Typography as="h2" typeRole="section">Pick up where you left off</Typography></div>
+    <List>{state.rows.map(row => {
       const id = String(row.id || row.Id || ''), time = conversationTimestamp(row);
       const running = row.running || row.Running || ['running', 'processing'].includes(String(row.status || row.Status || '').toLowerCase());
       const label = running ? 'Preparing' : time ? new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short'}).format(time) : '';
-      return <a key={id} href={`/conversation/${encodeURIComponent(id)}`} onClick={event => {
+      return <ListItem key={id} as="a" href={`/conversation/${encodeURIComponent(id)}`} titleRole="body" title={resolveConversationTitle(row)} trailing={<Typography as="small" typeRole="small">{label}</Typography>} onClick={event => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault(); openConversationInMainWindow(id);
-      }}><Typography as="span" typeRole="body">{resolveConversationTitle(row)}</Typography><Typography as="small" typeRole="small">{label}</Typography></a>;
-    })}
+      }}/>;
+    })}</List>
   </section>;
 }
