@@ -675,16 +675,19 @@ it('keeps conversation history mounted while sections replace its visible menu',
   expect(onSectionWindow).toHaveBeenLastCalledWith({windowId: 'section-window'}, 'Scheduled tasks', 'action:schedule', '', '');
 });
 
-it('updates retained conversation history when the navigation drawer is hidden or shown', async () => {
+it.each([
+  ['compact drawer', {drawerMode: true, drawerHidden: true}, {drawerMode: true}],
+  ['desktop sidebar', {collapsed: true}, {}],
+])('updates retained conversation history when the %s is hidden or shown', async (_surface, hiddenProps, visibleProps) => {
   const payload = layoutPayload({applications: []});
   payload.layout.left.navigation = {presentation: 'sections'};
   fetch.mockResolvedValue(response(payload));
-  const mounted = render(<WorkspaceSidebar drawerMode drawerHidden/>);
+  const mounted = render(<WorkspaceSidebar {...hiddenProps}/>);
   const history = await screen.findByTestId('conversation-sidebar');
   expect(history.hidden).toBe(true);
-  mounted.rerender(<WorkspaceSidebar drawerMode drawerHidden={false}/>);
+  mounted.rerender(<WorkspaceSidebar {...visibleProps}/>);
   expect(history.hidden).toBe(false);
-  mounted.rerender(<WorkspaceSidebar drawerMode drawerHidden/>);
+  mounted.rerender(<WorkspaceSidebar {...hiddenProps}/>);
   expect(history.hidden).toBe(true);
   expect(history.isConnected).toBe(true);
 });
