@@ -66,7 +66,22 @@ export async function verifyDocumentChat(page, {touch = false} = {}) {
   const specimen = page.locator('#foundation-chat');
   const field = specimen.getByRole('textbox', {name: 'Message', exact: true});
   await field.waitFor();
-  await specimen.getByRole('article', {name: 'Assistant response'}).locator('.app-rich-prose').waitFor();
+  const reply = specimen.getByRole('article', {name: 'Assistant response'});
+  await reply.locator('.app-rich-prose').waitFor();
+  const table = reply.locator('.forge-dashboard-table-wrap.forge-virtual-table-frame');
+  await table.getByText('Mountain Cycling', {exact: true}).waitFor();
+  const tablePaint = await table.evaluate(frame => {
+    const overrides = {'--forge-table-radius': '11px', '--forge-table-header-surface': 'rgb(47, 83, 110)',
+      '--forge-table-surface': 'rgb(210, 233, 214)'};
+    for (const [name, value] of Object.entries(overrides)) frame.style.setProperty(name, value);
+    const result = {radius: getComputedStyle(frame).borderRadius, shadow: getComputedStyle(frame).boxShadow,
+      header: getComputedStyle(frame.querySelector('.bp6-table-header')).backgroundColor,
+      cell: getComputedStyle(frame.querySelector('.bp6-table-cell')).backgroundColor};
+    for (const name of Object.keys(overrides)) frame.style.removeProperty(name);
+    return result;
+  });
+  assert.deepEqual(tablePaint, {radius: '11px', shadow: 'none', header: 'rgb(47, 83, 110)', cell: 'rgb(210, 233, 214)'});
+  assert.equal(await reply.getByRole('button', {name: 'Download CSV', exact: true}).getAttribute('data-forge-variant'), 'ghost');
   assert.equal(await field.getAttribute('data-forge-type'), 'body');
   assert.equal(await field.getAttribute('aria-describedby') !== null, true);
   const starterTasks = specimen.getByRole('region', {name: 'Starter tasks', exact: true});

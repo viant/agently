@@ -180,12 +180,12 @@ function syncEditorContent(root, segments, options = {}) {
       root.appendChild(document.createTextNode(segment.value || ''));
       continue;
     }
-    if (segment.inlineSource) {
+    if (segment.inlineSource || segment.usePickerTrigger) {
       const target = document.createElement('span');
       target.setAttribute('contenteditable', 'false');
       target.setAttribute('data-token', segment.raw);
       root.appendChild(target);
-      onInlineTarget?.(target, segment);
+      onInlineTarget?.(target, segment, () => onChipActivate?.(segment));
       continue;
     }
     if (editingChip && editingChip.raw === segment.raw) {
@@ -649,13 +649,17 @@ export default function NamedLookupInput({
     if (segment.kind !== 'chip') return segment;
     const attached = starterEntries.find(entry => entry.name === segment.name);
     const entry = attached || lookupRegistry.find(item => item.name === segment.name);
-    const inlineSource = multiline && contextKind === 'chat-composer' && !isDirectInputChip(segment.name)
-      ? inlineLookupSource(entry) : null;
+    const inlinePicker = multiline && contextKind === 'chat-composer' && !isDirectInputChip(segment.name);
+    const inlineSource = inlinePicker ? inlineLookupSource(entry) : null;
+    // Keep required modal-only starters usable with the same inline trigger.
+    const usePickerTrigger = inlinePicker && attached?.required && !attached.token?.resolveInput &&
+      Boolean(attached.pickerResource || attached.windowId || attached.dialogId);
     return {
       ...segment,
       lookupTitle: attached?.title || (attached && unresolvedChipLabel(segment.name)),
       unresolved: segment.unresolved || (attached?.required && !verifiedSelections.some(selection => matchesPickerSelection(selection, segment.raw, attached))),
       inlineSource,
+      usePickerTrigger,
       entry,
     };
   }), [contextKind, multiline, lookupRegistry, starterEntries, value, verifiedSelections]);
@@ -1231,7 +1235,7 @@ export default function NamedLookupInput({
     const targets = [];
     syncEditorContent(editorRef.current, segments, {
       disabled,
-      onInlineTarget: (node, segment) => targets.push({node, segment, scope: pickerScope.current}),
+      onInlineTarget: (node, segment, activate) => targets.push({node, segment, activate, scope: pickerScope.current}),
       editingChip,
       setChipEditInputElement: (node) => {
         chipEditInputRef.current = node || null;
@@ -1662,7 +1666,8 @@ export default function NamedLookupInput({
           label={segment.entry.title || unresolvedChipLabel(segment.name)} currentLabel={!segment.unresolved ? segment.label : undefined}
           value={segment.unresolved ? undefined : segment.id}
           disabled={disabled || target.scope !== pickerScope.current} debounceMs={debounceMs}
-          onSelect={token => selectInlineToken(target, token, ordinal)}/>, node, ordinal);
+          testId={`named-lookup-chip-${segment.name}`}
+          onOpenPicker={target.activate} onSelect={token => selectInlineToken(target, token, ordinal)}/>, node, ordinal);
       })}
       {namedLookupDebugEnabled() && debugEvents.length > 0 ? (
         <div

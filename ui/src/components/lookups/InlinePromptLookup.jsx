@@ -1,14 +1,14 @@
 import React, {useEffect, useState} from 'react';
-import {SearchableDropdown} from 'forge/components';
+import {Button, Icon, SearchableDropdown} from 'forge/components';
 import {fetchDatasource} from './client.js';
 import {parseTokens, serializeToken} from './tokens.js';
 
-export default function InlinePromptLookup({entry, label, currentLabel, value, source, disabled, debounceMs, onSelect}) {
+export default function InlinePromptLookup({entry, label, currentLabel, value, source, disabled, debounceMs, testId, onOpenPicker, onSelect}) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [result, setResult] = useState(null);
   useEffect(() => {
-    if (!open || disabled) return;
+    if (!open || !source || disabled) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
@@ -34,6 +34,25 @@ export default function InlinePromptLookup({entry, label, currentLabel, value, s
       controller.abort();
     };
   }, [open, disabled, debounceMs, entry, query, source]);
+
+  if (!source) {
+    const triggerLabel = currentLabel || label;
+    return <span className="forge-searchable-dropdown-inline" onKeyDown={event => {
+      event.stopPropagation();
+      if ((event.key === 'Enter' || event.key === ' ') && !disabled) {
+        event.preventDefault();
+        onOpenPicker?.();
+      }
+    }}>
+      <Button variant="ghost" size="compact" className="forge-searchable-dropdown-trigger" disabled={disabled}
+        aria-label={triggerLabel === label ? label : `${label}, ${triggerLabel}`} aria-haspopup="dialog" data-testid={testId}
+        onMouseDown={event => { event.preventDefault(); event.stopPropagation(); }}
+        onClick={event => { event.stopPropagation(); onOpenPicker?.(); }}>
+        <span className="forge-searchable-dropdown-value">{triggerLabel}</span>
+        <Icon name="lucide:chevron-down"/>
+      </Button>
+    </span>;
+  }
 
   const current = result?.query === query ? result : null;
   return <SearchableDropdown label={label} inline items={current?.items || []} value={value}

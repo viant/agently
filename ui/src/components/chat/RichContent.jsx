@@ -45,7 +45,7 @@ import {
   describeFence,
 } from 'agently-core-ui-sdk';
 import { getFeedEntityAliasVersion, rewriteFeedEntityAliases, subscribeFeedEntityAliases } from '../../services/feedEntityAliases';
-import { DashboardBlock, ReportRuntime, ForgeThemeBoundary, Icon as ForgeIcon, Button as ForgeButton, ReviewTable } from 'forge/components';
+import { DashboardBlock, ReportRuntime, ForgeThemeBoundary, Icon as ForgeIcon, Button as ForgeButton, Typography, ReviewTable } from 'forge/components';
 import { buildDraftReportExportRequest, compileInlineReport, materializeInlineReport, applyInlineReportTableSelections, applyInlineReportFilterValues } from 'forge/reporting';
 import {
   buildStandaloneDashboardDocument,
@@ -1971,7 +1971,7 @@ function FencedPipeTable({ headers = [], rows = [], aligns = [], generatedFiles 
     for (const r of rows) { const c = String((r || [])[i] ?? '').length; if (c > m) m = c; }
     return clamp(m, 4, 48);
   });
-  const baseWidthPx = Math.min(1400, Math.max(920, availableWidth, visIdx.length * 160));
+  const baseWidthPx = Math.max(availableWidth - 2, visIdx.length * 120);
   const totalLens = visIdx.reduce((acc, i) => acc + allMaxLens[i], 0) || visIdx.length;
   const computedColWidths = visIdx.map(i => Math.max(80, Math.round((allMaxLens[i] / totalLens) * baseWidthPx)));
   const colWidths = visIdx.map((i, j) => {
@@ -2028,41 +2028,37 @@ function FencedPipeTable({ headers = [], rows = [], aligns = [], generatedFiles 
   });
 
   return (
-    <div className="app-rich-data-table" ref={tableRootRef}>
-      <div className="app-rich-data-table-toolbar">
-        <div className="app-rich-data-table-actions">
-          <Button
-            small
-            minimal
-            icon={<UnifiedIcon name="cog"/>}
+    <div className="app-transcript-table" ref={tableRootRef}>
+      <div className="app-transcript-table-toolbar">
+        <div className="app-transcript-table-actions">
+          <ForgeButton variant="ghost" size="compact" hideLabel
+            icon="lucide:sliders-horizontal"
             onClick={() => setShowCols(true)}
             title="Columns & display"
             aria-label="Columns and display"
           />
-          <span className="app-rich-data-table-count">
-            {total === 0 ? '0 rows' : `${start + 1}-${end} of ${total}`}
-          </span>
+          <Typography typeRole="metadata" className="app-transcript-table-count" role="status">
+            {total === 0 ? '0 rows' : `${start + 1}–${end} of ${total}`}
+          </Typography>
           {total > pageSize && (
-            <div className="app-rich-data-table-pagination">
-              <Button small minimal icon={<UnifiedIcon name="double-chevron-left"/>} onClick={() => setPage(0)} disabled={safePage === 0} />
-              <Button small minimal icon={<UnifiedIcon name="chevron-left"/>} onClick={() => setPage(p => Math.max(0, p - 1))} disabled={safePage === 0} />
-              <span>Page {safePage + 1} of {pageCount}</span>
-              <Button small minimal icon={<UnifiedIcon name="chevron-right"/>} onClick={() => setPage(p => Math.min(pageCount - 1, p + 1))} disabled={safePage >= pageCount - 1} />
-              <Button small minimal icon={<UnifiedIcon name="double-chevron-right"/>} onClick={() => setPage(pageCount - 1)} disabled={safePage >= pageCount - 1} />
+            <div className="app-transcript-table-pagination">
+              <ForgeButton variant="ghost" size="compact" hideLabel icon="lucide:chevrons-left" aria-label="First page" onClick={() => setPage(0)} disabled={safePage === 0} />
+              <ForgeButton variant="ghost" size="compact" hideLabel icon="lucide:chevron-left" aria-label="Previous page" onClick={() => setPage(p => Math.max(0, p - 1))} disabled={safePage === 0} />
+              <Typography typeRole="metadata">Page {safePage + 1} of {pageCount}</Typography>
+              <ForgeButton variant="ghost" size="compact" hideLabel icon="lucide:chevron-right" aria-label="Next page" onClick={() => setPage(p => Math.min(pageCount - 1, p + 1))} disabled={safePage >= pageCount - 1} />
+              <ForgeButton variant="ghost" size="compact" hideLabel icon="lucide:chevrons-right" aria-label="Last page" onClick={() => setPage(pageCount - 1)} disabled={safePage >= pageCount - 1} />
             </div>
           )}
         </div>
-        <Button
-          className="app-rich-data-table-download"
-          small
-          minimal
-          icon={<UnifiedIcon name="download"/>}
+        <ForgeButton
+          variant="ghost" size="compact" hideLabel
+          icon="lucide:download"
           onClick={downloadCSV}
           title="Download CSV"
           aria-label="Download CSV"
         />
       </div>
-      <div className="app-rich-data-table-frame">
+      <div className="app-transcript-table-frame forge-dashboard-table-wrap forge-virtual-table-frame">
         <BpTable
           className="app-rich-bp-table"
           numRows={pageRows.length}
