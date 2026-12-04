@@ -419,7 +419,8 @@ and unboxed assistant prose. Rich content inherits all five role properties;
 code and authored headings retain their own semantic treatment. Avatar removal
 is limited to this presentation. Native lookup and skill suggestions, uploads,
 camera, microphone, stop/queue and host selector callbacks remain available.
-The Tools disclosure uses shared SelectControl, not styled native arrows.
+The Tools disclosure uses the shared MenuField for Agent, Model and Reasoning
+and retains the existing selection callbacks and focus return.
 Phone headers retain visible Back and Forward controls with their actual
 enabled/disabled state, alongside the menu trigger, location label and existing
 shell utilities. Coarse-pointer history actions retain 44px targets. Native

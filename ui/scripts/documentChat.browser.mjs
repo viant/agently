@@ -69,12 +69,32 @@ export async function verifyDocumentChat(page, {touch = false} = {}) {
   await specimen.getByRole('article', {name: 'Assistant response'}).locator('.app-rich-prose').waitFor();
   assert.equal(await field.getAttribute('data-forge-type'), 'body');
   assert.equal(await field.getAttribute('aria-describedby') !== null, true);
-  const filters = specimen.locator('.forge-task-filters button');
-  assert.ok((await filters.evaluateAll(nodes => nodes.map(node => node.dataset.forgeType))).every(role => role === 'small'));
-  const smallRoles = specimen.locator('.forge-task-filters button, .forge-task-row [data-forge-type=small]');
-  await smallRoles.evaluateAll(nodes => nodes.forEach(node => {for(const [key,value] of Object.entries({size:'15px',weight:'600','line-height':'22px','letter-spacing':'.02em',family:'monospace'})) node.style.setProperty(`--forge-type-small-${key}`,value);}));
-  assert.ok((await smallRoles.evaluateAll(nodes => nodes.map(node=>{const s=getComputedStyle(node);return [s.fontSize,s.fontWeight,s.lineHeight,s.letterSpacing,s.fontFamily];}))).every(values=>JSON.stringify(values)===JSON.stringify(['15px','600','22px','0.3px','monospace'])));
-  await smallRoles.evaluateAll(nodes=>nodes.forEach(node=>{for(const key of ['size','weight','line-height','letter-spacing','family'])node.style.removeProperty(`--forge-type-small-${key}`);}));
+  const starterTasks = specimen.getByRole('region', {name: 'Starter tasks', exact: true});
+  const filters = starterTasks.getByRole('tablist');
+  assert.equal(await filters.getByRole('tab', {name: 'Suggested', exact: true}).getAttribute('aria-selected'), 'true');
+  const category = filters.getByRole('tab', {name: /^Review\s*1$/});
+  const categoryType = await category.evaluate(node => {
+    node.style.setProperty('--forge-type-body-size', '17px');
+    node.style.setProperty('--forge-type-body-line-height', '24px');
+    const style = getComputedStyle(node);
+    const result = [style.fontSize, style.lineHeight];
+    node.style.removeProperty('--forge-type-body-size');
+    node.style.removeProperty('--forge-type-body-line-height');
+    return result;
+  });
+  assert.deepEqual(categoryType, ['17px', '24px']);
+  const taskDescription = starterTasks.getByRole('button', {name: /^Review an example/})
+    .getByText('Fill an editable prompt without sending it.', {exact: true});
+  assert.equal(await taskDescription.getAttribute('data-forge-type'), 'small');
+  const descriptionType = await taskDescription.evaluate(node => {
+    const tokens = {size: '15px', weight: '600', 'line-height': '22px', 'letter-spacing': '.02em', family: 'monospace'};
+    for (const [key, value] of Object.entries(tokens)) node.style.setProperty(`--forge-type-small-${key}`, value);
+    const style = getComputedStyle(node);
+    const result = [style.fontSize, style.fontWeight, style.lineHeight, style.letterSpacing, style.fontFamily];
+    for (const key of Object.keys(tokens)) node.style.removeProperty(`--forge-type-small-${key}`);
+    return result;
+  });
+  assert.deepEqual(descriptionType, ['15px', '600', '22px', '0.3px', 'monospace']);
   const send = specimen.getByRole('button', {name: 'Send', exact: true});
   assert.equal(await send.isDisabled(), true);
   await field.fill('   '); assert.equal(await send.isDisabled(), true);
@@ -83,12 +103,24 @@ export async function verifyDocumentChat(page, {touch = false} = {}) {
   assert.equal(await field.inputValue(), 'Review this example.\n');
   const controls = specimen.getByRole('button', {name: 'Tools', exact: true});
   await controls.click();
-  const model = page.getByRole('dialog', {name: 'Tools', exact: true}).getByRole('combobox', {name: 'Model', exact: true});
+  assert.equal(await controls.getAttribute('aria-expanded'), 'true');
+  await page.clock.runFor(400);
+  const tools = page.getByRole('dialog', {name: 'Tools', exact: true});
+  const model = tools.getByRole('button', {name: 'Model', exact: true});
   await model.waitFor();
   const bounds = await model.boundingBox();
   assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= page.viewportSize().width);
+  await model.click();
+  await page.clock.runFor(400);
+  const models = page.getByRole('listbox', {name: 'Model', exact: true});
+  await models.getByRole('option', {name: 'Example model', exact: true}).waitFor();
+  await page.waitForFunction(() => document.activeElement?.hasAttribute('data-forge-menu-field-choices'));
+  await page.keyboard.press('Escape');
+  await models.waitFor({state: 'hidden'});
+  await model.waitFor();
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Model');
   await model.press('Escape');
-  await page.getByRole('dialog', {name:'Tools', exact:true}).waitFor({state:'hidden'});
+  await tools.waitFor({state:'hidden'});
   await page.waitForFunction(() => document.querySelector('#foundation-chat button[aria-label=Tools]') === document.activeElement);
   assert.equal(await controls.evaluate(node => node === document.activeElement), true);
   await field.click();
@@ -114,7 +146,9 @@ export async function verifyDocumentChat(page, {touch = false} = {}) {
   assert.ok(Math.abs(allocation.gap-25)<=1, 'Native Home composer must stay below its heading when content is short');
   assert.equal(allocation.composerFirst,true);
   const homeField = home.getByRole('textbox', {name:'Message', exact:true});
-  const selectTask = () => touch ? home.locator('.forge-task-row').tap() : home.locator('.forge-task-row').click();
+  const homeTask = home.getByRole('region', {name: 'Starter tasks', exact: true})
+    .getByRole('button', {name: /^Review an example/});
+  const selectTask = () => touch ? homeTask.tap() : homeTask.click();
   const waitForDraft = async value => {
     try {
       await page.waitForFunction(expected => document.querySelector('#foundation-chat-home textarea')?.value === expected, value);
@@ -149,7 +183,7 @@ export async function verifyDocumentChat(page, {touch = false} = {}) {
   const returnFocus = await back.evaluate(node => ({focused: node === document.activeElement, visible: node.matches(':focus-visible'), outline: getComputedStyle(node).outlineStyle, width: getComputedStyle(node).getPropertyValue('--forge-focus-width'), color: getComputedStyle(node).getPropertyValue('--chat-focus')}));
   assert.notEqual(returnFocus.outline, 'none', JSON.stringify(returnFocus));
   await back.press('Enter');
-  await home.locator('.forge-task-row').waitFor();
+  await homeTask.waitFor();
   await waitForDraft('Independent Home draft.');
   assert.equal(await homeField.inputValue(), 'Independent Home draft.');
   await home.getByRole('button', {name:'Browse all 1 tasks', exact:true}).click();
@@ -159,6 +193,7 @@ export async function verifyDocumentChat(page, {touch = false} = {}) {
   await waitForDraft('Edited starter request.');
   assert.equal(await homeField.inputValue(), 'Edited starter request.');
   await home.getByRole('button', {name:'All tasks', exact:true}).press('Enter');
+  assert.equal(await home.getByRole('tab', {name: /^All tasks\s*1$/}).getAttribute('aria-selected'), 'true');
   await home.getByRole('searchbox', {name:'Search tasks', exact:true}).waitFor();
   assert.equal(await home.getByRole('searchbox', {name:'Search tasks', exact:true}).inputValue(), 'Review');
   await home.getByRole('button', {name:'New Chat', exact:true}).click();
