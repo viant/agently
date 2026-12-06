@@ -1,5 +1,6 @@
 import React from 'react';
-import { Button, Classes, Dialog } from '@blueprintjs/core';
+import {Classes} from '@blueprintjs/core';
+import {Button, Dialog, Typography} from 'forge/components';
 import { closeConfirmDialog, updateConfirmDialog, useConfirmDialogState } from '../utils/dialogBus';
 
 export default function ConfirmDialog() {
@@ -26,17 +27,17 @@ export default function ConfirmDialog() {
       isOpen={state.open}
       onClose={handleClose}
       title={state.title}
-      style={{ width: 'min(92vw, 480px)' }}
+      busy={state.loading}
     >
       <div className={Classes.DIALOG_BODY}>
-        <p>{state.message}</p>
+        <Typography as="p" typeRole="body">{state.message}</Typography>
       </div>
       <div className={Classes.DIALOG_FOOTER}>
         <div className={Classes.DIALOG_FOOTER_ACTIONS}>
-          <Button onClick={handleClose} disabled={state.loading}>
+          <Button variant="ghost" onClick={handleClose} disabled={state.loading}>
             {state.cancelText}
           </Button>
-          <Button intent={state.intent} onClick={handleConfirm} loading={state.loading} disabled={state.loading}>
+          <Button variant={state.intent === 'danger' ? 'danger' : 'primary'} onClick={handleConfirm} loading={state.loading} disabled={state.loading}>
             {state.loading ? (state.loadingText || state.confirmText) : state.confirmText}
           </Button>
         </div>

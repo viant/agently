@@ -22,11 +22,15 @@ describe('section navigation design-system adoption', () => {
     expect(source).toContain("typographyProps('body')");
     expect(source).toContain('aria-current');
     expect(source).not.toMatch(/(?:IBM Plex|Viant|fontSize|fontFamily)/i);
-    for (const file of ['./components/RunProgressView.jsx','./components/RequestReviewDialog.jsx','./components/RequestLifecycleSpecimen.jsx']) {
+    for (const file of ['./components/RunProgressView.jsx','./components/RequestLifecycleSpecimen.jsx']) {
       const component=read(file);
       expect(component).not.toMatch(/(?:IBM Plex|Viant|#[0-9a-f]{3,8}\b|fontSize|fontWeight|fontFamily|lineHeight|letterSpacing)/i);
       expect(component).toContain('typeRole=');
     }
+    const review = read('./components/RequestReviewDialog.jsx');
+    expect(review).toContain("import {Button, Dialog} from 'forge/components'");
+    expect(review).toMatch(/<Dialog[^>]*title=\{title\}/);
+    expect(review).not.toMatch(/(?:IBM Plex|Viant|#[0-9a-f]{3,8}\b|fontSize|fontWeight|fontFamily|lineHeight|letterSpacing)/i);
     expect(read('./components/Sidebar.jsx')).toContain("typographyProps('metadata')");
     const header = read('./components/ShellHeader.jsx');
     expect(header).toContain('typeRole="label"');

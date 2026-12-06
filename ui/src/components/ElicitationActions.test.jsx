@@ -7,6 +7,14 @@ vi.mock('@blueprintjs/core', () => ({
   Dialog: (props) => <section>{props.children}</section>, Spinner: () => null,
   Classes: {DIALOG_BODY: '', DIALOG_FOOTER: '', DIALOG_FOOTER_ACTIONS: ''}
 }));
+vi.mock('forge/components', async (importOriginal) => ({
+  ...await importOriginal(),
+  Button: ({variant, ...props}) => {
+    mocks.buttons.push({...props, intent: variant});
+    return <button>{props.children}</button>;
+  },
+  Dialog: ({children}) => <section>{children}</section>,
+}));
 vi.mock('forge/widgets/SchemaBasedForm.jsx', () => ({default: () => null}));
 vi.mock('../services/agentlyClient', () => ({client: {resolveElicitation: mocks.resolve}}));
 vi.mock('../services/chatRuntime', () => ({refreshAfterElicitationResolution: mocks.tick}));

@@ -5,7 +5,7 @@ import {expect,test,vi,afterEach} from 'vitest';
 import MyWorkspaceSettings from './MyWorkspaceSettings';
 import {request} from '../services/httpClient';
 import {getAuthMeSilently} from '../services/agentlyClient';
-vi.mock('forge/components',()=>({Button:({variant,hideLabel,icon,...props})=><button {...props}/>,ForgeThemeBoundary:({children})=><>{children}</>,Icon:()=>null,SelectControl:props=><select {...props}/>}));
+vi.mock('forge/components',async importOriginal=>({...await importOriginal(),Button:({variant,hideLabel,icon,...props})=><button {...props}/>,ForgeThemeBoundary:({children})=><>{children}</>,Icon:()=>null,SelectControl:props=><select {...props}/>}));
 vi.mock('../services/agentlyClient',()=>({getAuthMeSilently:vi.fn(async()=>({subject:'alice'}))}));
 vi.mock('../services/httpClient',()=>({request:vi.fn()}));
 vi.mock('../services/reportStoreService',()=>({listReports:vi.fn()}));
@@ -52,7 +52,7 @@ test('a failed initial read offers retry instead of an indefinite loading messag
  vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:true,json:async()=>({layout:{applications:[]}})}));
  request.mockRejectedValueOnce(new Error('Preferences unavailable.')).mockResolvedValueOnce({preferenceOwnerId:'alice-id',workspace:{enabled:true}});
  render(<MyWorkspaceSettings/>);
- fireEvent.click(await screen.findByRole('button',{name:'Retry loading workspace'}));
+ fireEvent.click(await screen.findByRole('button',{name:'Try again'}));
  expect(await screen.findByRole('checkbox',{name:'Show My workspace'})).toBeTruthy();
  expect(screen.queryByText('Loading your workspace…')).toBeNull();
 });
