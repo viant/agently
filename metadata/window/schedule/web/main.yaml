@@ -17,16 +17,11 @@ view:
         table: $import('table/schedules.yaml')
 
       - id: automationEditor
-        title: Setup
+        title: Task Settings
         dataSourceRef: schedules
-        visibleWhen:
-          source: windowForm
-          field: automationView
-          equals: editor
         toolbar: $import('toolbar/setup.yaml')
-        tabs:
-          vertical: false
         containers: $import('form.yaml')
+        kind: task-editor
 
       - id: automationCatalogue
         title: Scheduled Tasks

@@ -14,7 +14,7 @@ import { openConversationInMainWindow } from './conversationWindow';
 const log = getLogger('agently');
 
 const DEFAULT_TIMEZONE = 'UTC';
-const DEFAULT_CALENDAR_TIME = '09:00 AM';
+const DEFAULT_CALENDAR_TIME = '09:00';
 const DEFAULT_CALENDAR_INTERVAL_HOURS = 2;
 const DEFAULT_ELAPSED_INTERVAL_VALUE = 24;
 const DEFAULT_ELAPSED_INTERVAL_UNIT = 'hours';
@@ -23,17 +23,6 @@ const RUN_NOW_ERROR_TOAST_TTL_MS = 6200;
 const ALL_WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const CALENDAR_BUILDER_FIELDS = new Set(['calendarPattern', 'calendarTime', 'calendarIntervalHours', 'weekdays']);
 const ELAPSED_BUILDER_FIELDS = new Set(['elapsedIntervalValue', 'elapsedIntervalUnit']);
-const VALIDATION_FIELD_LABELS = {
-  name: 'Schedule Name',
-  agentRef: 'Agent',
-  taskPrompt: 'Task Prompt or Task Prompt URI',
-  taskPromptUri: 'Task Prompt URI',
-  cronExpr: 'Cron Expression',
-  calendarTime: 'At / Starting At',
-  elapsedIntervalValue: 'Repeat Every',
-  startAt: 'Start Date',
-  endAt: 'End Date'
-};
 
 function newScheduleID() {
   const generated = globalThis?.crypto?.randomUUID?.();
@@ -514,15 +503,6 @@ function normalizeScheduleDateTime(value, label) {
   throw new Error(`${label} must be a valid date/time`);
 }
 
-function toAmPm(hh, mm) {
-  const safeH = Number.isFinite(hh) ? hh : 9;
-  const safeM = Number.isFinite(mm) ? mm : 0;
-  const ampm = safeH >= 12 ? 'PM' : 'AM';
-  const h12 = (safeH % 12) || 12;
-  const mmPadded = String(safeM).padStart(2, '0');
-  return `${String(h12).padStart(2, '0')}:${mmPadded} ${ampm}`;
-}
-
 function toDailyCron(timeValue, weekdays = []) {
   const parsed = parseTimeTo24h(timeValue) || { hh: 9, mm: 0 };
   const mapped = (Array.isArray(weekdays) ? weekdays : [])
@@ -557,7 +537,7 @@ function parseDailyCron(cronExpr) {
   const dow = parts[4];
   if (!Number.isFinite(mm) || !Number.isFinite(hh) || dom !== '*' || mon !== '*') return null;
   return {
-    dailyTime: toAmPm(hh, mm),
+    dailyTime: formatTime24hLabel(hh, mm),
     weekdays: parseCronWeekdays(dow)
   };
 }
@@ -572,7 +552,7 @@ function parseCalendarEveryCron(cronExpr) {
   if (hour === '*') {
     return {
       everyHours: 1,
-      calendarTime: toAmPm(0, mm),
+      calendarTime: formatTime24hLabel(0, mm),
       weekdays: parseCronWeekdays(dow)
     };
   }
@@ -582,7 +562,7 @@ function parseCalendarEveryCron(cronExpr) {
     if (Number.isFinite(everyHours) && everyHours > 0) {
       return {
         everyHours,
-        calendarTime: toAmPm(0, mm),
+        calendarTime: formatTime24hLabel(0, mm),
         weekdays: parseCronWeekdays(dow)
       };
     }
@@ -594,7 +574,7 @@ function parseCalendarEveryCron(cronExpr) {
     if (Number.isFinite(startHH) && Number.isFinite(everyHours) && startHH >= 0 && startHH <= 23 && everyHours > 0) {
       return {
         everyHours,
-        calendarTime: toAmPm(startHH, mm),
+        calendarTime: formatTime24hLabel(startHH, mm),
         weekdays: parseCronWeekdays(dow)
       };
     }
@@ -811,7 +791,9 @@ function buildScheduleSummary(form = {}, derived = {}) {
     const everyHours = Number.isFinite(raw) && raw > 0 ? Math.min(Math.round(raw), 23) : DEFAULT_CALENDAR_INTERVAL_HOURS;
     return buildCalendarEverySummary(calendarTime, everyHours, weekdays, timezone);
   }
-  return `${calendarTime} on ${formatWeekdaySummary(weekdays)} (${timezone})`;
+  const parsed = parseTimeTo24h(calendarTime);
+  const timeLabel = parsed ? formatTime24hLabel(parsed.hh, parsed.mm) : calendarTime;
+  return `${timeLabel} on ${formatWeekdaySummary(weekdays)} (${timezone})`;
 }
 
 function deriveScheduleFields(form = {}) {
@@ -1160,27 +1142,10 @@ function validateScheduleForm(form = {}) {
   return errors;
 }
 
-function validationFieldLabel(field) {
-  return VALIDATION_FIELD_LABELS[field] || String(field || '').trim() || 'Field';
-}
-
-function formatValidationToast(errors = {}) {
-  const labels = Object.keys(errors)
-    .map(validationFieldLabel)
-    .filter(Boolean);
-  if (!labels.length) {
-    return "Schedule can't be saved. Fix the highlighted fields and try again.";
-  }
-  return `Schedule can't be saved. Fill or fix: ${labels.join(', ')}.`;
-}
-
-function applyValidationErrors(context, ds, form = {}, errors = {}) {
-  const values = { ...form, validationErrors: errors };
-  updateFormIfChanged(ds, values);
-  showToast(formatValidationToast(errors), {
-    intent: 'warning',
-    key: 'schedule-validation'
-  });
+function applyValidationErrors(ds, form = {}, errors = {}) {
+  // The editor renders the owner's errors beside their fields and sections.
+  // Avoid a second, transient validation message above the form.
+  updateFormIfChanged(ds, { ...form, validationErrors: errors });
 }
 
 async function saveSchedule({ context, formOverride } = {}) {
@@ -1194,7 +1159,7 @@ async function saveSchedule({ context, formOverride } = {}) {
   const rawForm = formOverride || getFormState(ds);
   const errors = validateScheduleForm(rawForm);
   if (Object.keys(errors).length) {
-    applyValidationErrors(context, ds, rawForm, errors);
+    applyValidationErrors(ds, rawForm, errors);
     return false;
   }
   const form = ensureEditorState(rawForm);
@@ -1370,6 +1335,18 @@ function resolveRunConversationID(params = {}) {
 }
 
 export const scheduleService = {
+  timezoneProperties({ context } = {}) {
+    const form = getFormState(getSchedulesDataSource(context));
+    const current = String(form.timezone || DEFAULT_TIMEZONE).trim() || DEFAULT_TIMEZONE;
+    return {
+      options: [...new Set([DEFAULT_TIMEZONE, current, ...Intl.supportedValuesOf('timeZone')])]
+        .map(value => ({ value, label: value.replace(/_/g, ' ') }))
+    };
+  },
+  dateWindowProperties({ context } = {}) {
+    const form = getFormState(getSchedulesDataSource(context));
+    return { timezone: String(form.timezone || DEFAULT_TIMEZONE).trim() || DEFAULT_TIMEZONE };
+  },
   refreshRunHistory({ context } = {}) {
     try {
       context?.handlers?.dataSource?.fetchCollection?.();

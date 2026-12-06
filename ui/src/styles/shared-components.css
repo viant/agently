@@ -57,3 +57,7 @@
   background: var(--forge-chat-user-background, var(--forge-surface-subtle));
   color: var(--forge-chat-user-text, var(--forge-text));
 }
+
+/* The native toolbar supplies task actions inside the shared full-screen footer. */
+.agently-task-dialog .forge-fullscreen-actions {width:100%; min-width:0;}
+.agently-task-dialog .agently-task-actions {width:100%; min-width:0;}

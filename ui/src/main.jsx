@@ -3,6 +3,7 @@ import App from './App.jsx';
 import './typography.js';
 import './index.css';
 import './components/mcpApps/HostedWindowApp.jsx';
+import './components/TaskEditor.jsx';
 import './services/perfDiagnostics.js';
 
 // Browser-side network request logger (dev only)
