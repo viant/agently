@@ -1,63 +1,29 @@
-import {Icon as UnifiedIcon} from 'forge/components';
 import React from 'react';
-import { Dialog, Classes, Button, Tooltip } from '@blueprintjs/core';
-import { closeFileViewDialog, useFileViewDialogState } from '../utils/dialogBus';
-
-function PlainCode({ text = '' }) {
-  return (
-    <pre
-      style={{
-        margin: 0,
-        height: '100%',
-        overflow: 'auto',
-        padding: 12,
-        borderRadius: 12,
-        background: "var(--app-surface-soft, #101521)",
-        color: "var(--app-text, #edf2f7)",
-        fontFamily: "var(--agently-theme-type-code-family, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace)",
-        fontSize: 12,
-        lineHeight: 1.45,
-        whiteSpace: 'pre-wrap'
-      }}
-    >
-      {String(text || '')}
-    </pre>
-  );
-}
+import {Classes, Tooltip} from '@blueprintjs/core';
+import {Dialog, Button, Typography, SoftSkeleton} from 'forge/components';
+import {closeFileViewDialog, useFileViewDialogState} from '../utils/dialogBus';
+import './dialogInteriors.css';
 
 export default function FileViewDialog() {
   const state = useFileViewDialogState();
   return (
-    <Dialog isOpen={state.open} onClose={closeFileViewDialog} title={state.title} style={{ width: '90vw', height: '85vh', maxWidth: '95vw', maxHeight: '95vh' }}>
-      <div className={Classes.DIALOG_BODY} style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {state.uri ? <span style={{ fontSize: 11, color: 'var(--gray2)' }}>{state.uri}</span> : null}
-            {state.uri ? (
-              <Tooltip content="Copy uri" position="bottom">
-                <Button
-                  small
-                  minimal
-                  icon={<UnifiedIcon name="clipboard"/>}
-                  onClick={() => { try { navigator.clipboard?.writeText?.(String(state.uri || '')); } catch (_) {} }}
-                />
-              </Tooltip>
-            ) : null}
-          </div>
-        </div>
-        <div style={{ flex: 1, minHeight: 0 }}>
-          {state.loading ? (
-            <div style={{ padding: 8, color: 'var(--gray2)' }}>Loading…</div>
-          ) : (
-            <PlainCode text={state.content} />
-          )}
+    <Dialog isOpen={state.open} onClose={closeFileViewDialog} title={state.title} className="app-file-view-dialog">
+      <div className={`${Classes.DIALOG_BODY} app-document-dialog-body`}>
+        {state.uri ? <div className="app-document-toolbar">
+          <Typography typeRole="metadata" className="app-document-location" title={state.uri}>{state.uri}</Typography>
+          <Tooltip content="Copy file location" position="bottom">
+            <Button variant="ghost" size="compact" icon="lucide:copy" hideLabel aria-label="Copy file location"
+              onClick={() => {try {navigator.clipboard?.writeText?.(String(state.uri || ''));} catch (_) {}}}/>
+          </Tooltip>
+        </div> : null}
+        <div className="app-document-content">
+          {state.loading ? <div className="app-document-loading" role="status"><Typography typeRole="metadata">Loading file…</Typography><SoftSkeleton lines={6} height={14}/></div>
+            : <Typography as="pre" typeRole="code" className="app-document-code">{String(state.content || '')}</Typography>}
         </div>
       </div>
-      <div className={Classes.DIALOG_FOOTER}>
-        <div className={Classes.DIALOG_FOOTER_ACTIONS}>
-          <Button onClick={closeFileViewDialog}>Close</Button>
-        </div>
-      </div>
+      <div className={Classes.DIALOG_FOOTER}><div className={Classes.DIALOG_FOOTER_ACTIONS}>
+        <Button variant="ghost" onClick={closeFileViewDialog}>Close</Button>
+      </div></div>
     </Dialog>
   );
 }

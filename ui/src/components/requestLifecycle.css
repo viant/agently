@@ -91,13 +91,9 @@ button.app-run-progress-toggle:hover { color: var(--app-accent, var(--forge-inte
         margin-block-start: var(--forge-spacing-2, 8px);
     }
 }
-.bp6-dialog.app-request-review-dialog { width: calc(100vw - 32px); max-width: 960px; background: var(--app-surface); color: var(--app-text); border: 1px solid var(--app-border); border-radius: var(--agently-theme-control-radius); }
-.app-request-review-dialog .bp6-dialog-header { background: var(--app-surface); box-shadow: none; border-bottom: 1px solid var(--app-border); padding: var(--agently-theme-spacing-3) var(--agently-theme-spacing-4); }
-.app-request-review-title { display: flex; align-items: center; justify-content: space-between; gap: var(--agently-theme-spacing-3); min-width: 0; }
-.app-request-review-title > span { overflow-wrap: anywhere; }
-.app-request-review-dialog .app-approval-dialog, .app-request-review-dialog .bp6-dialog-body { padding: var(--agently-theme-spacing-4); margin: 0; }
-.app-request-review-dialog .app-approval-dialog-actions, .app-request-review-dialog .bp6-dialog-footer-actions { display: flex; flex-wrap: wrap; gap: var(--agently-theme-spacing-2); margin-top: var(--agently-theme-spacing-4); }
-.app-request-review-dialog .bp6-dialog-footer { padding-inline: var(--agently-theme-spacing-4); }
+.bp6-dialog.forge-dialog.app-request-review-dialog { width: min(960px, calc(100vw - 32px)); }
+.app-request-review-dialog .app-approval-dialog { padding: var(--forge-spacing-4, 16px); }
+.app-request-review-dialog .app-approval-dialog-actions { display: flex; flex-wrap: wrap; gap: var(--forge-spacing-2, 8px); margin-top: var(--forge-spacing-4, 16px); }
 .app-request-review-dialog .app-approval-dialog pre { background: var(--app-surface-soft); color: var(--app-text); border: 1px solid var(--app-border); }
 .app-request-review-body { margin-top: var(--agently-theme-spacing-3); }
 .app-request-review-error { color: var(--app-status-danger-foreground); margin-top: var(--agently-theme-spacing-2); }
