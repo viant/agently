@@ -218,7 +218,7 @@ describe('TurnFeedback', () => {
     fireEvent.click(screen.getByRole('button',{name:'Save comment'}));
     expect(screen.getByRole('textbox').disabled).toBe(true);
     expect(screen.getByRole('button',{name:'Cancel'}).disabled).toBe(true);
-    expect(screen.getByRole('button',{name:'Close feedback'}).disabled).toBe(true);
+    expect(screen.getByRole('button',{name:'Close dialog'}).disabled).toBe(true);
     fireEvent.keyDown(screen.getByRole('dialog'),{key:'Escape',keyCode:27});
     expect(screen.getByRole('dialog')).toBeTruthy();
     await act(async () => reject(new Error('offline')));
@@ -259,7 +259,7 @@ describe('TurnFeedback', () => {
     expect((await openComment('Edit comment')).value).toBe(allowed);
   });
 
-  it.each(['Escape','Close feedback','backdrop'])('discards a draft on %s while preserving the saved vote', async action => {
+  it.each(['Escape','Close dialog','backdrop'])('discards a draft on %s while preserving the saved vote', async action => {
     render(<Feed/>);
     await choose('Bad response','Rate response');
     const field = await screen.findByRole('textbox');

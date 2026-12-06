@@ -1,6 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {Button, Callout, Dialog, FormGroup, InputGroup, Switch, TextArea} from '@blueprintjs/core';
-import {Icon} from 'forge/components';
+import {Button, Callout, Switch, TextArea} from '@blueprintjs/core';
+import {Button as ForgeButton, Dialog, FieldLabel, ForgeThemeBoundary, Icon, typographyProps} from 'forge/components';
+import {TextInput} from 'forge/packs/blueprint';
 import './StarterTaskSettings.css';
 import {getAuthMeSilently, refreshWorkspaceMetadata} from '../services/agentlyClient';
 import {request} from '../services/httpClient';
@@ -126,7 +127,7 @@ export default function StarterTaskSettings() {
   const visibleCount = entries.filter(task => !task.hidden).length;
   const editorTitle = draft?.sourceId ? 'Customize starting task' : draft?.id ? 'Edit personal task' : 'New personal task';
 
-  return <section className="starter-settings" aria-label="Starting tasks">
+  return <ForgeThemeBoundary presentation="document" windowKey="starting-task-settings"><section className="starter-settings" aria-label="Starting tasks">
     <header className="starter-heading">
       <div><h2>Starting tasks</h2><p>Choose which prompts appear on your chat home.</p></div>
       {preferences && <Button intent="primary" icon={<Icon name="lucide:plus"/>} disabled={saving} onClick={()=>setDraft(emptyTask)}>New task</Button>}
@@ -135,8 +136,8 @@ export default function StarterTaskSettings() {
     {!preferences && !error && <p role="status">Loading starting tasks…</p>}
     {preferences && <>
       <div className="starter-toolbar">
-        <InputGroup type="search" aria-label="Find a starting task" placeholder="Find by task or source" value={search}
-          leftIcon="search" disabled={reordering} onChange={event=>setSearch(event.target.value)}/>
+        <div className="starter-search-field"><FieldLabel htmlFor="starter-task-search">Find a starting task</FieldLabel><TextInput id="starter-task-search" type="search" aria-label="Find a starting task" placeholder="Find by task or source" value={search}
+          data-forge-part="input" {...typographyProps('body')} leftIcon={<Icon name="lucide:search" className="bp6-icon"/>} disabled={reordering} onChange={setSearch}/></div>
         <Button minimal active={reordering} aria-pressed={reordering} disabled={saving || entries.length<2}
           icon={<Icon name="lucide:list"/>} onClick={()=>{setSearch('');setReordering(!reordering);}}>{reordering?'Done reordering':'Reorder'}</Button>
       </div>
@@ -153,23 +154,25 @@ export default function StarterTaskSettings() {
             icon={<Icon name="lucide:pencil"/>} title={task.personal?'Edit personal task':'Customize task'}/>
         </>}
       </li>)}</ol> : <p>{query ? 'No tasks match your search.' : 'No starting tasks are available.'}</p>}
-      <Dialog isOpen={!!draft} title={editorTitle} onClose={()=>{if(!saving)setDraft(null);}} className="starter-editor">
+      <Dialog isOpen={!!draft} title={editorTitle} busy={saving} onClose={()=>{if(!saving)setDraft(null);}} className="starter-editor">
         {draft && <form onSubmit={submit}>
+          <div className="bp6-dialog-body">
           {draft.sourceId && <p>Your personal version replaces the original suggestion on your chat home.</p>}
           {error && <Callout role="alert" intent="danger">{error}</Callout>}
-          <FormGroup label="Task title" labelFor="personal-starter-title">
-            <InputGroup id="personal-starter-title" value={draft.title} maxLength={255} disabled={saving} onChange={event => setDraft({...draft, title: event.target.value})}/>
-          </FormGroup>
-          <FormGroup label="Prompt" labelFor="personal-starter-prompt">
-            <TextArea fill id="personal-starter-prompt" value={draft.prompt} maxLength={16384} disabled={saving} onChange={event => setDraft({...draft, prompt: event.target.value})}/>
-          </FormGroup>
-          <div className="starter-editor-actions">
-            {draft.id && <Button minimal intent="danger" disabled={saving} onClick={async()=>{if(await remove({id:'personal#'+draft.id}))setDraft(null);}}>Remove task</Button>}
-            <Button disabled={saving} onClick={()=>setDraft(null)}>Cancel</Button>
-            <Button type="submit" intent="primary" disabled={saving || !draft.title.trim() || !draft.prompt.trim()}>{draft.id || draft.sourceId ? 'Save personal task' : 'Add personal task'}</Button>
+          <div className="bp6-form-group"><FieldLabel htmlFor="personal-starter-title">Task title</FieldLabel>
+            <TextInput id="personal-starter-title" value={draft.title} maxLength={255} disabled={saving} fill data-forge-part="input" {...typographyProps('body')} onChange={value => setDraft({...draft, title: value})}/>
           </div>
+          <div className="bp6-form-group"><FieldLabel htmlFor="personal-starter-prompt">Prompt</FieldLabel>
+            <TextArea fill className="forge-textarea forge-textarea--resizable" data-forge-part="input" {...typographyProps('body')} rows={4} id="personal-starter-prompt" value={draft.prompt} maxLength={16384} disabled={saving} onChange={event => setDraft({...draft, prompt: event.target.value})}/>
+          </div>
+          </div>
+          <div className="bp6-dialog-footer"><div className="bp6-dialog-footer-actions starter-editor-actions">
+            {draft.id && <ForgeButton variant="danger" disabled={saving} onClick={async()=>{if(await remove({id:'personal#'+draft.id}))setDraft(null);}}>Remove task</ForgeButton>}
+            <ForgeButton variant="ghost" disabled={saving} onClick={()=>setDraft(null)}>Cancel</ForgeButton>
+            <ForgeButton type="submit" variant="primary" disabled={saving || !draft.title.trim() || !draft.prompt.trim()}>{draft.id || draft.sourceId ? 'Save personal task' : 'Add personal task'}</ForgeButton>
+          </div></div>
         </form>}
       </Dialog>
     </>}
-  </section>;
+  </section></ForgeThemeBoundary>;
 }

@@ -986,3 +986,12 @@ stylesheet to obtain navigation, Chat, settings or editing behavior. Common menu
 names belong in the owning navigation records, with personal naming preferences
 applied afterward. Keep legacy theme-label declarations out of new workspace
 configuration; the pinned host's native menu uses `title`.
+
+## Shared dialog controls
+
+Code comparison and the Goal editor use Forge Dialog and shared typography.
+Code comparison keeps the existing available versions and manual keyboard tab
+selection. The Goal editor uses the shared selector recipe and FieldLabel.
+Feedback and Starting tasks use the same Dialog, FieldLabel, Input and TextArea
+recipes. Their existing host handlers retain save, retry, cancellation and form
+validation behavior.

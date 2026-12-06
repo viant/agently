@@ -1,14 +1,10 @@
 import React, { useContext, useEffect, useId, useRef, useState } from 'react';
-import { Dialog, Menu, MenuDivider, MenuItem, TextArea } from '@blueprintjs/core';
-import { Button, Icon, Popover, typographyProps } from 'forge/components';
+import { Menu, MenuDivider, MenuItem, TextArea } from '@blueprintjs/core';
+import { Button, Dialog, FieldLabel, Icon, Popover, typographyProps } from 'forge/components';
 import { client } from '../../services/agentlyClient.js';
 import { onTurnFeedback } from '../../services/chatStore.js';
 import { ConversationViewContext } from '../../context/ConversationViewContext.js';
 import './turnFeedback.css';
-
-function FeedbackHeading(props) {
-  return <h2 {...typographyProps('section')} {...props}/>;
-}
 
 // Saved feedback belongs to the canonical turn. Only an unsaved comment and
 // request/presentation state are local to this editor.
@@ -193,18 +189,17 @@ export default function TurnFeedback({ conversationId, turnId, feedback, editabl
         <span {...typographyProps('metadata')} className="app-turn-feedback-status" role="status">{pending ? 'Saving…' : commentSaved ? 'Comment saved' : ''}</span>
       </div>
       {error && !editing ? <p {...typographyProps('metadata')} className="app-turn-feedback-error" role="alert">{error}</p> : null}
-      <Dialog isOpen={editing && rating !== 0} className="app-turn-feedback-dialog" title="Feedback" titleTagName={FeedbackHeading}
-        isCloseButtonShown={false} onClose={closeComment} canEscapeKeyClose={!pending} canOutsideClickClose={!pending}
+      <Dialog isOpen={editing && rating !== 0} className="app-turn-feedback-dialog" title="Feedback"
+        busy={pending} onClose={closeComment}
         shouldReturnFocusOnClose={false}
         onOpened={() => editor.current?.querySelector('textarea')?.focus()}
         onClosed={() => { setDraft(''); restoreFocus(editorTrigger.current); }}>
-        <Button variant="ghost" size="compact" hideLabel className="app-turn-feedback-close" aria-label="Close feedback"
-          icon="lucide:x" disabled={pending} onClick={closeComment}/>
         <form ref={editor} className="app-turn-feedback-editor" aria-busy={pending}
           onSubmit={event => { event.preventDefault(); if (canSaveComment) save(rating, nextComment, {closeEditor: true}); }}>
+          <div className="bp6-dialog-body app-turn-feedback-fields">
           <p {...typographyProps('small')} id={commentId + '-rating'} className="app-turn-feedback-hint">Your rating is saved.</p>
-          <label {...typographyProps('label')} htmlFor={commentId}>Comment (optional)</label>
-          <TextArea {...typographyProps('body')} id={commentId} value={draft} rows={4} fill disabled={pending}
+          <FieldLabel htmlFor={commentId}>Comment (optional)</FieldLabel>
+          <TextArea {...typographyProps('body')} className="forge-textarea forge-textarea--resizable" data-forge-part="input" id={commentId} value={draft} rows={4} fill disabled={pending}
             aria-invalid={tooLong} aria-describedby={commentId + '-rating ' + commentId + '-limit' + (tooLong ? ' ' + commentId + '-length-error' : '') + (error ? ' ' + commentId + '-error' : '')}
             onChange={event => setDraft(event.target.value)}/>
           <span {...typographyProps('metadata')} id={commentId + '-limit'} className="app-turn-feedback-limit">{length}/4000 characters</span>
@@ -212,11 +207,12 @@ export default function TurnFeedback({ conversationId, turnId, feedback, editabl
             Remove {length - 4000} {length === 4001 ? 'character' : 'characters'} to save your comment.
           </p> : null}
           {error ? <p {...typographyProps('metadata')} id={commentId + '-error'} className="app-turn-feedback-error" role="alert">{error}</p> : null}
-          <div className="app-turn-feedback-actions app-turn-feedback-dialog-actions">
+          </div>
+          <div className="bp6-dialog-footer"><div className="bp6-dialog-footer-actions app-turn-feedback-dialog-actions">
             <Button variant="ghost" size="compact" disabled={pending} onClick={closeComment}>{comment ? 'Cancel' : 'Not now'}</Button>
             <Button variant="primary" size="compact" type="submit" disabled={!canSaveComment}>Save comment</Button>
             <span {...typographyProps('metadata')} role="status">{pending ? 'Saving…' : ''}</span>
-          </div>
+          </div></div>
         </form>
       </Dialog>
     </div>
