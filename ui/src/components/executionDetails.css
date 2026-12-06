@@ -44,7 +44,13 @@
 .app-iteration-card.is-contained .app-iteration-tool-row-meta { gap: var(--agently-theme-spacing-3, var(--forge-spacing-3, 12px)); }
 .app-iteration-card.is-contained .app-iteration-link.forge-button { margin: 0; color: var(--agently-theme-interaction, var(--forge-interaction-color, var(--app-accent, var(--agently-theme-button-background)))); }
 @media (max-width: 600px) {
-  .agently-application .bp6-dialog.forge-dialog.app-execution-dialog { width: calc(100vw - 16px); height: calc(100dvh - 16px); margin: 8px; }
+  .agently-application .bp6-dialog.forge-dialog.app-execution-dialog {
+    width: calc(100vw - 16px);
+    max-width: calc(100vw - 16px);
+    height: calc(100dvh - 16px);
+    max-height: calc(100dvh - 16px);
+    margin: 8px;
+  }
   .app-detail-panel.is-document .app-detail-head { padding-inline: var(--agently-theme-spacing-4, var(--forge-spacing-4, 16px)); flex-wrap: wrap; }
   .app-execution-heading { flex-basis: 60%; }
   .app-execution-tabs > [role="tablist"] { padding-inline: var(--agently-theme-spacing-4, var(--forge-spacing-4, 16px)); }

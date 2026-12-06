@@ -15,16 +15,19 @@ export async function verifyExecutionDetails(page, {touch = false} = {}) {
   };
   await open.click();await oneDialog();
   assert.equal(await dialog.getByRole('tab').count(),6);
-  assert.equal(await dialog.getByRole('heading',{name:'Step details',exact:true}).getAttribute('data-forge-type'),'section');
+  const heading=dialog.getByRole('heading',{name:'Step details',exact:true});
+  assert.equal(await heading.locator('.forge-dialog__title').getAttribute('data-forge-type'),'heading');
   const box=await dialog.boundingBox(), viewport=page.viewportSize();
   assert.equal(box.width,viewport.width>600?960:viewport.width-16);
   assert.ok(box.x>=0 && box.y>=0 && box.x+box.width<=viewport.width && box.y+box.height<=viewport.height,JSON.stringify(box));
   assert.equal(await dialog.evaluate(node=>node.scrollWidth<=node.clientWidth),true);
   await capture('overview');
   await tab('Overview').press('ArrowRight');
+  assert.equal(await tab('Overview').getAttribute('aria-selected'),'true');
+  assert.equal(await tab('Request').evaluate(node=>node===document.activeElement),true);
+  await tab('Request').press('Enter');
   await dialog.locator('.cm-content').waitFor();await oneDialog();
   assert.equal(await tab('Request').getAttribute('aria-selected'),'true');
-  assert.equal(await tab('Request').evaluate(node=>node===document.activeElement),true);
   for(const [name,text] of [['Response','Ready for review.'],['Stream','Example output fragment.'],['Provider request','example-model'],['Provider response','complete']]) {
     await tab(name).click();await oneDialog();
     await page.waitForFunction(value=>document.querySelector('.app-execution-code .cm-content')?.textContent.includes(value),text);
@@ -40,7 +43,7 @@ export async function verifyExecutionDetails(page, {touch = false} = {}) {
   assert.equal(await code.evaluate(node=>getComputedStyle(node).fontSize),'17px');
   await dialog.locator('.app-execution-code').evaluate(node=>node.style.removeProperty('--forge-type-code-size'));
   const mode=page.getByRole('combobox',{name:'Workspace color mode',exact:true}), originalMode=await mode.inputValue();
-  await dialog.getByRole('button',{name:'Close execution details',exact:true}).click();await dialog.waitFor({state:'hidden'});
+  await dialog.getByRole('button',{name:'Close dialog',exact:true}).click();await dialog.waitFor({state:'hidden'});
   const appearances=[];
   for(const value of ['light','dark']) {
     if(await mode.locator(`option[value="${value}"]`).isDisabled())continue;
@@ -58,7 +61,7 @@ export async function verifyExecutionDetails(page, {touch = false} = {}) {
   assert.equal(await dialog.getByRole('tab').count(),3);
   await tab('Response').click();await dialog.locator('.cm-content').waitFor();await oneDialog();
   assert.equal(await dialog.locator('.cm-content').textContent(),'false');
-  await dialog.getByRole('button',{name:'Close execution details',exact:true}).click();await dialog.waitFor({state:'hidden'});
+  await dialog.getByRole('button',{name:'Close dialog',exact:true}).click();await dialog.waitFor({state:'hidden'});
   console.log(JSON.stringify({executionDetails:{touch,box,appearances,singleInspector:true}}));
 }
 
