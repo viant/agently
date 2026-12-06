@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AgentlyClient } from 'agently-core-ui-sdk';
+import WorkspaceAccessPage from './WorkspaceAccessPage.jsx';
 
 export function completeOAuthReturn(targetWindow, returnTo) {
   const win = targetWindow || window;
@@ -72,20 +73,19 @@ export default function OAuthCallback() {
   }, []);
 
   if (status === 'error') {
-    return (
-      <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', height: '100vh', gap: 12 }}>
-        <div style={{ color: "var(--agently-theme-status-danger-foreground, #ef4444)", fontWeight: 500 }}>Authentication failed</div>
-        <div style={{ color: "var(--app-muted, #9ca3af)", fontSize: 13 }}>{error}</div>
-        <button onClick={() => window.location.replace('/')} style={{ marginTop: 8, cursor: 'pointer' }}>
-          Return to app
-        </button>
-      </div>
-    );
+    return <WorkspaceAccessPage
+      title="Sign-in couldn’t be completed"
+      description="Return to the app and try signing in again."
+      error={error}
+      actionLabel="Return to app"
+      onAction={() => window.location.replace('/')}
+    />;
   }
 
-  return (
-    <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', color: "var(--app-muted, #9ca3af)" }}>
-      Completing authentication...
-    </div>
-  );
+  return <WorkspaceAccessPage
+    title="Completing sign-in…"
+    description="Please wait while we finish signing you in."
+    note="Completing authentication…"
+    busy
+  />;
 }

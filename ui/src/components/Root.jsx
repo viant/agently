@@ -54,6 +54,7 @@ import { currentPendingMCPAuth, resumePendingMCPAuth } from '../services/mcpAuth
 import {useShellNavigation} from '../hooks/useShellNavigation';
 import {useConversationHeading} from '../hooks/useConversationHeading';
 import {useWorkspaceStyle} from './WorkspaceStyleProvider.jsx';
+import WorkspaceAccessPage from './WorkspaceAccessPage.jsx';
 
 const SIDEBAR_DEFAULT_WIDTH = 320;
 const SIDEBAR_MIN_WIDTH = 220;
@@ -1487,23 +1488,13 @@ export default function Root() {
   }
 
   if (authState === 'required') {
-    return (
-      <div className="app-shell" style={{ display: 'flex', minHeight: '100vh', alignItems: 'center', justifyContent: 'center', background: "var(--app-surface, #f8fafc)" }}>
-        <div style={{ width: 'min(480px, 92vw)', padding: 28, borderRadius: 16, background: "var(--app-surface, #fff)", boxShadow: "var(--app-shadow, 0 12px 36px rgba(15,23,42,0.10))", border: "1px solid var(--app-border, #e5e7eb)", textAlign: 'center' }}>
-          <div style={{ fontSize: 22, fontWeight: 600, color: "var(--app-text, #0f172a)", marginBottom: 10 }}>Sign in required</div>
-          <div style={{ color: "var(--app-text-secondary, #64748b)", lineHeight: 1.5, marginBottom: 18 }}>
-            This workspace requires OAuth authentication before conversations, approvals, and chat windows can load.
-          </div>
-          <button
-            type="button"
-            onClick={() => beginLogin()}
-            style={{ padding: '10px 18px', borderRadius: 10, border: "1px solid var(--app-border, #d1d5db)", background: "var(--agently-theme-button-background, #1e293b)", color: "var(--agently-theme-button-foreground, #fff)", fontWeight: 500, cursor: 'pointer', fontSize: 14 }}
-          >
-            {oauthProviderLabel ? `Sign in with ${oauthProviderLabel}` : 'Sign in'}
-          </button>
-        </div>
-      </div>
-    );
+    return <WorkspaceAccessPage
+      title="Sign in to your workspace"
+      description="Sign in to continue to your conversations and workspace."
+      note="You’ll return to your workspace after signing in."
+      actionLabel={oauthProviderLabel ? `Sign in with ${oauthProviderLabel}` : 'Sign in'}
+      onAction={beginLogin}
+    />;
   }
 
   return (

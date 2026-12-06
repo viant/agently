@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdirSync} from 'node:fs';
+import {mkdirSync, readFileSync} from 'node:fs';
 import path from 'node:path';
 
 export async function verifyExecutionDetails(page, {touch = false} = {}) {
@@ -71,20 +71,57 @@ export async function verifyDocumentChat(page, {touch = false} = {}) {
   await field.waitFor();
   const reply = specimen.getByRole('article', {name: 'Assistant response'});
   await reply.locator('.app-rich-prose').waitFor();
-  const table = reply.locator('.forge-dashboard-table-wrap.forge-virtual-table-frame');
+  const table = reply.locator('.forge-dashboard-table-wrap.forge-document-table-wrap');
   await table.getByText('Mountain Cycling', {exact: true}).waitFor();
+  assert.equal(await table.locator('table[data-forge-component="table"]').count(), 1);
   const tablePaint = await table.evaluate(frame => {
-    const overrides = {'--forge-table-radius': '11px', '--forge-table-header-surface': 'rgb(47, 83, 110)',
-      '--forge-table-surface': 'rgb(210, 233, 214)'};
+    const overrides = {'--forge-radius-surface': '11px', '--forge-table-radius': '11px',
+      '--forge-table-header-surface': 'rgb(47, 83, 110)', '--forge-table-surface': 'rgb(210, 233, 214)',
+      '--forge-surface': 'rgb(210, 233, 214)'};
     for (const [name, value] of Object.entries(overrides)) frame.style.setProperty(name, value);
     const result = {radius: getComputedStyle(frame).borderRadius, shadow: getComputedStyle(frame).boxShadow,
-      header: getComputedStyle(frame.querySelector('.bp6-table-header')).backgroundColor,
-      cell: getComputedStyle(frame.querySelector('.bp6-table-cell')).backgroundColor};
+      header: getComputedStyle(frame.querySelector('thead th')).backgroundColor,
+      cell: getComputedStyle(frame.querySelector('tbody td')).backgroundColor,
+      headerPosition: getComputedStyle(frame.querySelector('thead')).position,
+      scroll: getComputedStyle(frame).overflowY};
     for (const name of Object.keys(overrides)) frame.style.removeProperty(name);
     return result;
   });
-  assert.deepEqual(tablePaint, {radius: '11px', shadow: 'none', header: 'rgb(47, 83, 110)', cell: 'rgb(210, 233, 214)'});
-  assert.equal(await reply.getByRole('button', {name: 'Download CSV', exact: true}).getAttribute('data-forge-variant'), 'ghost');
+  assert.deepEqual(tablePaint, {radius: '11px', shadow: 'none', header: 'rgb(47, 83, 110)',
+    cell: 'rgb(210, 233, 214)', headerPosition: 'sticky', scroll: 'auto'});
+  const csv = reply.getByRole('button', {name: 'Download CSV', exact: true});
+  assert.equal(await csv.textContent(), 'Download CSV');
+  assert.equal(await csv.locator('svg').count(), 0);
+  assert.equal(await reply.getByRole('button', {name: 'Columns and display', exact: true}).count(), 0);
+  const [download] = await Promise.all([page.waitForEvent('download'), csv.click()]);
+  assert.equal(download.suggestedFilename(), 'chat-table.csv');
+  const exported = readFileSync(await download.path(), 'utf8');
+  assert.match(exported, /Mountain Cycling/);
+  assert.doesNotMatch(exported, /\bcolumn0\b/);
+  await download.delete();
+  const colorMode = page.getByRole('combobox', {name: 'Workspace color mode', exact: true});
+  const originalMode = await colorMode.inputValue();
+  const tableAppearances = [];
+  for (const mode of ['light', 'dark']) {
+    if (await colorMode.locator(`option[value="${mode}"]`).isDisabled()) continue;
+    await colorMode.selectOption(mode);
+    await page.waitForFunction(value => {
+      const frame = document.querySelector('#foundation-chat .forge-document-table-wrap');
+      return frame?.closest('[data-forge-color-mode]')?.dataset.forgeColorMode === value;
+    }, mode);
+    const appearance = await table.evaluate(frame => {
+      const header = frame.querySelector('thead th');
+      const body = frame.querySelector('tbody td');
+      const bounds = frame.getBoundingClientRect();
+      return {header: getComputedStyle(header).backgroundColor, body: getComputedStyle(body).backgroundColor,
+        fits: bounds.left >= 0 && bounds.right <= innerWidth + 1};
+    });
+    assert.equal(appearance.fits, true);
+    tableAppearances.push({mode, ...appearance});
+  }
+  if (tableAppearances.length === 2) assert.notEqual(tableAppearances[0].body, tableAppearances[1].body);
+  await colorMode.selectOption(originalMode);
+  console.log(JSON.stringify({chatTable: tableAppearances, touch}));
   assert.equal(await field.getAttribute('data-forge-type'), 'body');
   assert.equal(await field.getAttribute('aria-describedby') !== null, true);
   const starterTasks = specimen.getByRole('region', {name: 'Starter tasks', exact: true});
