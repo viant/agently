@@ -103,14 +103,16 @@ async function verifyWorkspaceAccess(browser, baseURL) {
   console.log('Signed-out sign-in appearance and native authentication actions passed in four browser cases');
 }
 
-const server = await createServer({mode: 'test', server: {host: '127.0.0.1', port: 0}});
-let browser;
-try {
-  await server.listen();
-  const baseURL = `http://127.0.0.1:${server.httpServer.address().port}`;
-  browser = await chromium.launch({headless: true, channel: process.env.PLAYWRIGHT_CHANNEL || 'chromium'});
-  await verifyWorkspaceAccess(browser, baseURL);
-} finally {
-  await browser?.close();
-  await server.close();
+export async function verifySignedOutWorkspace() {
+  const server = await createServer({mode: 'test', server: {host: '127.0.0.1', port: 0}});
+  let browser;
+  try {
+    await server.listen();
+    const baseURL = `http://127.0.0.1:${server.httpServer.address().port}`;
+    browser = await chromium.launch({headless: true, channel: process.env.PLAYWRIGHT_CHANNEL || 'chromium'});
+    await verifyWorkspaceAccess(browser, baseURL);
+  } finally {
+    await browser?.close();
+    await server.close();
+  }
 }
