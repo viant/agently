@@ -35,6 +35,7 @@ e2e/database/agently/script/schema.ddl
 !/ui/scripts/test-conversation-audit-browser.mjs
 !/ui/scripts/documentChat.browser.mjs
 !/ui/scripts/turnFeedback.browser.mjs
+!/ui/scripts/workspaceAccess.browser.mjs
 !/ui/scripts/proof-mcp-apps.mjs
 !/ui/scripts/test-mcp-apps-sandbox.mjs
 

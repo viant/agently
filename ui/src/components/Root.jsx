@@ -1490,7 +1490,7 @@ export default function Root() {
   if (authState === 'required') {
     return <WorkspaceAccessPage
       title="Sign in to your workspace"
-      description="Sign in to continue to your conversations and workspace."
+      description={oauthProviderLabel ? `Use your ${oauthProviderLabel} account to continue to your conversations and workspace.` : "Sign in to continue to your conversations and workspace."}
       note="You’ll return to your workspace after signing in."
       actionLabel={oauthProviderLabel ? `Sign in with ${oauthProviderLabel}` : 'Sign in'}
       onAction={beginLogin}

@@ -1,3 +1,49 @@
+@font-face {
+  font-family: "Plus Jakarta Sans Access";
+  src: url("../fonts/plus-jakarta-sans-latin-wght-normal.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+/* These reviewed startup roles apply while the signed-out page has no
+ * workspace style. An installed workspace uses its own semantic values. */
+:root:not([data-agently-theme]) .app-workspace-access {
+  --forge-font-family: "Plus Jakarta Sans Access", system-ui, sans-serif;
+  --forge-canvas: #f7faff;
+  --forge-text: #1b212b;
+  --forge-text-secondary: #4a5671;
+  --forge-border-color: #dde2eb;
+  --forge-status-danger-foreground: #ae0020;
+  --forge-type-display-size: 24px;
+  --forge-type-display-line-height: 32px;
+  --forge-type-small-line-height: 16px;
+  --forge-type-label-weight: 700;
+  --forge-type-label-line-height: 18px;
+  --forge-control-height: 40px;
+  --forge-control-radius: 8px;
+  --forge-button-bg: #1a3a8f;
+  --forge-button-hover-bg: #0c1462;
+  --forge-button-active-bg: #070030;
+  --forge-button-text: #fff;
+  --forge-focus-color: var(--forge-button-text);
+  --forge-focus-offset: -2px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-agently-theme]) .app-workspace-access {
+    --forge-canvas: #12151c;
+    --forge-text: #fff;
+    --forge-text-secondary: #c2c8d8;
+    --forge-border-color: #363e50;
+    --forge-status-danger-foreground: #fc8c85;
+    --forge-button-bg: #9ab7e4;
+    --forge-button-hover-bg: #b0c6eb;
+    --forge-button-active-bg: #c2d4f0;
+    --forge-button-text: #12151c;
+  }
+}
+
 .app-workspace-access {
   display: grid;
   grid-template-rows: auto 1fr;
@@ -24,6 +70,9 @@
 .app-workspace-access__action {
   inline-size: 100%;
   margin-block-start: var(--forge-spacing-6, 24px);
+}
+.app-workspace-access__action > .forge-icon {
+  margin-inline-start: var(--forge-spacing-2, 8px);
 }
 .app-workspace-access__note,
 .app-workspace-access__detail {

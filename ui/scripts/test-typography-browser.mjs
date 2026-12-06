@@ -2,6 +2,7 @@ import createHostConfig, {resolveForgeRoot} from '../vite.config.js';
 import {conversation as outputConversation} from '../src/components/outputHandoffFixture.js';
 import {verifyDocumentChat,verifyExecutionDetails} from './documentChat.browser.mjs';
 import {verifyTurnFeedback} from './turnFeedback.browser.mjs';
+import {verifySignedOutWorkspace} from './workspaceAccess.browser.mjs';
 import assert from 'node:assert/strict';
 import {realpathSync, readFileSync, existsSync, mkdirSync} from 'node:fs';
 import path from 'node:path';
@@ -667,3 +668,5 @@ try {
   await browser?.close();
   await server.close();
 }
+
+await verifySignedOutWorkspace();
