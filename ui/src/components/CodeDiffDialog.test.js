@@ -1,3 +1,8 @@
+// @vitest-environment jsdom
+import React, {act} from 'react';
+import {createRoot} from 'react-dom/client';
+import CodeDiffDialog from './CodeDiffDialog.jsx';
+import {openCodeDiffDialog, closeCodeDiffDialog} from '../utils/dialogBus.js';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -48,4 +53,16 @@ describe('CodeDiffDialog helpers', () => {
     expect(resolveCodeDiffContent(state, 'prev')).toBe('previous body');
     expect(resolveCodeDiffContent(state, 'diff')).toBe('--- before\n+++ after');
   });
+});
+
+// A previous-only request has always retained current content when no prior body exists.
+it('retains current content when the requested previous view is unavailable', async () => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
+  try {
+    await act(async () => {openCodeDiffDialog({current:'Current file remains available',currentUri:'/sample/file.txt',hasPrev:false,modes:['prev']});root.render(React.createElement(CodeDiffDialog));});
+    expect(document.querySelector('[role="dialog"]').textContent).toContain('Current file remains available');
+    expect(document.querySelector('[role="tab"]')).toBeNull();
+    expect(document.querySelector('[aria-label="Copy file location"]')).not.toBeNull();
+  } finally {await act(async()=>{closeCodeDiffDialog();root.unmount();});host.remove();}
 });

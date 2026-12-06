@@ -1,0 +1,35 @@
+/* Shared host compositions. Appearance comes from the workspace semantic roles. */
+.agently-application .bp6-dialog.forge-dialog:is(.app-file-view-dialog,.app-code-comparison-dialog) {
+  width:min(960px,calc(100vw - 32px));
+  height:min(680px,calc(100dvh - 32px));
+}
+.app-document-dialog-body {display:flex;flex-direction:column;min-height:0;overflow:hidden;gap:var(--forge-spacing-4,16px);}
+.app-document-toolbar {display:flex;align-items:center;justify-content:space-between;gap:var(--forge-spacing-3,12px);flex-wrap:wrap;flex:none;min-width:0;}
+.app-document-location-actions {display:flex;align-items:center;gap:var(--forge-spacing-2,8px);min-width:0;max-width:100%;}
+.app-document-location {min-width:0;overflow-wrap:anywhere;color:var(--forge-text-secondary,var(--app-text-secondary));}
+.app-document-toolbar > .app-document-location {flex:1;}
+.app-document-content {flex:1;min-width:0;min-height:0;overflow:auto;border:1px solid var(--forge-border-color,var(--app-border));border-radius:var(--forge-control-radius,8px);background:var(--forge-surface-subtle,var(--app-surface-soft));}
+.app-document-code {height:100%;margin:0;padding:var(--forge-spacing-4,16px);overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--forge-text,var(--app-text));}
+.app-document-loading {display:grid;gap:var(--forge-spacing-5,20px);padding:var(--forge-spacing-4,16px);}
+.app-document-diff > span {display:block;min-height:1lh;}
+.app-document-diff .is-added {color:var(--forge-status-success-foreground,var(--app-status-success-foreground));background:var(--forge-status-success-background,var(--app-status-success-background));}
+.app-document-diff .is-removed {color:var(--forge-status-danger-foreground,var(--app-status-danger-foreground));background:var(--forge-status-danger-background,var(--app-status-danger-background));}
+.app-document-diff .is-context {color:var(--forge-text-secondary,var(--app-text-secondary));}
+/* Native catalog tabs own their paint, typography and interaction states. */
+.app-code-comparison-tabs {display:flex;flex:1;flex-direction:column;min-height:0;min-width:0;}
+.app-code-comparison-tabs > .bp6-tab-panel {flex:1;min-height:0;}
+.app-document-reading {height:100%;min-height:0;}
+.agently-application .bp6-dialog.forge-dialog.app-goal-draft-dialog {width:min(820px,calc(100vw - 32px));}
+.app-goal-draft-shell {display:grid;gap:var(--forge-spacing-5,20px);}
+.app-goal-draft-copy {margin:0;max-width:70ch;color:var(--forge-text-secondary,var(--app-text-secondary));}
+.app-goal-draft-editor {margin:0;min-width:0;}
+.app-goal-draft-editor > label {color:var(--forge-text,var(--app-text));}
+.app-goal-draft-textarea {resize:vertical;min-height:240px;max-height:50dvh;}
+@media (max-width:600px) {
+  .app-document-toolbar {align-items:stretch;}
+  .app-document-location-actions {width:100%;}
+  .app-document-location-actions .app-document-location {flex:1;}
+}
+
+.app-goal-draft-template-select {min-width:0;margin:0;}
+.app-goal-draft-template-summary {margin:var(--forge-spacing-2,8px) 0 0;}

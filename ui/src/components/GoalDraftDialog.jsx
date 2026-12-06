@@ -1,5 +1,10 @@
+import {Dialog} from 'forge/components';
+import {Button, Typography, typographyProps, FieldLabel, Icon, anchoredPopoverProps} from 'forge/components';
+import {Button as SelectorButton, MenuItem, TextArea} from '@blueprintjs/core';
+import {Select} from '@blueprintjs/select';
+import './dialogInteriors.css';
 import React from 'react';
-import { Dialog } from '@blueprintjs/core';
+
 import { client } from '../services/agentlyClient';
 import { refreshGoalFeed } from '../services/chatRuntime';
 import { showToast } from '../services/httpClient';
@@ -29,6 +34,8 @@ export default function GoalDraftDialog({ isOpen = false, conversationId = '', i
   const [selectedTemplate, setSelectedTemplate] = React.useState(GOAL_TEMPLATES[0].id);
   const [draft, setDraft] = React.useState(GOAL_TEMPLATES[0].template);
   const [saving, setSaving] = React.useState(false);
+  const templateId = React.useId();
+  const template = GOAL_TEMPLATES.find(item => item.id === selectedTemplate) || GOAL_TEMPLATES[0];
 
   React.useEffect(() => {
     if (!isOpen) return;
@@ -67,53 +74,54 @@ export default function GoalDraftDialog({ isOpen = false, conversationId = '', i
   return (
     <Dialog
       isOpen={isOpen}
-      onClose={() => onClose?.()}
-      title="Autonomous Goal"
-      style={{ width: 'min(860px, 92vw)' }}
+      onClose={() => {if (!saving) onClose?.();}}
+      busy={saving}
+      title="Create an autonomous goal"
+      className="app-goal-draft-dialog"
     >
-      <div className="app-goal-draft-shell">
+      <div className="app-goal-draft-shell bp6-dialog-body">
         <div className="app-goal-draft-header">
-          <div className="app-goal-draft-title">Create A Structured Autonomous Goal</div>
-          <div className="app-goal-draft-copy">
-            Start from a strong template so the agent knows the end state, evidence of done, constraints,
-            allowed tools, and what to report if progress stalls.
-          </div>
+          <Typography as="p" typeRole="body" className="app-goal-draft-copy">
+            Choose a template and describe the outcome, how to verify it, any limits or tools to use,
+            and what the agent should report if it gets stuck.
+          </Typography>
         </div>
 
-        <div className="app-goal-draft-template-list">
-          {GOAL_TEMPLATES.map((template) => (
-            <button
-              key={template.id}
-              type="button"
-              className={`app-goal-draft-template${template.id === selectedTemplate ? ' is-selected' : ''}`}
-              onClick={() => setSelectedTemplate(template.id)}
-            >
-              <span className="app-goal-draft-template-label">{template.label}</span>
-              <span className="app-goal-draft-template-summary">{template.summary}</span>
-            </button>
-          ))}
+        <div className="bp6-form-group app-goal-draft-template-select">
+          <FieldLabel id={`${templateId}-label`}>Template</FieldLabel>
+          <Select items={GOAL_TEMPLATES} itemsEqual="id" initialActiveItem={template} filterable={false} fill
+            menuProps={{'aria-labelledby':`${templateId}-label`}} popoverContentProps={{tabIndex:-1}}
+            popoverProps={anchoredPopoverProps({minimal:true,captureDismiss:true,matchTargetWidth:true,popoverClassName:'forge-dropdown-menu'})}
+            onItemSelect={item => setSelectedTemplate(item.id)}
+            itemRenderer={(item,{handleClick,handleFocus,id,modifiers,ref}) => <MenuItem key={item.id} ref={ref} id={id}
+              roleStructure="listoption" selected={selectedTemplate===item.id} active={modifiers.active}
+              onClick={handleClick} onFocus={handleFocus} text={item.label}/> }>
+            <SelectorButton fill alignText="left" className="forge-button forge-dropdown-trigger"
+              data-forge-part="input" {...typographyProps('body')} aria-labelledby={`${templateId}-label ${templateId}-value`}
+              text={<span id={`${templateId}-value`}>{template.label}</span>} rightIcon={<Icon name="lucide:chevron-down"/>}/>
+          </Select>
+          <Typography as="p" typeRole="metadata" className="app-goal-draft-template-summary">{template.summary}</Typography>
         </div>
 
-        <div className="app-goal-draft-editor">
-          <label className="app-goal-draft-label" htmlFor="goal-draft-textarea">Goal draft</label>
-          <textarea
+        <div className="bp6-form-group app-goal-draft-editor"><FieldLabel htmlFor="goal-draft-textarea">Goal draft</FieldLabel>
+          <TextArea fill {...typographyProps('body')}
             id="goal-draft-textarea"
-            className="app-goal-draft-textarea"
+            className="forge-textarea forge-textarea--resizable app-goal-draft-textarea" data-forge-part="input"
             value={draft}
             onChange={(event) => setDraft(String(event?.target?.value || ''))}
             rows={9}
           />
         </div>
 
-        <div className="app-goal-draft-footer">
-          <button type="button" className="app-goal-draft-secondary" onClick={() => onClose?.()} disabled={saving}>
-            Cancel
-          </button>
-          <button type="button" className="app-goal-draft-primary" onClick={save} disabled={saving || !String(draft || '').trim()}>
-            {saving ? 'Creating...' : 'Create goal'}
-          </button>
-        </div>
       </div>
+        <div className="bp6-dialog-footer"><div className="bp6-dialog-footer-actions">
+          <Button variant="ghost" onClick={() => onClose?.()} disabled={saving}>
+            Cancel
+          </Button>
+          <Button variant="primary" onClick={save} loading={saving} disabled={saving || !String(draft || '').trim()}>
+            {saving ? 'Creating…' : 'Create goal'}
+          </Button>
+        </div></div>
     </Dialog>
   );
 }
