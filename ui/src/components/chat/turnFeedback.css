@@ -52,6 +52,10 @@
   width: min(560px, calc(100vw - 32px));
   max-width: min(560px, calc(100vw - 32px));
 }
+.agently-application .bp6-dialog.forge-dialog.app-turn-feedback-dialog > :is(.bp6-dialog-header, [data-forge-presentation="document"]) {
+  background-color: inherit !important;
+}
+.agently-application .bp6-dialog.forge-dialog.app-turn-feedback-dialog > .bp6-dialog-header { box-shadow: none !important; }
 .app-turn-feedback-fields { display: grid; gap: var(--forge-spacing-2, 8px); min-width: 0; }
 .app-turn-feedback-hint { margin: 0; }
 .app-turn-feedback-hint, .app-turn-feedback-limit { color: var(--forge-text-secondary, var(--app-text-secondary)); }
