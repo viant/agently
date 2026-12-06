@@ -18,6 +18,7 @@ export function ApplicationRecovery({error,onReload=()=>window.location.reload()
         ? 'Some application files could not load. The app may have been updated. Reload to retry.'
         : 'This page could not be displayed. Reload the app to try again.'}
       actionLabel="Reload app"
+      actionVariant="secondary"
       onAction={onReload}
     />
   </div>;

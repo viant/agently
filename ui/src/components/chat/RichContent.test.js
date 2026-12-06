@@ -368,7 +368,7 @@ describe('RichContent fence parsing', () => {
     expect(html.match(/data-forge-report-id="brief"/g)).toHaveLength(1);
     expect(html).toContain('Canonical Delivery');
     expect(html).toContain('Export PDF');
-    expect(html).toContain('app-rich-inline-report__export-button');
+    expect(html).toContain('data-forge-variant="ghost"');
     expect(html).not.toContain('Materialized inline datasets must be mapped');
     expect(html).not.toContain('Run report');
     expect(html).not.toContain('Run the report');
@@ -689,11 +689,12 @@ describe('RichContent fence parsing', () => {
       })
     );
 
-    expect(html).toContain('forge-dashboard-table-wrap forge-virtual-table-frame');
-    expect(html).not.toContain('app-rich-data-table-frame');
-    expect(html).toMatch(/<button(?=[^>]*aria-label="Columns and display")(?=[^>]*data-forge-variant="ghost")[^>]*>/);
-    expect(html).toMatch(/<button(?=[^>]*aria-label="Download CSV")(?=[^>]*data-forge-variant="ghost")[^>]*>/);
-    expect(html).toContain('1–1 of 1');
+    expect(html).toContain('forge-dashboard-table-wrap forge-document-table-wrap');
+    expect(html).toContain('data-forge-component="table"');
+    expect(html).toContain('<strong>Mountain Cycling</strong>');
+    expect(html).toMatch(/<button[^>]*>Download CSV<\/button>/);
+    expect(html).not.toContain('Columns and display');
+    expect(html).not.toContain('1–1 of 1');
   });
 
   it('separates a collapsed markdown heading from a following pipe table', () => {
@@ -705,10 +706,23 @@ describe('RichContent fence parsing', () => {
 
     expect(html).toContain('<h3>Daily Trend</h3>');
     expect(html).not.toContain('Daily Trend | Date | Value |');
-    expect(html).toContain('bp6-table-container');
-    expect(html).toContain('aria-label="Columns and display"');
-    expect(html).toContain('aria-label="Download CSV"');
-    expect(html).not.toContain('>CSV<');
+    expect(html).toContain('forge-document-table');
+    expect(html).not.toContain('Columns and display');
+    expect(html).not.toContain('app-rich-data-table-pagination');
+    expect(html).not.toContain('bp6-table-resize-handle');
+    expect(html).toMatch(/>Download CSV</);
+  });
+
+  it('keeps formatted Markdown cells and their independent links usable', () => {
+    const html = renderToStaticMarkup(React.createElement(RichContent, {
+      content: '| Evidence | Type |\n| --- | --- |\n| **Notes** [First](https://example.com/one) and [Second](https://example.com/two) | Reference |',
+    }));
+    expect(html).toContain('forge-document-table');
+    expect(html).not.toContain('bp6-table-container');
+    expect(html).toContain('<strong>Notes</strong>');
+    expect(html).toContain('href="https://example.com/one"');
+    expect(html).toContain('href="https://example.com/two"');
+    expect(html).toMatch(/>Download CSV</);
   });
 
   it('separates a collapsed bold label from a following pipe table', () => {
@@ -719,7 +733,7 @@ describe('RichContent fence parsing', () => {
     );
 
     expect(html).toContain('<strong>Raw Evidence</strong>');
-    expect(html).toContain('bp6-table-container');
+    expect(html).toContain('forge-document-table');
     expect(html).not.toContain('<th>**Raw Evidence**');
   });
 
@@ -731,7 +745,7 @@ describe('RichContent fence parsing', () => {
     );
 
     expect(html).toContain('<h3>Underlying Data');
-    expect(html).toContain('bp6-table-container');
+    expect(html).toContain('forge-document-table');
     expect(html).not.toContain('Recommendation2| Publisher');
   });
 
@@ -779,7 +793,7 @@ describe('RichContent fence parsing', () => {
     );
 
     expect(html).toContain('Intro paragraph.');
-    expect(html).toContain('bp6-table-container');
+    expect(html).toContain('forge-document-table');
     expect(html).toContain('app-rich-mermaid');
     expect(html).toContain('app-rich-chart');
     expect(html).toContain('Tail paragraph.');

@@ -39,7 +39,7 @@ export default function WorkspaceOutputState({loading = false, error, onRetry, o
         description={detail}
         action={(onRetry || onReturn) ? (
           <>
-            {onRetry ? <Button variant="ghost" onClick={onRetry}>Try again</Button> : null}
+            {onRetry ? <Button variant="secondary" onClick={onRetry}>Try again</Button> : null}
             {onReturn ? <Button variant="ghost" onClick={onReturn}>Return to conversation</Button> : null}
           </>
         ) : null}
