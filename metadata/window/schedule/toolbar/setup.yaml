@@ -1,56 +1,34 @@
-density: compact
+density: comfortable
 layout: balanced
-targetOverrides:
-  android:
-    placement: windowHeader
-  ios:
-    placement: windowHeader
-
 items:
   - id: back
-    icon: arrow-left
-    ariaLabel: Back to automations
-    align: left
-    appearance: minimal
-    tooltip: Back to automations
-    target:
-      excludePlatforms: [android, ios]
-    style:
-      width: 40px
-      minWidth: 40px
-      height: 40px
-      minHeight: 40px
-      borderRadius: 999px
-      borderWidth: 1px
-      borderStyle: solid
-      borderColor: '#c8d5e8'
-      backgroundColor: '#f2f6fc'
-      color: '#526987'
+    label: Cancel
+    ariaLabel: Cancel
+    align: right
+    tooltip: Cancel task editing
     on:
       - event: onClick
         handler: schedule.backToList
         state:
           automationView: list
-
+    hideLabel: false
+    variant: ghost
+    disabledWhen:
+      source: control
+      field: loading
+      equals: true
   - id: save
-    icon: floppy-disk
-    ariaLabel: Save automation
+    label: Save Task
+    ariaLabel: Save Task
     align: right
-    appearance: minimal
-    tooltip: Save automation settings
-    style:
-      width: 40px
-      minWidth: 40px
-      height: 40px
-      minHeight: 40px
-      borderRadius: 999px
-      borderWidth: 1px
-      borderStyle: solid
-      borderColor: '#bdd4fb'
-      backgroundColor: '#edf4ff'
-      color: '#2764c7'
+    intent: primary
+    variant: primary
     on:
-      - event: onVisible
-        handler: dataSource.isFormDirty
+      - event: onReadonly
+        handler: dataSource.isFormNotDirty
       - event: onClick
         handler: schedule.saveSchedule
+    disabledWhen:
+      source: control
+      field: loading
+      equals: true

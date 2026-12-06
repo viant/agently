@@ -1168,7 +1168,7 @@ describe('scheduleService saveSchedule', () => {
     expect(state.formValues.name).toBe('nightly')
   })
 
-  it('shows field names in the validation toast without changing tabs', async () => {
+  it('keeps validation inline without a duplicate toast or changing sections', async () => {
     vi.useFakeTimers()
     const { context, state } = saveContext({
       name: '',
@@ -1199,10 +1199,9 @@ describe('scheduleService saveSchedule', () => {
 
     expect(ok).toBe(false)
     expect(upsertSpy).not.toHaveBeenCalled()
-    expect(toastSpy).toHaveBeenCalledTimes(1)
-    expect(String(toastSpy.mock.calls[0][0] || '')).toContain("Schedule can't be saved")
-    expect(String(toastSpy.mock.calls[0][0] || '')).toContain('Schedule Name')
-    expect(String(toastSpy.mock.calls[0][0] || '')).toContain('Agent')
+    expect(toastSpy).not.toHaveBeenCalled()
+    expect(state.formValues.taskPrompt).toBe('Run it')
+    expect(state.formValues.calendarTime).toBe('09:00 AM')
     expect(bus.value).toEqual([])
     expect(state.formValues.validationErrors?.name).toBe('Schedule Name is required')
     expect(state.formValues.validationErrors?.agentRef).toBe('Agent is required')
@@ -1471,5 +1470,18 @@ describe('scheduleService editor sync', () => {
     scheduleService.syncScheduleFields({ context })
 
     expect(state.formValues.scheduleSummary).toBe('At 00 minutes past every 2nd hour from 10:00 through 22:00 on Tue-Sun (UTC)')
+  })
+
+  it.each([
+    ['calendar', { calendarTime: '03:30 PM' }],
+    ['calendar', { calendarTime: '15:30' }],
+    ['advanced', { cronExpr: '30 15 * * *' }],
+  ])('uses 24-hour time in the %s preview without changing the cron', (scheduleEditorKind, values) => {
+    const { context, state } = saveContext({ scheduleEditorKind, timezone: 'UTC', ...values })
+
+    scheduleService.syncScheduleFields({ context })
+
+    expect(state.formValues.scheduleSummary).toBe('15:30 on every day (UTC)')
+    expect(state.formValues.cronExpr).toBe('30 15 * * *')
   })
 })

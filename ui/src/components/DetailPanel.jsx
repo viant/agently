@@ -1,11 +1,9 @@
 import {Icon as UnifiedIcon} from 'forge/components';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Button } from '@blueprintjs/core';
-import {Button as SharedButton, Icon, Typography, typographyProps, WorkspaceRuntimeTabs} from 'forge/components';
+import {Button, Tabs, Tab} from '@blueprintjs/core';
+import {Button as SharedButton, Dialog, ForgeThemeBoundary, Typography, typographyProps, Editor} from 'forge/components';
 import {ReviewAction} from './RequestReviewDialog.jsx';
 import {useWorkspaceStyle} from './WorkspaceStyleProvider.jsx';
-import CodeMirror from '@uiw/react-codemirror';
-import { json } from '@codemirror/lang-json';
 import { getScopedConversationSelection, MAIN_CHAT_WINDOW_ID, openLinkedConversationWindow } from '../services/conversationWindow';
 import { displayStepIcon, displayStepTitle, isAgentRunTool } from '../services/toolPresentation';
 import { resolvePayload } from '../services/payloads';
@@ -452,7 +450,20 @@ export async function hydrateToolCallFromTranscript(toolCall = {}) {
   return toolCall;
 }
 
-export default function DetailPanel({ toolCall, onClose, appearance, headingId }) {
+export function ExecutionDetailsDialog({isOpen, toolCall, appearance, onClose}) {
+  const documentAppearance = appearance === 'document';
+  return <Dialog isOpen={isOpen} onClose={onClose} title="Step details"
+    className={documentAppearance ? 'app-execution-dialog' : undefined}
+    style={documentAppearance ? undefined : {width: '70vw', minWidth: 900, maxWidth: '95vw'}}>
+    <div className="app-detail-dialog-shell bp6-dialog-body">
+      <ForgeThemeBoundary presentation={appearance} windowKey="execution-details">
+        <DetailPanel toolCall={toolCall} appearance={appearance} mode="dialog" onClose={onClose}/>
+      </ForgeThemeBoundary>
+    </div>
+  </Dialog>;
+}
+
+export default function DetailPanel({ toolCall, onClose, appearance, headingId, mode='dialog' }) {
   const documentAppearance = appearance === 'document';
   const workspace = useWorkspaceStyle();
   const panelId = `execution-${useId()}`;
@@ -541,34 +552,8 @@ export default function DetailPanel({ toolCall, onClose, appearance, headingId }
   const isModel = String(effectiveToolCall?.kind || '').toLowerCase() === 'model';
   const tabs = [{windowId:'overview',label:'Overview'},{windowId:'request',label:'Request'},{windowId:'response',label:'Response'},
     ...(isModel ? [{windowId:'stream',label:'Stream'},{windowId:'providerRequest',label:'Provider request'},{windowId:'providerResponse',label:'Provider response'}] : [])];
-  return (
-    <aside className={`app-detail-panel app-detail-panel-dialog${documentAppearance ? ' is-document' : ''}`} {...(documentAppearance ? typographyProps('body') : {})}>
-      <div className="app-detail-head app-detail-head-compact">
-        {documentAppearance ? <>
-          <div className="app-execution-heading"><Icon name={isModel ? 'lucide:message-square' : 'lucide:sliders-horizontal'}/>
-            <div><Typography as="h2" id={headingId} typeRole="section">Step details</Typography><Typography as="p" typeRole="metadata">{displayStepTitle(effectiveToolCall)} · {isModel ? 'Model call' : 'Execution step'}</Typography></div>
-          </div>
-          <Typography typeRole="metadata" className="app-execution-status" data-status={effectiveToolCall.status}>{String(effectiveToolCall.status || 'Unknown').replace(/_/g,' ')}</Typography>
-          <SharedButton variant="ghost" size="compact" icon="lucide:x" hideLabel aria-label="Close execution details" onClick={onClose}/>
-        </> : <>
-        <div className="app-detail-tool-row">
-          <span className={`app-detail-kind kind-${isModel ? 'model' : 'tool'}`}>
-            {displayStepIcon(effectiveToolCall || {})}
-          </span>
-          <span id={headingId} className="app-detail-tool-name">{displayStepTitle(effectiveToolCall || {})}</span>
-          {phaseLabel(effectiveToolCall) ? (
-            <span className="app-detail-status-chip">{phaseLabel(effectiveToolCall)}</span>
-          ) : null}
-          <span className="app-detail-status-chip">{String(effectiveToolCall?.status || '').toLowerCase() || 'unknown'}</span>
-        </div>
-        <Button minimal small icon={<UnifiedIcon name="cross"/>} onClick={onClose} />
-        </>}
-      </div>
-
-      <Typography as="div" typeRole="label" className="app-execution-navigation">
-        <WorkspaceRuntimeTabs id={panelId} entries={tabs} selectedId={activePart} onSelect={part=>{openPayload(part);}} ariaLabel="Step detail views" className="app-execution-tabs" tabClassName="app-execution-tab"/>
-      </Typography>
-      <div className="app-execution-content" id={`${panelId}-panel-${encodeURIComponent(activePart)}`} role="tabpanel" tabIndex={0} aria-labelledby={`${panelId}-tab-${encodeURIComponent(activePart)}`}>
+  const content = (
+    <div className="app-execution-reading" tabIndex={0}>
       {activePart === 'overview' ? <>
       <div className="app-detail-section app-detail-section-summary">
         {documentAppearance ? <dl className="app-execution-facts">
@@ -648,13 +633,12 @@ export default function DetailPanel({ toolCall, onClose, appearance, headingId }
         {payloadView?.error ? <div className="app-execution-state" role="alert">
           <Typography as="h3" typeRole="label">Couldn’t load this data</Typography>
           <Typography as="p" typeRole="body">{payloadView.error}</Typography>
-          <ReviewAction appearance={appearance} small onClick={()=>openPayload(activePart)}>Try again</ReviewAction>
+          <ReviewAction appearance={appearance} small minimal onClick={()=>openPayload(activePart)}>Try again</ReviewAction>
         </div> : null}
         {!payloadView?.loading && !payloadView?.error && payloadView?.payload != null ? (
           <Typography as="div" typeRole="code" className="app-execution-code">
-            <CodeMirror value={stringifyPayload(payloadView.payload)} extensions={[json()]} editable={false}
-              basicSetup={{lineNumbers:true,foldGutter:true}} height="100%"
-              theme={documentAppearance ? workspace?.state?.mode === 'dark' ? 'dark' : 'light' : 'dark'}/>
+            <Editor value={stringifyPayload(payloadView.payload)} language="json" readOnly
+              ariaLabel="Execution payload" height="100%"/>
           </Typography>
         ) : null}
         {!payloadView?.loading && !payloadView?.error && payloadView?.payload == null ? <div className="app-execution-state">
@@ -663,7 +647,37 @@ export default function DetailPanel({ toolCall, onClose, appearance, headingId }
           <ReviewAction appearance={appearance} small onClick={()=>openPayload(activePart)}>Refresh</ReviewAction>
         </div> : null}
       </div>}
+    </div>
+  );
+  return (
+    <aside className={`app-detail-panel app-detail-panel-dialog${documentAppearance ? ' is-document' : ''}`} {...(documentAppearance ? typographyProps('body') : {})}>
+      <div className="app-detail-head app-detail-head-compact">
+        {documentAppearance ? <>
+          <div className="app-execution-heading">
+            <div>{mode!=='dialog'?<Typography as="h2" id={headingId} typeRole="section">Step details</Typography>:null}<Typography as="p" typeRole="body">{displayStepTitle(effectiveToolCall)}</Typography><Typography as="p" typeRole="metadata">{isModel ? 'Model call' : 'Execution step'}</Typography></div>
+          </div>
+          <Typography typeRole="metadata" className="app-execution-status" data-status={effectiveToolCall.status}>{String(effectiveToolCall.status || 'Unknown').replace(/_/g,' ')}</Typography>
+          {mode!=='dialog'?<SharedButton variant="ghost" size="compact" icon="lucide:x" hideLabel aria-label="Close execution details" onClick={onClose}/>:null}
+        </> : <>
+        <div className="app-detail-tool-row">
+          <span className={`app-detail-kind kind-${isModel ? 'model' : 'tool'}`}>
+            {displayStepIcon(effectiveToolCall || {})}
+          </span>
+          <span id={headingId} className="app-detail-tool-name">{displayStepTitle(effectiveToolCall || {})}</span>
+          {phaseLabel(effectiveToolCall) ? (
+            <span className="app-detail-status-chip">{phaseLabel(effectiveToolCall)}</span>
+          ) : null}
+          <span className="app-detail-status-chip">{String(effectiveToolCall?.status || '').toLowerCase() || 'unknown'}</span>
+        </div>
+        {mode!=='dialog'?<Button minimal small icon={<UnifiedIcon name="cross"/>} onClick={onClose}/>:null}
+        </>}
       </div>
+
+      <Tabs id={panelId} selectedTabId={activePart} onChange={openPayload} animate={false} renderActiveTabPanelOnly
+        className="forge-form-panel-tabs forge-form-panel-tabs--contained app-execution-tabs">
+        {tabs.map(tab => <Tab key={tab.windowId} id={tab.windowId} title={tab.label}
+          panelClassName="forge-form-panel-tabs__panel app-execution-content" panel={content}/>)}
+      </Tabs>
     </aside>
   );
 }

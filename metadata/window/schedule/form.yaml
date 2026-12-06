@@ -1,97 +1,14 @@
 - id: general
-  title: General
+  title: Details
   dataSourceRef: schedules
   layout:
-    orientation: horizontal
-    columns: 2
-    labelPosition: top
-  style:
-    maxWidth: 1040px
-    margin: 0
-    paddingRight: 8px
+    kind: grid
+    columns: 1
+    labels: &a1
+      mode: none
+      align: start
+    gap: var(--forge-spacing-6, 24px)
   items:
-    - id: name
-      label: Schedule Name
-      type: text
-      columnSpan: 1
-      on:
-        - event: onInput
-          handler: schedule.syncScheduleFields
-        - event: onKeyUp
-          handler: schedule.syncScheduleFields
-        - event: onBlur
-          handler: schedule.syncScheduleFields
-        - event: onChange
-          handler: schedule.syncScheduleFields
-      properties:
-        placeholder: "e.g. Daily bug scan"
-        helperText: A short, descriptive name for this automation
-
-    - id: agentRef
-      label: Agent
-      type: text
-      columnSpan: 1
-      on:
-        - event: onInput
-          handler: schedule.syncScheduleFields
-        - event: onKeyUp
-          handler: schedule.syncScheduleFields
-        - event: onBlur
-          handler: schedule.syncScheduleFields
-        - event: onChange
-          handler: schedule.syncScheduleFields
-      properties:
-        placeholder: Select an agent to run
-        helperText: The agent that will execute on this schedule
-      lookup:
-        dialogId: agentLov
-        size:
-          width: '70%'
-          height: '70%'
-        title: Select Agent
-        intent: success
-        outputs:
-          - name: agentRef
-            location: id
-
-    - id: taskPrompt
-      label: Task Prompt
-      type: textarea
-      columnSpan: 2
-      on:
-        - event: onInput
-          handler: schedule.syncScheduleFields
-        - event: onKeyUp
-          handler: schedule.syncScheduleFields
-        - event: onBlur
-          handler: schedule.syncScheduleFields
-        - event: onChange
-          handler: schedule.syncScheduleFields
-      properties:
-        rows: 16
-        cols: 100
-        placeholder: "Describe the task the agent should perform each run..."
-        helperText: This prompt is sent to the agent every time the schedule fires
-
-    - id: description
-      label: Description (optional)
-      type: textarea
-      columnSpan: 2
-      on:
-        - event: onInput
-          handler: schedule.syncScheduleFields
-        - event: onKeyUp
-          handler: schedule.syncScheduleFields
-        - event: onBlur
-          handler: schedule.syncScheduleFields
-        - event: onChange
-          handler: schedule.syncScheduleFields
-      properties:
-        rows: 3
-        cols: 100
-        placeholder: "Internal notes about this schedule's purpose"
-        helperText: Only visible to workspace members
-
     - id: id
       label: Schedule ID
       type: text
@@ -102,39 +19,151 @@
       properties:
         readOnly: true
         leftIcon: key
-
+        fill: true
+      style:
+        width: 100%
+  containers:
+    - id: taskIdentity
+      dataSourceRef: schedules
+      sizingMode: content
+      layout:
+        kind: grid
+        columns: 1
+        labels: &a2
+          mode: none
+          align: start
+        collapseAt: phone
+        gap: var(--forge-spacing-6, 24px)
+        columnGap: var(--forge-spacing-4, 16px)
+      items:
+        - id: name
+          label: Schedule Name
+          type: text
+          columnSpan: 1
+          on:
+            - event: onInput
+              handler: schedule.syncScheduleFields
+            - event: onKeyUp
+              handler: schedule.syncScheduleFields
+            - event: onBlur
+              handler: schedule.syncScheduleFields
+            - event: onChange
+              handler: schedule.syncScheduleFields
+          properties:
+            placeholder: e.g. Daily bug scan
+            required: true
+            fill: true
+          style:
+            width: 100%
+        - id: agentRef
+          label: Agent
+          type: select
+          columnSpan: 1
+          on:
+            - event: onInput
+              handler: schedule.syncScheduleFields
+            - event: onKeyUp
+              handler: schedule.syncScheduleFields
+            - event: onBlur
+              handler: schedule.syncScheduleFields
+            - event: onChange
+              handler: schedule.syncScheduleFields
+          properties:
+            placeholder: Search and select an agent
+            required: true
+            fill: true
+            filterable: true
+            alignText: left
+            inputProps:
+              placeholder: Search agents...
+              aria-label: Search agents
+              autoFocus: true
+          style:
+            width: 100%
+          optionsDataSourceRef: agentsLov
+          optionsFetchMode: onFocus
+          optionValueField: id
+          optionLabelField: name
+      style:
+        width: 100%
+    - id: taskInstructions
+      dataSourceRef: schedules
+      sizingMode: content
+      layout:
+        kind: grid
+        columns: 1
+        labels: *a1
+        gap: var(--forge-spacing-6, 24px)
+      items:
+        - id: taskPrompt
+          label: Task Prompt
+          type: textarea
+          columnSpan: 1
+          on:
+            - event: onInput
+              handler: schedule.syncScheduleFields
+            - event: onKeyUp
+              handler: schedule.syncScheduleFields
+            - event: onBlur
+              handler: schedule.syncScheduleFields
+            - event: onChange
+              handler: schedule.syncScheduleFields
+          properties:
+            rows: 4
+            placeholder: Describe the task the agent should perform each run...
+            fill: true
+          style:
+            width: 100%
+        - id: taskPromptUri
+          label: Task Prompt URI
+          type: text
+          columnSpan: 1
+          on:
+            - event: onInput
+              handler: schedule.syncScheduleFields
+            - event: onKeyUp
+              handler: schedule.syncScheduleFields
+            - event: onBlur
+              handler: schedule.syncScheduleFields
+            - event: onChange
+              handler: schedule.syncScheduleFields
+          properties:
+            placeholder: gs://bucket/path/prompt.txt
+            helperText: A stored prompt takes precedence over Task Prompt.
+            fill: true
+          style:
+            width: 100%
+        - id: description
+          label: Description
+          type: textarea
+          columnSpan: 1
+          on:
+            - event: onInput
+              handler: schedule.syncScheduleFields
+            - event: onKeyUp
+              handler: schedule.syncScheduleFields
+            - event: onBlur
+              handler: schedule.syncScheduleFields
+            - event: onChange
+              handler: schedule.syncScheduleFields
+          properties:
+            rows: 2
+            placeholder: Internal notes about this schedule's purpose
+            fill: true
+          style:
+            width: 100%
 - id: schedule
   title: Schedule
   dataSourceRef: schedules
   layout:
-    orientation: horizontal
-    columns: 3
+    orientation: vertical
+    columns: 1
     labelPosition: top
-  style:
-    maxWidth: 1040px
-    margin: 0
-    paddingRight: 8px
+    gap: var(--forge-spacing-6, 24px)
   items:
-    - id: _triggerHeader
-      type: markdown
-      columnSpan: 3
-      properties:
-        value: "Trigger"
-        style:
-          marginTop: '0'
-          marginBottom: '0'
-          paddingTop: '4px'
-          borderTop: '1px solid #edf1f7'
-          color: '#627089'
-          fontSize: '12px'
-          fontWeight: 800
-          letterSpacing: '0.04em'
-          textTransform: uppercase
-
     - id: scheduleEditorKind
       label: Schedule Type
       type: radio
-      appearance: segmented
       columnSpan: 1
       on:
         - event: onChange
@@ -143,47 +172,36 @@
         - value: calendar
           label: Calendar
         - value: elapsed
-          label: Elapsed
+          label: Fixed Interval
         - value: advanced
-          label: Advanced
-
-    - id: visibility
-      label: Visibility
+          label: Advanced (Cron)
+      properties: {}
+      style:
+        width: 100%
+    - id: timezone
+      label: Timezone
       type: select
       columnSpan: 1
+      on:
+        - event: onProperties
+          handler: schedule.timezoneProperties
+        - event: onBlur
+          handler: schedule.syncScheduleFields
+        - event: onChange
+          handler: schedule.syncScheduleFields
       properties:
-        helperText: Private schedules are only visible to you
-      options:
-        - value: private
-          label: Private
-        - value: public
-          label: Public
-
-    - id: enabled
-      label: Enabled
-      type: checkbox
-      columnSpan: 1
-
-    - id: _patternHeader
-      type: markdown
-      columnSpan: 3
-      properties:
-        value: "Pattern"
-        style:
-          marginTop: '6px'
-          marginBottom: '0'
-          paddingTop: '4px'
-          borderTop: '1px solid #edf1f7'
-          color: '#627089'
-          fontSize: '12px'
-          fontWeight: 800
-          letterSpacing: '0.04em'
-          textTransform: uppercase
-
+        placeholder: Select a time zone
+        filterable: true
+        fill: true
+        alignText: left
+        inputProps:
+          placeholder: Search time zones...
+        helperText: Applies to all schedule times and dates.
+      style:
+        width: 100%
     - id: calendarPattern
-      label: Pattern
+      label: Daily Pattern
       type: radio
-      appearance: segmented
       columnSpan: 1
       on:
         - event: onChange
@@ -192,12 +210,13 @@
           handler: schedule.showIfCalendar
       options:
         - value: once
-          label: At a time
+          label: At a Set Time
         - value: every
-          label: Every N hours
-
+          label: Repeat During the Day
+      style:
+        width: 100%
     - id: calendarTime
-      label: At / Starting At (HH:MM or HH:MM AM/PM)
+      label: Start Time
       type: text
       columnSpan: 1
       on:
@@ -212,13 +231,15 @@
         - event: onVisible
           handler: schedule.showIfCalendar
       properties:
-        placeholder: "09:00 AM"
-        helperText: "Calendar schedules use this as the fixed time or hourly anchor"
-        style:
-          maxWidth: 240px
-
+        placeholder: '09:00'
+        style: {}
+        typographyRole: code
+        data-forge-value-type: number
+        fill: true
+      style:
+        width: 100%
     - id: calendarIntervalHours
-      label: Repeat Every (Hours Within The Day)
+      label: Repeat Every (Hours)
       type: number
       columnSpan: 1
       on:
@@ -239,14 +260,13 @@
         step: 1
         max: 23
         placeholder: "2"
-        helperText: "Repeats within each selected day starting at the chosen time"
-        style:
-          maxWidth: 180px
-
+        fill: true
+      style:
+        width: 100%
     - id: weekdays
       label: On Days
-      type: multiSelect
-      columnSpan: 3
+      type: filterChips
+      columnSpan: 1
       on:
         - event: onChange
           handler: schedule.syncScheduleFields
@@ -257,23 +277,24 @@
         - event: onVisible
           handler: schedule.showIfCalendar
       options:
-        - { value: mon, label: Mo }
-        - { value: tue, label: Tu }
-        - { value: wed, label: We }
-        - { value: thu, label: Th }
-        - { value: fri, label: Fr }
-        - { value: sat, label: Sa }
-        - { value: sun, label: Su }
+        - value: mon
+          label: Mon
+        - value: tue
+          label: Tue
+        - value: wed
+          label: Wed
+        - value: thu
+          label: Thu
+        - value: fri
+          label: Fri
+        - value: sat
+          label: Sat
+        - value: sun
+          label: Sun
       properties:
-        appearance: pills
-        placeholder: Select active days
-        helperText: Leave empty for every day
-        style:
-          minHeight: 40px
-          borderRadius: 999px
-          paddingLeft: 0px
-          paddingRight: 0px
-
+        helperText: Leave empty for every day.
+      style:
+        width: 100%
     - id: elapsedIntervalValue
       label: Repeat Every
       type: number
@@ -295,10 +316,9 @@
         min: 1
         step: 1
         placeholder: "24"
-        helperText: "Elapsed schedules repeat by duration, not by weekday"
-        style:
-          maxWidth: 180px
-
+        fill: true
+      style:
+        width: 100%
     - id: elapsedIntervalUnit
       label: Interval Unit
       type: select
@@ -320,8 +340,10 @@
         - value: days
           label: Days
       properties:
-        helperText: "Use elapsed mode for pure duration-based runs"
-
+        fill: true
+        alignText: left
+      style:
+        width: 100%
     - id: cronExpr
       label: Cron Expression
       type: text
@@ -338,201 +360,202 @@
         - event: onVisible
           handler: schedule.showIfAdvanced
       properties:
-        placeholder: "0 9 * * 1-5"
-        helperText: "Use advanced mode for raw cron that does not fit the builder"
-        style:
-          maxWidth: 340px
-
-    - id: _previewHeader
-      type: markdown
-      columnSpan: 3
-      properties:
-        value: "Preview"
-        style:
-          marginTop: '6px'
-          marginBottom: '0'
-          paddingTop: '4px'
-          borderTop: '1px solid #edf1f7'
-          color: '#627089'
-          fontSize: '12px'
-          fontWeight: 800
-          letterSpacing: '0.04em'
-          textTransform: uppercase
-
-    - id: scheduleSummary
-      label: Summary
-      type: text
-      columnSpan: 3
-      properties:
-        readOnly: true
-        helperText: "Generated from the visible editor fields and saved as cron or interval"
-
-    - id: _windowHeader
-      type: markdown
-      columnSpan: 3
-      properties:
-        value: "Window"
-        style:
-          marginTop: '6px'
-          marginBottom: '0'
-          paddingTop: '4px'
-          borderTop: '1px solid #edf1f7'
-          color: '#627089'
-          fontSize: '12px'
-          fontWeight: 800
-          letterSpacing: '0.04em'
-          textTransform: uppercase
-
-    - id: timezone
-      label: Timezone
-      type: text
-      columnSpan: 1
-      on:
-        - event: onBlur
-          handler: schedule.syncScheduleFields
-        - event: onChange
-          handler: schedule.syncScheduleFields
-      properties:
-        placeholder: America/New_York
-        helperText: "Calendar and advanced schedules interpret times in this zone"
-        style:
-          maxWidth: 260px
-
-    - id: startAt
-      label: Start Date (UTC)
-      type: datetime
-      columnSpan: 1
-      properties:
-        helperText: Schedule will not fire before this date
-        style:
-          maxWidth: 340px
-
-    - id: endAt
-      label: End Date (UTC)
-      type: datetime
-      columnSpan: 1
-      properties:
-        helperText: Schedule will stop firing after this date
-        style:
-          maxWidth: 340px
-
-    # persisted fields for backend compatibility; hidden from UI
+        placeholder: 0 9 * * 1-5
+        style: {}
+        typographyRole: code
+        fill: true
+      style:
+        width: 100%
     - id: scheduleType
       type: text
       columnSpan: 1
       on:
         - event: onVisible
           handler: schedule.hideField
+      style:
+        width: 100%
+      properties:
+        fill: true
     - id: intervalSeconds
       type: number
       columnSpan: 1
       on:
         - event: onVisible
           handler: schedule.hideField
-
+      style:
+        width: 100%
+      properties:
+        fill: true
+  containers:
+    - id: taskSchedulePreview
+      dataSourceRef: schedules
+      sizingMode: content
+      className: forge-container-subtle
+      style:
+        width: 100%
+      layout:
+        kind: vbox
+        columns: 1
+        labels: *a1
+        gap: var(--forge-spacing-2, 8px)
+      items:
+        - id: _previewHeader
+          type: label
+          columnSpan: 1
+          properties:
+            value: Schedule Preview
+            as: p
+            typographyRole: label
+            style:
+              margin: 0
+          isStandalone: true
+          style:
+            width: 100%
+        - id: scheduleSummary
+          label: Summary
+          type: label
+          columnSpan: 1
+          properties:
+            as: p
+            typographyRole: code
+            style:
+              margin: 0
+          hideLabel: true
+          isStandalone: true
+          style:
+            width: 100%
+      card:
+        elevation: 0
+    - id: taskDateWindow
+      dataSourceRef: schedules
+      sizingMode: content
+      layout:
+        kind: grid
+        columns: 2
+        labels: *a2
+        collapseAt: phone
+        gap: var(--forge-spacing-6, 24px)
+        columnGap: var(--forge-spacing-4, 16px)
+      items:
+        - id: startAt
+          label: Start Date
+          type: datetime
+          columnSpan: 1
+          on:
+            - event: onProperties
+              handler: schedule.dateWindowProperties
+          properties:
+            showTimezoneSelect: false
+            fill: true
+          style:
+            width: 100%
+        - id: endAt
+          label: End Date
+          type: datetime
+          columnSpan: 1
+          on:
+            - event: onProperties
+              handler: schedule.dateWindowProperties
+          properties:
+            showTimezoneSelect: false
+            fill: true
+          style:
+            width: 100%
+      style:
+        width: 100%
+        paddingTop: var(--forge-spacing-6, 24px)
 - id: execution
   title: Execution
   dataSourceRef: schedules
   layout:
-    orientation: horizontal
-    columns: 2
-    labelPosition: top
-  style:
-    maxWidth: 1040px
-    margin: 0
-    paddingRight: 8px
-  items:
-    - id: _runtimeHeader
-      type: markdown
-      columnSpan: 2
-      properties:
-        value: "Runtime"
-        style:
-          marginTop: '0'
-          marginBottom: '0'
-          paddingTop: '4px'
-          borderTop: '1px solid #edf1f7'
-          color: '#627089'
-          fontSize: '12px'
-          fontWeight: 800
-          letterSpacing: '0.04em'
-          textTransform: uppercase
-
-    - id: timeoutSeconds
-      label: Timeout (seconds)
-      type: number
-      columnSpan: 1
-      on:
-        - event: onValueChange
-          handler: schedule.syncScheduleFields
-        - event: onInput
-          handler: schedule.syncScheduleFields
-        - event: onKeyUp
-          handler: schedule.syncScheduleFields
-        - event: onBlur
-          handler: schedule.syncScheduleFields
-        - event: onChange
-          handler: schedule.syncScheduleFields
-      properties:
-        min: 0
-        step: 1
-        placeholder: "300"
-        helperText: "Max run duration in seconds (0 = no limit)"
-
-    - id: modelOverride
-      label: Model Override (optional)
-      type: text
-      columnSpan: 1
-      on:
-        - event: onInput
-          handler: schedule.syncScheduleFields
-        - event: onKeyUp
-          handler: schedule.syncScheduleFields
-        - event: onBlur
-          handler: schedule.syncScheduleFields
-        - event: onChange
-          handler: schedule.syncScheduleFields
-      properties:
-        helperText: "Override the agent's default model for scheduled runs"
-      lookup:
-        dialogId: modelLov
-        size:
-          width: '70%'
-          height: '70%'
-        title: Select Model
-        outputs:
-          - name: modelOverride
-            location: id
-
-    - id: _promptSourceHeader
-      type: markdown
-      columnSpan: 2
-      properties:
-        value: "Prompt Source"
-        style:
-          marginTop: '6px'
-          marginBottom: '0'
-          paddingTop: '4px'
-          borderTop: '1px solid #edf1f7'
-          color: '#627089'
-          fontSize: '12px'
-          fontWeight: 800
-          letterSpacing: '0.04em'
-          textTransform: uppercase
-
-    - id: taskPromptUri
-      label: Task Prompt URI (optional)
-      type: text
-      columnSpan: 2
-      on:
-        - event: onInput
-          handler: schedule.syncScheduleFields
-        - event: onKeyUp
-          handler: schedule.syncScheduleFields
-        - event: onBlur
-          handler: schedule.syncScheduleFields
-        - event: onChange
-          handler: schedule.syncScheduleFields
-      properties:
-        placeholder: "gs://bucket/path/prompt.txt"
-        helperText: "External URI containing the task prompt (overrides inline prompt)"
+    kind: grid
+    columns: 1
+    labels: *a1
+    gap: var(--forge-spacing-6, 24px)
+  containers:
+    - id: taskExecutionOptions
+      dataSourceRef: schedules
+      sizingMode: content
+      layout:
+        kind: grid
+        columns: 2
+        labels: *a2
+        collapseAt: phone
+        gap: var(--forge-spacing-6, 24px)
+        columnGap: var(--forge-spacing-4, 16px)
+      items:
+        - id: visibility
+          label: Visibility
+          type: select
+          columnSpan: 1
+          properties:
+            fill: true
+            alignText: left
+          options:
+            - value: private
+              label: Private
+            - value: public
+              label: Public
+          style:
+            width: 100%
+        - id: timeoutSeconds
+          label: Timeout (seconds)
+          type: number
+          columnSpan: 1
+          on:
+            - event: onValueChange
+              handler: schedule.syncScheduleFields
+            - event: onInput
+              handler: schedule.syncScheduleFields
+            - event: onKeyUp
+              handler: schedule.syncScheduleFields
+            - event: onBlur
+              handler: schedule.syncScheduleFields
+            - event: onChange
+              handler: schedule.syncScheduleFields
+          properties:
+            min: 0
+            step: 1
+            placeholder: "300"
+            fill: true
+            helperText: Use 0 for no timeout.
+          style:
+            width: 100%
+        - id: modelOverride
+          label: Model Override
+          type: text
+          columnSpan: 2
+          on:
+            - event: onInput
+              handler: schedule.syncScheduleFields
+            - event: onKeyUp
+              handler: schedule.syncScheduleFields
+            - event: onBlur
+              handler: schedule.syncScheduleFields
+            - event: onChange
+              handler: schedule.syncScheduleFields
+          properties:
+            fill: true
+            placeholder: Use the agent default
+          lookup:
+            dialogId: modelLov
+            size:
+              width: 70%
+              height: 70%
+            title: Select Model
+            outputs:
+              - name: modelOverride
+                location: id
+          style:
+            width: 100%
+        - id: enabled
+          label: Enable Task
+          type: checkbox
+          columnSpan: 2
+          properties:
+            label: Enable Task After Saving
+          style:
+            width: 100%
+          hideLabel: true
+      style:
+        width: 100%

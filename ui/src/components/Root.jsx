@@ -5,14 +5,14 @@ import { useWorkspaceAdapters, setWorkspaceLifecycle } from '../services/useWork
 import { getWorkspaceHistory, reopenWorkspaceObject } from '../services/conversationWindow.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSignals } from '@preact/signals-react/runtime';
-import { Button, Dialog } from '@blueprintjs/core';
+import { Button } from '@blueprintjs/core';
 import { useSetting, activeWindows, addWindow, findCollectionSignal, findFormSignal, findMetadataSignal, findMetricsSignal, findViewSignal, getActiveUIBridgeTransportContext, removeWindow, selectedTabId, selectedWindowId, waitForUIBridgeReady } from 'forge/core';
-import { WindowManager, WindowContent, Typography, ForgeThemeBoundary } from 'forge/components';
+import { WindowManager, WindowContent, Typography } from 'forge/components';
 import ReportWindow, {isReportWindow} from './ReportWindow.jsx';
 import ConversationAuditWindow, {isConversationAuditWindow} from './ConversationAuditDestination.jsx';
 import { DetailContext } from '../context/DetailContext';
 import { ConversationViewContext } from '../context/ConversationViewContext';
-import DetailPanel from './DetailPanel';
+import DetailPanel, {ExecutionDetailsDialog} from './DetailPanel';
 import DetailPopoutWindow from './DetailPopoutWindow';
 import CodeDiffDialog from './CodeDiffDialog';
 import ConfirmDialog from './ConfirmDialog';
@@ -624,7 +624,6 @@ export default function Root() {
   const [conversationSelectionEpoch, setConversationSelectionEpoch] = useState(0);
   const activatedWorkspaceIntents = useRef(new Set());
   const [selectedTool, setSelectedTool] = useState(null);
-  const detailHeadingId = React.useId();
   const [isPanelOpen, setIsPanelOpen] = useState(false);
   const [detailMode, setDetailMode] = useState(() => {
     if (typeof window === 'undefined') return 'right';
@@ -1716,28 +1715,8 @@ export default function Root() {
         </div>
       </ConversationViewContext.Provider>
 
-      <Dialog
-        isOpen={isPanelOpen && detailMode !== 'window'}
-        onClose={value.closeDetail}
-        className={sectionNavigation ? 'app-execution-dialog' : undefined}
-        aria-labelledby={detailHeadingId}
-        style={sectionNavigation ? undefined : { width: '70vw', minWidth: 900, maxWidth: '95vw' }}
-      >
-        <div className="app-detail-dialog-shell">
-          <ForgeThemeBoundary presentation={sectionNavigation ? 'document' : undefined} windowKey="execution-details">
-          <DetailPanel
-            toolCall={selectedTool}
-            headingId={detailHeadingId}
-            appearance={sectionNavigation ? 'document' : undefined}
-            mode="dialog"
-            onClose={value.closeDetail}
-            onUndock={() => setMode('window')}
-            onDockRight={() => setMode('right')}
-            onDockLeft={() => setMode('left')}
-          />
-          </ForgeThemeBoundary>
-        </div>
-      </Dialog>
+      <ExecutionDetailsDialog isOpen={isPanelOpen && detailMode !== 'window'} toolCall={selectedTool}
+        appearance={sectionNavigation ? 'document' : undefined} onClose={value.closeDetail}/>
 
       {isPanelOpen && detailMode === 'window' ? (
         <DetailPopoutWindow title="Execution Detail" onClose={value.closeDetail}>
