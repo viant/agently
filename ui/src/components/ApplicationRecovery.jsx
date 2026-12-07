@@ -1,6 +1,6 @@
 import React from 'react';
 import {useRouteError} from 'react-router-dom';
-import {RuntimeErrorPage} from 'forge/components';
+import {ForgeThemeBoundary, RuntimeErrorPage} from 'forge/components';
 import './applicationRecovery.css';
 
 export function isAssetLoadError(error) {
@@ -9,19 +9,21 @@ export function isAssetLoadError(error) {
 
 export function ApplicationRecovery({error,onReload=()=>window.location.reload()}) {
   const asset=isAssetLoadError(error);
-  return <div role="alert" className="app-application-recovery">
-    <RuntimeErrorPage
-      kind="unexpected"
-      statusCode={asset ? 503 : 500}
-      title={asset ? 'Reload the app' : 'Unable to display this page'}
-      description={asset
-        ? 'Some application files could not load. The app may have been updated. Reload to retry.'
-        : 'This page could not be displayed. Reload the app to try again.'}
-      actionLabel="Reload app"
-      actionVariant="secondary"
-      onAction={onReload}
-    />
-  </div>;
+  return <ForgeThemeBoundary>
+    <div role="alert" className="app-application-recovery">
+      <RuntimeErrorPage
+        kind="unexpected"
+        statusCode={asset ? 503 : 500}
+        title={asset ? 'Reload the app' : 'Unable to display this page'}
+        description={asset
+          ? 'Some application files could not load. The app may have been updated. Reload to retry.'
+          : 'This page could not be displayed. Reload the app to try again.'}
+        actionLabel="Reload app"
+        actionVariant="secondary"
+        onAction={onReload}
+      />
+    </div>
+  </ForgeThemeBoundary>;
 }
 
 // Keep an expired lazy chunk from unmounting the conversation and its draft.

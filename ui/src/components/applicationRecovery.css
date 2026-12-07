@@ -12,3 +12,16 @@
   flex: 1 1 auto;
   width: 100%;
 }
+
+/* The shared page also renders when the appearance request itself fails. */
+html:not([data-agently-theme]) .app-application-recovery {
+  color-scheme: light dark;
+  --forge-canvas: Canvas;
+  --forge-surface: Canvas;
+  --forge-surface-subtle: color-mix(in srgb, Canvas 92%, CanvasText);
+  --forge-text: CanvasText;
+  --forge-text-secondary: CanvasText;
+  --forge-status-danger-foreground: CanvasText;
+  --forge-border-strong: GrayText;
+  --forge-focus-color: Highlight;
+}

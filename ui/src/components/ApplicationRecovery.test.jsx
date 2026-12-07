@@ -4,6 +4,7 @@ import {act,cleanup,fireEvent,render,screen} from '@testing-library/react';
 import {afterEach,expect,it,vi} from 'vitest';
 import {createMemoryRouter,RouterProvider} from 'react-router-dom';
 import {ApplicationRecovery,AssetLoadBoundary,ApplicationRouteError} from './ApplicationRecovery.jsx';
+import {ForgeThemeProvider} from 'forge/components';
 
 afterEach(()=>{cleanup();vi.restoreAllMocks();});
 it('contains a failed lazy chunk without removing the surrounding conversation',async()=>{
@@ -31,4 +32,16 @@ it('does not reload automatically for network or render errors',()=>{
  const reload=vi.fn();render(<ApplicationRecovery error={new Error('offline')} onReload={reload}/>);
  expect(reload).not.toHaveBeenCalled();
  expect(screen.getByRole('alert').textContent).toContain('could not');
+});
+
+it.each(['light','dark'])('renders the recovery page in the active Forge scope (%s)', mode=>{
+ render(<ForgeThemeProvider themeId="sample-brand" componentSystem="shared" mode={mode}>
+   <ApplicationRecovery error={new Error('interrupted')} onReload={()=>{}}/>
+ </ForgeThemeProvider>);
+ const page=screen.getByRole('main',{name:'Unable to display this page'});
+ const scope=page.closest('.agently-workspace');
+ expect(scope?.getAttribute('data-forge-theme')).toBe('sample-brand');
+ expect(scope?.getAttribute('data-forge-color-mode')).toBe(mode);
+ expect(scope?.getAttribute('data-forge-component-system')).toBe('shared');
+ expect(screen.getByRole('button',{name:'Reload app'}).getAttribute('data-forge-variant')).toBe('secondary');
 });
