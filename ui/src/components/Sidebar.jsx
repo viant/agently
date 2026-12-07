@@ -3,7 +3,7 @@ import {Icon as UnifiedIcon} from 'forge/components';
 import React, { useEffect, useMemo, useState } from 'react';
 import {createPortal} from 'react-dom';
 import { Button, InputGroup, Spinner } from '@blueprintjs/core';
-import { useVirtualizer } from '@tanstack/react-virtual';
+import { measureElement as measureVirtualRow, useVirtualizer } from '@tanstack/react-virtual';
 import {Button as SharedButton, Icon as SharedIcon, Typography, typographyProps} from 'forge/components';
 import { resolveConversationSummary, resolveConversationTitle } from '../services/conversationTitle';
 import { isConnectivityError } from '../services/networkError';
@@ -390,13 +390,17 @@ export default function Sidebar({ collapsed = false, onNavigate = null, onExpand
   const lastResolvedReloadKeyRef = React.useRef('');
   const historyScrollRef = React.useRef(null);
   const lastAutoCursorRef = React.useRef('');
+  const estimatedRowHeight = documentAppearance ? 36 : 64;
   const rowVirtualizer = useVirtualizer({
     // Collapsing removes the scroll element. Its offset must not survive into the replacement.
     enabled: virtualized && !hidden && !collapsed,
     count: rows.length,
     getScrollElement: () => historyScrollRef.current,
     initialOffset: () => historyScrollRef.current?.scrollTop || 0,
-    estimateSize: () => documentAppearance ? 36 : 64,
+    estimateSize: () => estimatedRowHeight,
+    // A hidden sidebar reports zero-sized rows during chat navigation.
+    measureElement: (row, entry, instance) =>
+      measureVirtualRow(row, entry, instance) || measureVirtualRow(row, undefined, instance) || estimatedRowHeight,
     overscan: 6,
   });
 
