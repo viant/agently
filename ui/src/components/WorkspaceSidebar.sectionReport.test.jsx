@@ -31,9 +31,9 @@ afterEach(() => {cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); activeWin
 
 it('opens a menu report in the visible Workspaces pane while retaining its section and chat lane', async () => {
   const action = {type: 'report', resourceUri: 'report://example/overview', parameters: {from: '2026-01-01', to: '2026-01-02'}};
-  vi.stubGlobal('fetch', vi.fn(async () => ({ok: true, json: async () => ({workspaceId: 'example', layout: {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({workspaceId: 'example', layout: {
     left: {navigation: {presentation: 'sections'}, history: {enabled: false}},
-    applications: [{id: 'examples', title: 'Examples', menus: [{id: 'overview', title: 'Example report', action}]}]}})})));
+    applications: [{id: 'examples', title: 'Examples', menus: [{id: 'overview', title: 'Example report', action}]}]}}), {headers:{'Content-Type':'application/json'}})));
   openWindow.mockImplementation((windowKey, windowTitle, _refresh, options) => {
     const entry = {windowId: 'example-report-window', windowKey, windowTitle, ...options};
     activeWindows.value = [entry]; return entry;
