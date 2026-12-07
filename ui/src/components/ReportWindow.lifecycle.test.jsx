@@ -161,7 +161,10 @@ it.each([503,429,'network'])('keeps report state through unchanged layout and tr
  const pin={uri:'report://example/summary',providerIdentity:'example',kind:'published',contentFingerprint:'fixture',authorityBinding:'fixture'};
  const services={reportStore:{getReport:vi.fn(async()=>({resource:pin,resourceDefinition:{builderDefinition:{reportBuilder:{predicates:[{id:'range',label:'Period',kind:'dateRange',startParamPath:'filters.from',endParamPath:'filters.to',default:{start:'2026-01-01',end:'2026-01-02'}}]}}}})),runReport:vi.fn(async()=>({resource:pin,reportSpec:{title:'Executed example',datasets:[],blocks:[]},reportFill:{datasets:[],blocks:[]},reportPrint:{}}))}};
  const payload={workspaceId:'example',layoutRevision:'one',layout:{left:{navigation:{presentation:'sections'},history:{enabled:false}},applications:[{id:'example',title:'Example',menus:[{id:'summary',title:'Summary',action:{type:'report',resourceUri:pin.uri}}]}]}};
- const fetch=vi.fn(async()=>({ok:true,json:async()=>structuredClone(payload)}));vi.stubGlobal('fetch',fetch);
+ const jsonLayout = (layout, status = 200) => new Response(JSON.stringify(layout), {
+   status, headers: {'Content-Type': 'application/json'},
+ });
+ const fetch=vi.fn(async()=>jsonLayout(payload));vi.stubGlobal('fetch',fetch);
  function Shell(){const [section,setSection]=React.useState(false),[entry,setEntry]=React.useState(null);return <SettingProvider services={services}><WorkspaceSidebar section="workspaces" destination='["example","summary"]' onSectionPresentationChange={setSection} onSectionWindow={value=>setEntry(value)}/>{section&&<AppSectionContent window={entry}/>}</SettingProvider>;}
  render(<Shell/>);
  const start=await screen.findByLabelText('Period from');fireEvent.change(start,{target:{value:'2026-01-02'}});fireEvent.click(screen.getByRole('button',{name:'Apply filters'}));
@@ -169,8 +172,8 @@ it.each([503,429,'network'])('keeps report state through unchanged layout and tr
  fireEvent.change(start,{target:{value:'2026-01-03'}});
  await act(async()=>window.dispatchEvent(new Event('focus')));
  expect(screen.getByLabelText('Period from')).toBe(start);
- if(failure==='network')fetch.mockRejectedValueOnce(new TypeError('Network unavailable'));
- else fetch.mockResolvedValueOnce({ok:false,status:failure});
+ if(failure==='network')fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+ else fetch.mockResolvedValueOnce(jsonLayout({}, failure));
  await act(async()=>window.dispatchEvent(new Event('focus')));
  expect(screen.getByLabelText('Period from')).toBe(start);
  expect(start.value).toBe('2026-01-03');
@@ -183,13 +186,13 @@ it.each([503,429,'network'])('keeps report state through unchanged layout and tr
  expect(services.reportStore.runReport).toHaveBeenCalledTimes(1);
  expect(screen.queryByRole('alert')).toBeNull();
  const changed=structuredClone(payload);changed.layoutRevision='two';changed.layout.applications[0].menus.push({id:'added',title:'New report',action:{type:'report',resourceUri:'report://example/new'}});
- fetch.mockResolvedValueOnce({ok:true,json:async()=>changed});
+ fetch.mockResolvedValueOnce(jsonLayout(changed));
  await act(async()=>window.dispatchEvent(new Event('focus')));
  expect(screen.getByRole('button',{name:'New report',exact:true})).toBeTruthy();
  expect(screen.getByLabelText('Period from')).toBe(start);
  expect(screen.getByRole('heading',{name:'Executed example'})).toBeTruthy();
  const revoked=structuredClone(changed);revoked.layoutRevision='three';revoked.layout.applications=[];
- fetch.mockResolvedValueOnce({ok:true,json:async()=>revoked});
+ fetch.mockResolvedValueOnce(jsonLayout(revoked));
  await act(async()=>window.dispatchEvent(new Event('focus')));
  expect(screen.queryByLabelText('Period from')).toBeNull();
 });

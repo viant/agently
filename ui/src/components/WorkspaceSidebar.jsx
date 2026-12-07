@@ -246,7 +246,7 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
             setLayout(previous => previous && {...previous, applications: (previous.applications || []).map(app =>
               app.id === context.applicationId && (app.providerIdentity || '') === context.providerIdentity ? {...app, menus: []} : app)});
           } else if (transient && layoutRef.current) {
-            return;
+            if (!background) return;
           } else {
             layoutRef.current = null;
             revision = null; setLayout(null); onTopbarActionsChange?.([]);
