@@ -135,6 +135,7 @@ export default defineConfig(({ mode, command }) => {
   const devHost = resolveDevHost(env);
   const devPort = resolveDevPort(env);
   const uiRoot = fileURLToPath(new URL('.', import.meta.url));
+  const taskProviders = resolve(uiRoot, env.AGENTLY_TASK_PROVIDERS || 'src/services/taskProviders.js');
   const forgeRoot = resolveForgeRoot(uiRoot, env);
   const coreRoot = resolve(env.AGENTLY_CORE_SOURCE_ROOT || resolve(uiRoot, '../../agently-core'));
   const forgeNodeModules = resolve(uiRoot, 'node_modules/forge');
@@ -161,6 +162,7 @@ export default defineConfig(({ mode, command }) => {
         '@codemirror/language'
       ],
       alias: [...forgePublicAliases, ...Object.entries({
+        'agently-task-providers': taskProviders,
         'agently-core-ui-sdk': resolve(coreRoot, 'sdk/ts/src'),
         forge: resolve(forgeRoot, 'src'),
         react: resolve(appNodeModules, 'react'),
@@ -201,7 +203,7 @@ export default defineConfig(({ mode, command }) => {
         }
       },
       fs: {
-        allow: [uiRoot, forgeRoot, resolve(forgeRoot, 'src'), coreRoot, resolve(coreRoot, 'sdk/ts/src')],
+        allow: [uiRoot, path.dirname(taskProviders), forgeRoot, resolve(forgeRoot, 'src'), coreRoot, resolve(coreRoot, 'sdk/ts/src')],
         strict: false
       },
       proxy: testing ? {} : {

@@ -679,8 +679,8 @@ export default function Root() {
   const sidebarOpenRef = useRef(isSidebarOpen);
   const desktopSidebarOpenRef = useRef(true);
   const previousCompactShellRef = useRef(isCompactShell);
-  const approvals = useApprovalQueue(authState === 'ready');
   const backendSelection = useAgUiBackendSelection(authState === 'ready');
+  const approvals = useApprovalQueue(authState === 'ready', backendSelection.selectedId);
   const selectedWindow = resolveSelectedMainWindow(
     activeWindows.value,
     selectedTabId.value,

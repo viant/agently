@@ -29,7 +29,7 @@ export default function StatusBar({ backendUnavailable = false, approvals = null
   const stage = useStage();
   const [now, setNow] = React.useState(Date.now());
   const {phase, text} = progressStatusPresentation(stage, developerMode, backendUnavailable);
-  const pendingApprovals = Number(approvals?.pendingCount || 0);
+  const pendingApprovals = Number(approvals?.approvalTotal ?? approvals?.pendingCount ?? 0);
   const showStage = !requestInFeed || backendUnavailable || ['error','failed','offline','attention'].includes(phase);
   const hidden = explicitlyHidden || (!showStage && !pendingApprovals);
   const isElapsedActive = !backendUnavailable && ELAPSED_PHASES.has(phase);

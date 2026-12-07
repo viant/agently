@@ -1,3 +1,4 @@
+import {TaskGroups, TaskDialog} from './TaskGroups.jsx';
 import {usesSharedDesignSystem} from 'forge/utils/componentSystem';
 import {Icon as UnifiedIcon} from 'forge/components';
 import RequestReviewDialog, {ReviewAction,reviewDecisionError} from './RequestReviewDialog.jsx';
@@ -66,6 +67,8 @@ export default function MenuBar({
   const {
     items = [],
     pendingCount = 0,
+    approvalTotal = pendingCount,
+    tasks,
     page: approvalsPage = 0,
     pageCount: approvalsPageCount = 1,
     start: approvalsStart = 0,
@@ -79,6 +82,10 @@ export default function MenuBar({
     setSelected,
     decide
   } = approvals || {};
+  const hasTasks = Boolean(tasks?.groups.length);
+  const bellLabel = hasTasks
+    ? (pendingCount ? `${pendingCount} pending tasks and approvals` : 'Tasks and approvals')
+    : (pendingCount ? `${pendingCount} pending approvals` : 'Approvals');
   const [user, setUser] = useState(null);
   const [branding, setBranding] = useState(() => resolveWorkspaceBranding(getWorkspaceMetadataSnapshot(), {
     fallbackName: 'Agently',
@@ -177,13 +184,13 @@ export default function MenuBar({
         pageCount: approvalsPageCount,
         start: Math.max(0, approvalsStart > 0 ? approvalsStart - 1 : 0),
         end: Math.max(0, approvalsEnd),
-        total: pendingCount,
+        total: approvalTotal,
         hasPrevious: approvalsHasPrevious,
         hasNext: approvalsHasNext
       };
     }
     return paginateApprovalItems(items, approvalPage, APPROVALS_PAGE_SIZE);
-  }, [items, approvalPage, approvalsPage, approvalsPageCount, approvalsStart, approvalsEnd, pendingCount, approvalsHasPrevious, approvalsHasNext, setPage]);
+  }, [items, approvalPage, approvalsPage, approvalsPageCount, approvalsStart, approvalsEnd, approvalTotal, approvalsHasPrevious, approvalsHasNext, setPage]);
 
   useEffect(() => {
     setApprovalPage((current) => {
@@ -344,17 +351,17 @@ export default function MenuBar({
               {backendConnections.map(connection => <option key={connection.id} value={connection.id}>{connection.label}</option>)}
             </select>
           ) : null}
-          <Tooltip content={pendingCount > 0 ? `${pendingCount} pending approvals` : 'Approvals'} placement="bottom">
+          <Tooltip content={bellLabel} placement="bottom">
             <ActionButton
               minimal
               icon={sectionNavigation ? "lucide:bell" : "notifications"}
-              aria-label={pendingCount > 0 ? `${pendingCount} pending approvals` : 'Approvals'}
+              aria-label={bellLabel}
               intent={pendingCount > 0 ? 'warning' : 'none'}
               className={sectionNavigation ? `app-shell-approvals${pendingCount > 0 ? ' is-pending' : ''}` : pendingCount > 0 ? 'app-topbar-icon-btn app-approval-bell is-pending' : 'app-topbar-icon-btn app-approval-bell'}
               role={inMenu ? "menuitem" : undefined}
               data-testid="approval-bell"
               onClick={() => {if(inMenu)onNativeAction?.();setOpen?.(!open);}}
-            >{inMenu ? pendingCount > 0 ? `${pendingCount} pending approvals` : 'Approvals' : null}</ActionButton>
+            >{inMenu ? bellLabel : null}</ActionButton>
           </Tooltip>
           {shouldShowConversationUsage(conversationId) ? (
             <Tooltip content="Conversation usage" placement="bottom">
@@ -445,8 +452,10 @@ export default function MenuBar({
       {sectionNavigation ? <div className="app-shell-viewer-header" ref={viewerHeaderRef}/> : null}
       {profileMount ? createPortal(renderProfile(), profileMount) : renderProfile()}
 
-      {open && !selected ? (
+      {open && !selected && !tasks?.selected ? (
         <div className={sectionNavigation ? "app-request-approval-list" : "app-approval-popover app-approval-popover-left"}>
+          {hasTasks && <TaskGroups groups={tasks.groups} onChoose={() => setOpen?.(false)}/>}
+          {hasTasks && <strong className="app-approval-title">Approvals</strong>}
           {items.length === 0 ? (
             <div className="app-approval-empty">No pending approvals</div>
           ) : (
@@ -506,6 +515,7 @@ export default function MenuBar({
         </div>
       ) : null}
 
+      {!selected && <TaskDialog tasks={tasks} appearance={sectionNavigation ? 'document' : undefined}/>}
       <RequestReviewDialog appearance={sectionNavigation ? 'document' : undefined} busy={approvalSubmitting}
         isOpen={!!selected}
         onClose={() => {

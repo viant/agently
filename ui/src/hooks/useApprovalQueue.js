@@ -1,3 +1,5 @@
+import taskProviders from 'agently-task-providers';
+import {useTaskSources} from './useTaskSources.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { isConnectivityError } from '../services/networkError';
 import { client } from '../services/agentlyClient';
@@ -55,7 +57,7 @@ export function pickNextOutcomeCursor(page = null, current = '') {
   return next !== '' ? next : (typeof current === 'string' ? current : '');
 }
 
-export function useApprovalQueue(enabled = true) {
+export function useApprovalQueue(enabled = true, scope = '') {
   const [items, setItems] = useState([]);
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState(null);
@@ -187,7 +189,9 @@ export function useApprovalQueue(enabled = true) {
     };
   }, [enabled, open, selected?.id, page, visibilityState, hasWindowFocus]);
 
-  const pendingCount = useMemo(() => total, [total]);
+  const tasks = useTaskSources(taskProviders, enabled,
+    approvalQueuePollInterval(enabled, visibilityState, hasWindowFocus, open), open, scope);
+  const pendingCount = tasks.groups.reduce((sum, group) => sum + group.count, total);
   const pageCount = useMemo(() => Math.max(1, Math.ceil((Number(total) || 0) / PAGE_SIZE)), [total]);
   const start = useMemo(() => (items.length === 0 ? 0 : (page * PAGE_SIZE) + 1), [items.length, page]);
   const end = useMemo(() => Math.min((page * PAGE_SIZE) + items.length, total), [items.length, page, total]);
@@ -211,6 +215,8 @@ export function useApprovalQueue(enabled = true) {
   return {
     items,
     pendingCount,
+    approvalTotal: total,
+    tasks,
     page,
     pageCount,
     start,

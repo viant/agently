@@ -106,3 +106,10 @@ button.app-run-progress-toggle:hover { color: var(--app-accent, var(--forge-inte
 .app-request-approval-list button:focus { outline: none; }
 .app-request-approval-list button:focus-visible { outline: 2px solid var(--agently-theme-focus); outline-offset: 1px; }
 .app-request-approval-list .app-approval-subtitle { color: var(--app-muted); }
+
+.app-request-approval-list:has(.app-task-group) { max-height: min(70vh, 36rem); overflow-y: auto; }
+.app-task-group { padding-block: var(--agently-theme-spacing-2); border-bottom: 1px solid var(--app-border); margin-bottom: var(--agently-theme-spacing-2); overflow-wrap: anywhere; }
+.app-task-group .app-approval-pagination { position: static; }
+.app-approval-popover:has(.app-task-group) { left: clamp(12px, calc(100vw - 432px), 180px); }
+.app-approval-popover .app-task-group > :is(strong, [role="status"], .app-approval-subtitle),
+.app-approval-popover .app-task-group + strong { display: block; padding: 6px 12px; }
