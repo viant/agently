@@ -149,6 +149,7 @@ require (
 	github.com/viant/authz v0.1.2-0.20261027201251-5ba403d7e022 // indirect
 	github.com/viant/bindly v0.4.1 // indirect
 	github.com/viant/bintly v0.2.0 // indirect
+	github.com/viant/fluxor v0.4.4-0.20261202133842-b8816d910850
 	github.com/viant/gds v0.6.0 // indirect
 	github.com/viant/gmetric v0.3.2 // indirect
 	github.com/viant/gosh v0.3.1 // indirect

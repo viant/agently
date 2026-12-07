@@ -1239,6 +1239,8 @@ github.com/viant/datly v1.1.1-0.20261026153958-96e0bf4e9bfc h1:jGakePDF6rhZ1TFNZ
 github.com/viant/datly v1.1.1-0.20261026153958-96e0bf4e9bfc/go.mod h1:7bH0VQJRm2Cut5aamq1EbW2Bh2WgfLVbEVtrcx6pOks=
 github.com/viant/embedius v0.5.8-0.20261108015858-2dbb2e0a515a h1:eXzl4VD68u7buXfxTortru6xKjVtC6XPEcJHmDER92I=
 github.com/viant/embedius v0.5.8-0.20261108015858-2dbb2e0a515a/go.mod h1:BkCf4YWLtLF079Px+UKzDzigdKQX5uEfCpsFOxUpkMs=
+github.com/viant/fluxor v0.4.4-0.20261202133842-b8816d910850 h1:BN2yT2ILjsu6+crU9CoO6YXKVqxRaccLSLHd2DbE4ck=
+github.com/viant/fluxor v0.4.4-0.20261202133842-b8816d910850/go.mod h1:JpL0WRLs5Bx3el37hhX+upkte/z47fh2dYJuW46VyPQ=
 github.com/viant/forge v0.3.47-0.20261116204541-f406d4ee1d92 h1:aNMJo0N+jqMJlLsxNDQqQV5Mu4Lp4YSzhBANJCZhy8I=
 github.com/viant/forge v0.3.47-0.20261116204541-f406d4ee1d92/go.mod h1:i9dXOfxy/xXnWaTub7fLVG5RxMCiEt7j/SUy2DLR8pU=
 github.com/viant/forge v0.3.47-0.20261117213217-8f164be4df23 h1:BEnx7roRhRGWob7Vm41SgsYFcnEA7r+8EoGmRt9tQHE=

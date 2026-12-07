@@ -89,6 +89,8 @@ type servedUIBundle struct {
 }
 
 type ServeOptions struct {
+	// Workflow connects an embedded host to its account-scoped Fluxor runtime.
+	Workflow *WorkflowOptions
 	// ArtifactCohorts are trusted Go registrations, never request parameters.
 	// Each source is preloaded before the listener starts and stays opt-in.
 	ArtifactCohorts                  []ArtifactCohortBinding
@@ -455,6 +457,14 @@ func Serve(options ServeOptions) error {
 	uiBundle := servedUIBundle{Name: "v1", FS: deployui.FS, Index: deployui.Index}
 
 	h := newRouter(apiHandler, metaHandler, speechHandler, uiDist, uiBundle)
+	if options.Workflow != nil {
+		workflowHandler, closeWorkflow, err := mountWorkflow(ctx, h, rt, authRuntime, *options.Workflow, !options.DisableBackgroundWorkers)
+		if err != nil {
+			return fmt.Errorf("configure workflow runtime: %w", err)
+		}
+		defer closeWorkflow()
+		h = workflowHandler
+	}
 	// Bound header-read and idle keep-alive so half-open / slow-loris
 	// connections cannot accumulate goroutines+threads. Body read/write
 	// timeouts are intentionally left zero because SSE handlers are
