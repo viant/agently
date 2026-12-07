@@ -1535,7 +1535,7 @@ export default function Root() {
             brandMount={sectionNavigation ? brandMount : null}
             profileMount={sectionNavigation ? profileMount : null}
             sidebarToggleRef={navigationTriggerRef}
-            sectionNavigation={sectionNavigation}
+            sectionNavigation={sectionNavigation ?? usesSharedDesignSystem(workspaceTheme)}
             heading={showAppSection ? (sectionWindow ? resolveMainWindowHeaderTitle(sectionWindow) : appSectionTitle) : linkedChildWindow ? activeWindowTitle : conversationHeading}
             history={shellNavigation}
             viewerHeaderRef={setViewerHeaderMount}

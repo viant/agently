@@ -11,7 +11,7 @@ import { getAuthMeSilently } from '../services/agentlyClient';
 import Sidebar from './Sidebar';
 import SectionNavigation, {SectionDestinationButton} from './SectionNavigation.jsx';
 import NavigationFlyout, {NavigationSubmenu} from 'forge/components/NavigationFlyout.jsx';
-import {Icon as SharedIcon, Typography, typographyProps} from 'forge/components';
+import {Button as SharedButton, Icon as SharedIcon, Typography, typographyProps} from 'forge/components';
 import { openWindow } from './menuBarHelpers';
 import { MAIN_CHAT_WINDOW_ID } from '../services/conversationWindow';
 
@@ -144,30 +144,39 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
     let requestSequence = 0;
     let inFlight = false;
     let revision = null;
-    if (!discoveryReady) { setLayout(null); onTopbarActionsChange?.([]); return undefined; }
+    let recoveryPending = Boolean(error);
+    if (!discoveryReady) { setLayout(null); setError(''); onTopbarActionsChange?.([]); return undefined; }
     const load = async (background = false, contextChanged = false, refreshIdentity = false) => {
       if (background && !contextChanged && (inFlight || document.hidden)) return;
       inFlight = true;
       const sequence = ++requestSequence;
       const context = layoutContextRef.current;
       const current = () => live && sequence === requestSequence && JSON.stringify(context) === JSON.stringify(layoutContextRef.current);
+      let layoutTimeout;
       try {
         // A recovered credential can reveal a different verified owner. Let
         // auth/me's existing session-reset fence cancel this read before any
         // retained scope parameters are sent with the new credential.
         const principal = await getAuthMeSilently({refresh:refreshIdentity});
         if (!current()) return;
-        if (!background && reloadVersion > 0) workspaceResources.clear();
         const query = context ? '?' + new URLSearchParams({applicationId: context.applicationId, providerIdentity: context.providerIdentity, parameters: JSON.stringify(context.parameters)}) : '';
-        const response = await fetch(`${sdkBaseURL}/workspace/layout${query}`, { credentials: 'include', headers: { Accept: 'application/json' } });
+        layoutTimeout = AbortSignal.timeout(8000);
+        const payload = await request(`/workspace/layout${query}`, {
+          headers: {Accept: 'application/json'},
+          notify: false,
+          skipAuthRedirect: true,
+          retries: background ? 0 : undefined,
+          signal: layoutTimeout,
+        });
         if (!current()) return;
-        if (!response.ok) throw Object.assign(new Error(`Workspace layout unavailable (${response.status})`), {status: response.status});
-        const payload = await response.json();
-        if (!current()) return;
+        if (!payload?.layout) throw new Error('Workspace layout is missing.');
+        const refreshExistingLayout = background && revision !== null;
+        const forceRefresh = !background && reloadVersion > 0;
+        if (forceRefresh) workspaceResources.clear();
         const scopeSession = JSON.stringify([payload.workspaceId, principal?.subject || principal?.username || principal?.id || 'anonymous']);
         setPersonalScope(JSON.stringify([workspaceVisibilityScope(payload.workspaceId,principal),reloadVersion]));
         const nextRevision = JSON.stringify([scopeSession, payload.layoutRevision || payload.layout, payload.catalogRevisions, context]);
-        if (background && nextRevision === revision) { setError(''); return; }
+        if (refreshExistingLayout && nextRevision === revision && !recoveryPending) return;
         let applications = Array.isArray(payload?.layout?.applications) ? payload.layout.applications : [];
         const previous = context && layoutRef.current?.applications?.find(app => app.id === context.applicationId && (app.providerIdentity || '') === context.providerIdentity);
         if (previous?.scope?.keys?.some(key => Object.hasOwn(context.parameters, key)) && !applications.some(app => app.id === previous.id && (app.providerIdentity || '') === (previous.providerIdentity || ''))) {
@@ -186,7 +195,7 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
           const scope = JSON.stringify([payload.workspaceId, principal]);
           workspaceResources.configure(scope, archives);
           void getWorkspaceStyleManager().loadApplicationStyles(applications, {
-            accountKey: workspaceStyleAccountKey(principal,sdkBaseURL), globalStyle: payload.globalStyle, styleSource: payload.uiStyleSource || 'local', force: !background && reloadVersion > 0,
+            accountKey: workspaceStyleAccountKey(principal,sdkBaseURL), globalStyle: payload.globalStyle, styleSource: payload.uiStyleSource || 'local', force: forceRefresh,
             readResource: ({server, uri}) => request(`/api/mcp/resources/read?${new URLSearchParams({server, uri})}`, {retries: 0}),
           });
         } else {
@@ -194,11 +203,13 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
         }
         onTopbarActionsChange?.(payload?.layout?.topbar?.actions || []);
         revision = nextRevision;
+        if (recoveryPending) window.dispatchEvent(new CustomEvent('forge:retry-window-metadata'));
+        recoveryPending = false;
         const nextActive = applications.find(app => app.id === context?.applicationId && (app.providerIdentity || '') === context.providerIdentity) || applications[0];
         // A response acknowledges its requested inputs, not a retained scope
         // that may have changed while this request or sidebar was opening.
         loadedContextKey.current = JSON.stringify(nextActive ? {applicationId:nextActive.id,providerIdentity:nextActive.providerIdentity || '',parameters:context?.applicationId === nextActive.id && context.providerIdentity === (nextActive.providerIdentity || '') ? context.parameters : {}} : null);
-        if (background) {
+        if (refreshExistingLayout) {
           setLayout(payload.layout);
           setActiveApp(current => (current === PERSONAL_WORKSPACE_ID || applications.some(app => app.id === current)) ? current : (applications[0]?.id || ''));
           setError('');
@@ -223,22 +234,25 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
         window.dispatchEvent(new CustomEvent('agently:layout-width', { detail: { width: savedWidth > 0 ? savedWidth : initialWidth, min: widthSpec.min, max: widthSpec.max, preferenceKey: widthKey, preferenceFormat: globalWidth ? 'number' : 'object' } }));
         setActiveApp((prefs.activeApp === PERSONAL_WORKSPACE_ID || applications.some((app) => app.id === prefs.activeApp)) ? prefs.activeApp : (applications[0]?.id || ''));
         setError('');
-        if (error) window.dispatchEvent(new CustomEvent('forge:retry-window-metadata'));
       } catch (cause) {
         if (current()) {
           // A failed context request invalidates its menus, while the same
           // verified actor's open selector can still supply another context.
-          const transient = !cause?.status || cause.status >= 500 || cause.status === 408 || cause.status === 429;
+          const transient = cause?.status == null || cause.transient || cause.status >= 500
+            || (cause.status === 0 && layoutTimeout?.aborted);
           if (background && revision !== null && contextChanged && context && cause?.status !== 401) {
             // A valid return to the previous context must rebuild its menus.
             revision = '';
             setLayout(previous => previous && {...previous, applications: (previous.applications || []).map(app =>
               app.id === context.applicationId && (app.providerIdentity || '') === context.providerIdentity ? {...app, menus: []} : app)});
-          } else if (!(background && revision !== null && transient)) {
+          } else if (transient && layoutRef.current) {
+            return;
+          } else {
             layoutRef.current = null;
             revision = null; setLayout(null); onTopbarActionsChange?.([]);
           }
-          setError(String(cause?.message || cause));
+          recoveryPending = true;
+          setError(cause?.status === 403 ? 'Workspace navigation is unavailable for this account.' : 'Unable to load workspace navigation.');
         }
       } finally {
         if (sequence === requestSequence) inFlight = false;
@@ -252,6 +266,7 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
       ++requestSequence;
       inFlight = false;
       revision = null;
+      recoveryPending = false;
       sectionRouteSignature.current = null;
       scopeSessionRef.current = '';
       setPersonalScope(''); setPersonalPreferences({});
@@ -267,9 +282,10 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
     // session-reset event and the native scope's configure identity fence own
     // clearing; retain mounted windows' scope ownership during recovery.
     const onAuthorized = () => { void load(); };
-    const refresh = event => { void load(true, false, event?.type==='focus' || event?.type==='visibilitychange'); };
+    const refresh = event => { void load(true, false, !!event); };
     const timer = window.setInterval(refresh, 15000);
     window.addEventListener('focus', refresh);
+    window.addEventListener('online', refresh);
     document.addEventListener('visibilitychange', refresh);
     window.addEventListener('agently:authorized', onAuthorized);
     const onPreferencesChanged = event => {
@@ -284,7 +300,7 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
     window.addEventListener('agently:workspace-preferences-changed', onPreferencesChanged);
     window.addEventListener('agently:session-reset', clearIdentity);
     window.addEventListener('agently:logout', clearIdentity);
-    return () => { window.removeEventListener('storage', onPreferenceStorage); window.removeEventListener('agently:workspace-preferences-changed', onPreferencesChanged); live = false; refreshLayoutRef.current = null; window.clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); window.removeEventListener('agently:authorized', onAuthorized); window.removeEventListener('agently:session-reset', clearIdentity); window.removeEventListener('agently:logout', clearIdentity); };
+    return () => { window.removeEventListener('storage', onPreferenceStorage); window.removeEventListener('agently:workspace-preferences-changed', onPreferencesChanged); live = false; refreshLayoutRef.current = null; window.clearInterval(timer); window.removeEventListener('focus', refresh); window.removeEventListener('online', refresh); document.removeEventListener('visibilitychange', refresh); window.removeEventListener('agently:authorized', onAuthorized); window.removeEventListener('agently:session-reset', clearIdentity); window.removeEventListener('agently:logout', clearIdentity); };
   }, [reloadVersion, discoveryReady]);
 
   useEffect(() => {
@@ -319,12 +335,12 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
       return [{application: app, menus}];
     }) : [];
   const navigationEnabled = layout?.left?.navigation?.enabled !== false;
-  const historyEnabled = layout ? layout.left?.history?.enabled !== false : !!error;
+  const historyEnabled = !!layout && layout.left?.history?.enabled !== false;
   const history = layout?.left?.history || {};
   const sections = navigationEnabled && layout?.left?.navigation?.presentation === 'sections';
   useEffect(() => {
-    onSectionPresentationChange?.(layout || error ? sections : null);
-  }, [layout, error, sections, onSectionPresentationChange]);
+    onSectionPresentationChange?.(layout ? sections : null);
+  }, [layout, sections, onSectionPresentationChange]);
   const sectionRouteSignature = useRef(null);
   const overviewPublished = useRef(false);
   const sectionWindowRef = useRef(onSectionWindow);
@@ -647,9 +663,18 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
         tabIndex={0} onPointerDown={startResize}
         onKeyDown={(event) => { if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { event.preventDefault(); setFraction((value) => clampFraction(value + (event.key === 'ArrowDown' ? 0.05 : -0.05))); } }} /> : null}
     </> : null}
-    {navigationEnabled && (collapsed || displayedApplications.length===0) && <Button minimal icon={<SharedIcon name="lucide:settings"/>} disabled={!onManageWorkspace} onClick={()=>{onManageWorkspace?.();onNavigate?.();}} aria-label="Manage Workspace">Manage Workspace</Button>}
-    {!collapsed && navigationEnabled && displayedApplications.length === 0 && !error ? <Button minimal small icon={<UnifiedIcon name="refresh"/>} onClick={() => setReloadVersion((value) => value + 1)}>Reload navigation</Button> : null}
-    {error ? <div className="app-layout-error" role="alert">{error} <Button small minimal onClick={() => setReloadVersion((value) => value + 1)}>Retry</Button></div> : null}
+    {!layout ? <div className="app-sidebar-recovery" role={error ? 'alert' : 'status'}>
+      <Typography as="p" typeRole="small">{error || 'Loading navigation…'}</Typography>
+      {error ? <SharedButton variant="secondary" size="compact" onClick={() => setReloadVersion(value => value + 1)}>Retry</SharedButton> : null}
+    </div> : null}
+    {layout && navigationEnabled && displayedApplications.length === 0 ? <div className="app-sidebar-recovery" role="status">
+      {!collapsed ? <Typography as="p" typeRole="small">No navigation is available.</Typography> : null}
+      {onManageWorkspace ? <SharedButton variant="secondary" size="compact" icon="lucide:settings" hideLabel={collapsed}
+        onClick={() => {onManageWorkspace();onNavigate?.();}}>Manage Workspace</SharedButton> : null}
+    </div> : null}
+    {layout && navigationEnabled && collapsed && displayedApplications.length > 0 && <Button minimal icon={<SharedIcon name="lucide:settings"/>} disabled={!onManageWorkspace}
+      onClick={()=>{onManageWorkspace?.();onNavigate?.();}} aria-label="Manage Workspace">Manage Workspace</Button>}
+    {layout && error ? <div className="app-layout-error" role="alert">{error} <Button small minimal onClick={() => setReloadVersion((value) => value + 1)}>Retry</Button></div> : null}
     {historyEnabled ? <div className="app-layout-history"><Sidebar hidden={drawerHidden} history={history} collapsed={collapsed} onNavigate={onNavigate} onExpand={onExpand} showNewConversation={history.newConversation !== false} /></div> : null}
   </div>;
 }

@@ -326,6 +326,14 @@ error colors or place the action inline with wrapping error text. A local review
 must load the workspace style provider and its actual theme assets to establish
 typography and color integration.
 
+Workspace navigation uses the same compact recovery treatment while the layout
+service is unavailable. The shared header stays in place while the initial
+layout is pending. The existing workspace refresh initializes saved
+preferences and the current destination if its response is the first
+successful load. A temporary refresh failure for the same session leaves
+previously verified navigation in place. Session resets and access
+revocations still clear menu access.
+
 `Root` hosts app destinations in `app.section`, independently of conversation
 outputs in `chat.top`. Account controls retain their existing MenuBar handlers
 when portaled into the rail. A modal phone drawer focuses its selected section,

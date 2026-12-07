@@ -2,19 +2,19 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import {useState} from 'react';
-import {request} from '../services/httpClient';
 import {saveBrowserWorkspaceVisibility,workspaceVisibilityScope,workspaceApplicationKey,visibilityKey} from '../services/personalWorkspace';
 
 const openWindow = vi.fn();
 const getAuthMeSilently = vi.fn();
 const sidebarRender = vi.fn();
 const appearance = {themeId: 'baseline'};
+const preferencesRequest = vi.hoisted(() => vi.fn());
 
 vi.mock('../services/agentlyClient', () => ({ getAuthMeSilently }));
 vi.mock('./WorkspaceStyleProvider.jsx', () => ({useWorkspaceStyle: () => ({state: appearance})}));
 vi.mock('../services/httpClient', async () => {
  const original=await vi.importActual('../services/httpClient');
- return {...original,request:vi.fn((path,options)=>path==='/v1/api/me/preferences'?Promise.resolve({workspace:{}}):original.request(path,options))};
+ return {...original,request:(path,options)=>path==='/v1/api/me/preferences'?preferencesRequest(path,options):original.request(path,options)};
 });
 vi.mock('./menuBarHelpers', () => ({ openWindow }));
 vi.mock('./Sidebar', () => ({ default: props => {sidebarRender(props); return <div data-testid="conversation-sidebar" hidden={props.hidden}/>;} }));
@@ -55,13 +55,14 @@ beforeEach(() => {
   windowSignals.selectedWindowId.value = null;
   windowSignals.getFormSignal.mockReset().mockReturnValue({value: {}});
   getAuthMeSilently.mockReset().mockResolvedValue({ subject: 'menu-test-user' });
+  preferencesRequest.mockReset().mockResolvedValue({workspace:{}});
   vi.stubGlobal('fetch', vi.fn());
 });
 
 it.each(['brand-one','brand-two'].flatMap(theme=>['light','dark'].flatMap(mode=>['first-editor','second-editor'].map(subject=>[theme,mode,subject]))))('keeps the same authorized navigation for %s in %s as %s',async(theme,mode,subject)=>{
   Object.assign(appearance,{themeId:theme,componentSystem:'shared',mode});
   getAuthMeSilently.mockResolvedValue({subject});
-  request.mockResolvedValueOnce({workspace:{enabled:true}});
+  preferencesRequest.mockResolvedValueOnce({workspace:{enabled:true}});
   const payload=layoutPayload({applications:[{id:'records-app',title:'Records workspace',icon:'application',menus:[{id:'records',title:'Records',children:[{id:'list',title:'Record list',action:{type:'window',windowKey:'recordList'}}]}]}]});
   payload.layout.left.navigation.presentation='sections';
   fetch.mockResolvedValue(response(payload));
@@ -78,7 +79,7 @@ it.each(['brand-one','brand-two'].flatMap(theme=>['light','dark'].flatMap(mode=>
 
 it('keeps DS2 categories and additional application menus without a workspace switcher or personal entry', async () => {
   appearance.themeId = 'design-system-2';
-  request.mockResolvedValueOnce({workspace:{enabled:true}});
+  preferencesRequest.mockResolvedValueOnce({workspace:{enabled:true}});
   const payload = layoutPayload({applications: [
     {id: 'first', title: 'First workspace', icon: 'application', menus: [{id: 'records', title: 'Records', children: [{id: 'list', title: 'Record list', action: {type: 'window', windowKey: 'recordList'}}]}]},
     {id: 'second', title: 'Second workspace', icon: 'chart', menus: [{id: 'history', title: 'Report history', action: {type: 'window', windowKey: 'reportHistory'}}]},
@@ -127,7 +128,7 @@ it('owns the built-in Scheduled Tasks icon while preserving other workspace icon
 
 it.each(['agently.personal-workspace','second'])('keeps the primary DS2 categories after restoring the previous %s collection', async activeApp => {
   appearance.themeId = 'design-system-2';
-  request.mockResolvedValueOnce({workspace:{enabled:true,presentation:'tiles'}});
+  preferencesRequest.mockResolvedValueOnce({workspace:{enabled:true,presentation:'tiles'}});
   const payload=layoutPayload({applications:[
     {id:'first',title:'First workspace',menus:[{id:'records',title:'Records',action:{type:'window',windowKey:'records'}}]},
     {id:'second',title:'Second workspace',menus:[{id:'reports',title:'Original report',action:{type:'report',resourceUri:'report://example/summary'}}]},
@@ -367,7 +368,7 @@ it.each(['application','selector'])('retains the native disabled state of the %s
 it('honors hidden context menus instead of exposing a second path through a DS2 application shortcut',async()=>{
   appearance.themeId='design-system-2';
   const payload=contextApplicationPayload();
-  request.mockResolvedValueOnce({workspace:{hiddenMenus:[JSON.stringify(['review-provider','review-app','entities'])]}});
+  preferencesRequest.mockResolvedValueOnce({workspace:{hiddenMenus:[JSON.stringify(['review-provider','review-app','entities'])]}});
   fetch.mockResolvedValue(response(payload));
   render(<WorkspaceSidebar section="workspaces"/>);
   await screen.findByRole('button',{name:'Reports',exact:true});
@@ -406,6 +407,7 @@ function response(payload, status = 200) {
   return {
     ok: status >= 200 && status < 300,
     status,
+    headers: new Headers({'Content-Type': 'application/json'}),
     json: async () => payload,
   };
 }
@@ -581,6 +583,60 @@ describe('WorkspaceSidebar menu delivery from the workspace layout', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(screen.queryByRole('button', { name: 'Records' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Projects' })).toBeNull();
+  });
+
+  it.each(['light', 'dark'])('uses shared loading UI and retries a temporary startup failure in %s', async mode => {
+    Object.assign(appearance, {themeId: 'example-brand', componentSystem: 'shared', mode});
+    const payload = layoutPayload({applications: menuApplications});
+    payload.layout.left.navigation.presentation = 'sections';
+    fetch.mockResolvedValueOnce(response({}, 503)).mockResolvedValue(response(payload));
+    render(<WorkspaceSidebar section="workspaces" />);
+
+    expect(screen.getByRole('status').textContent).toBe('Loading navigation…');
+    expect(screen.queryByRole('button', {name: 'Reload navigation'})).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Manage Workspace'})).toBeNull();
+    await screen.findByRole('button', {name: 'Projects'});
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText('Loading navigation…')).toBeNull();
+  });
+
+  it('initializes section routing and saved sidebar width when the connection recovers', async () => {
+    Object.assign(appearance, {themeId: 'example-brand', componentSystem: 'shared'});
+    const payload = layoutPayload({applications: menuApplications});
+    payload.layout.left.navigation.presentation = 'sections';
+    window.localStorage.setItem('agently.layoutPreferences.v1:' + JSON.stringify([payload.workspaceId, 'menu-test-user', payload.layout.id]),
+      JSON.stringify({width: 375}));
+    fetch.mockResolvedValue(response({}, 503));
+    const onWidth = vi.fn();
+    const onPresentation = vi.fn();
+    window.addEventListener('agently:layout-width', onWidth);
+    try {
+      render(<WorkspaceSidebar section="workspaces" destination='["advertising","projects"]' onSectionPresentationChange={onPresentation} />);
+      expect((await screen.findByRole('alert', {}, {timeout: 3000})).textContent).toContain('Unable to load workspace navigation.');
+      expect(screen.getByRole('button', {name: 'Retry'}).dataset.forgeVariant).toBe('secondary');
+      expect(onPresentation).toHaveBeenLastCalledWith(null);
+
+      fetch.mockResolvedValue(response(payload));
+      await act(async () => window.dispatchEvent(new Event('online')));
+      await screen.findByRole('button', {name: 'Projects'});
+      expect(onPresentation).toHaveBeenLastCalledWith(true);
+      expect(onWidth).toHaveBeenCalledWith(expect.objectContaining({detail: expect.objectContaining({width: 375})}));
+      expect(openWindow).toHaveBeenCalledWith('projectList', 'Projects', ['projects'], expect.objectContaining({region: 'app.section'}));
+      expect(screen.queryByRole('alert')).toBeNull();
+    } finally {
+      window.removeEventListener('agently:layout-width', onWidth);
+    }
+  });
+
+  it('keeps the verified menu in place if a manual refresh fails temporarily', async () => {
+    const payload = layoutPayload({applications: menuApplications});
+    fetch.mockResolvedValueOnce(response(payload)).mockResolvedValue(response({}, 503));
+    render(<WorkspaceSidebar />);
+    const project = await screen.findByRole('button', {name: 'Projects'});
+    fireEvent.click(screen.getByRole('button', {name: 'Reload navigation'}));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(4), {timeout: 3000});
+    expect(screen.getByRole('button', {name: 'Projects'})).toBe(project);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('continues to render ordinary legacy applications and their menus', async () => {
@@ -790,7 +846,7 @@ it('makes an empty application menu explicit and allows reloading it', async () 
   payload.layout.left.navigation.presentation = 'sections';
   fetch.mockResolvedValue(response(payload));
   render(<WorkspaceSidebar section="workspaces"/>);
-  expect((await screen.findByRole('status')).textContent).toContain('No navigation is available for Example');
+  expect(await screen.findByText(/No navigation is available for Example/)).not.toBeNull();
   const calls = fetch.mock.calls.length;
   fireEvent.click(screen.getByRole('button', {name:'Reload menu'}));
   await waitFor(() => expect(fetch.mock.calls.length).toBeGreaterThan(calls));
@@ -928,6 +984,7 @@ it.each(['agently:session-reset','agently:logout'])('discards retained identity 
   expect(screen.queryByRole('button',{name:'Restricted records',exact:true})).toBeNull();
   fetch.mockResolvedValue(response({},503));
   await act(async()=>window.dispatchEvent(new Event('agently:authorized')));
+  await screen.findByRole('alert', {}, {timeout: 3000});
   expect(screen.queryByRole('button',{name:'Restricted records',exact:true})).toBeNull();
   await act(async()=>window.dispatchEvent(new Event('focus')));
   expect(screen.queryByRole('button',{name:'Restricted records',exact:true})).toBeNull();
@@ -1037,8 +1094,7 @@ it('clears selected context before a new actor session reload and ignores the ol
 });
 
 it('opens exact personal window and report pins through existing menu dispatch', async () => {
-  const {request} = await import('../services/httpClient');
-  request.mockResolvedValueOnce({workspace:{enabled:true,groups:[{id:'weekly',label:'Weekly checks',items:[
+  preferencesRequest.mockResolvedValueOnce({workspace:{enabled:true,groups:[{id:'weekly',label:'Weekly checks',items:[
     {id:'personal-orders',kind:'window',provider:'example',uri:'window://example/orders',alias:'Pinned Orders'},
     {id:'personal-overview',kind:'report',provider:'example',uri:'report://example/overview',alias:'Pinned Overview',parameters:{period:'month'}},
   ]}]}});
@@ -1049,16 +1105,15 @@ it('opens exact personal window and report pins through existing menu dispatch',
   expect(openWindow).toHaveBeenLastCalledWith('window://example/orders','Pinned Orders',[],expect.objectContaining({resourceRef:{uri:'window://example/orders'},providerIdentity:'example'}));
   fireEvent.click(screen.getByRole('button',{name:'Pinned Overview'}));
   expect(openWindow).toHaveBeenLastCalledWith('report://example/overview','Pinned Overview',[],expect.objectContaining({resourceRef:{uri:'report://example/overview'},parameters:{period:'month'}}));
-  expect(request.mock.calls.filter(([path,options])=>path==='/v1/api/me/preferences'&&options?.method==='PATCH')).toHaveLength(0);
+  expect(preferencesRequest.mock.calls.filter(([path,options])=>path==='/v1/api/me/preferences'&&options?.method==='PATCH')).toHaveLength(0);
 });
 
 it('refreshes changed personal preferences without fetching the published layout again', async () => {
- const {request}=await import('../services/httpClient');
- request.mockResolvedValueOnce({workspace:{}}).mockResolvedValueOnce({workspace:{enabled:true,groups:[{id:'weekly',label:'Weekly',items:[{id:'orders',kind:'window',provider:'example',uri:'window://example/orders',alias:'Pinned Orders'}]}]}});
+ preferencesRequest.mockResolvedValueOnce({workspace:{}}).mockResolvedValueOnce({workspace:{enabled:true,groups:[{id:'weekly',label:'Weekly',items:[{id:'orders',kind:'window',provider:'example',uri:'window://example/orders',alias:'Pinned Orders'}]}]}});
  fetch.mockResolvedValue(response(layoutPayload({applications:menuApplications})));
  render(<WorkspaceSidebar/>);
  await screen.findByRole('button',{name:'Records'});
- await waitFor(()=>expect(request.mock.calls.some(([path])=>path==='/v1/api/me/preferences')).toBe(true));
+ await waitFor(()=>expect(preferencesRequest.mock.calls.some(([path])=>path==='/v1/api/me/preferences')).toBe(true));
  const before=fetch.mock.calls.length;
  await act(async()=>window.dispatchEvent(new CustomEvent('agently:workspace-preferences-changed')));
  await screen.findByRole('tab',{name:'My workspace'});
@@ -1066,8 +1121,7 @@ it('refreshes changed personal preferences without fetching the published layout
 });
 
 it('hides an application only in presentation while retaining its exact open destination', async () => {
- const {request}=await import('../services/httpClient');
- request.mockResolvedValueOnce({workspace:{hiddenApplications:['["","advertising"]']}});
+ preferencesRequest.mockResolvedValueOnce({workspace:{hiddenApplications:['["","advertising"]']}});
  const payload=layoutPayload({applications:menuApplications});payload.layout.left.navigation.presentation='sections';
  fetch.mockResolvedValue(response(payload));
  render(<WorkspaceSidebar section="workspaces" destination='["advertising","records"]'/>);
@@ -1078,8 +1132,7 @@ it('hides an application only in presentation while retaining its exact open des
 });
 
 it.each(['menu','tiles','both'])('uses the %s presentation without changing pin targets or reading the catalog again',async mode=>{
- const {request}=await import('../services/httpClient');
- request.mockResolvedValueOnce({workspace:{enabled:true,presentation:mode,groups:[{id:'weekly',label:'Weekly',items:[{id:'orders',kind:'window',provider:'example',uri:'window://example/orders',alias:'Pinned orders',parameters:{RecordId:[7]}}]}]}});
+ preferencesRequest.mockResolvedValueOnce({workspace:{enabled:true,presentation:mode,groups:[{id:'weekly',label:'Weekly',items:[{id:'orders',kind:'window',provider:'example',uri:'window://example/orders',alias:'Pinned orders',parameters:{RecordId:[7]}}]}]}});
  fetch.mockResolvedValue(response(layoutPayload({applications:menuApplications})));
  const onSectionWindow=vi.fn(),onSectionChange=vi.fn();
  render(<WorkspaceSidebar section="workspaces" onSectionWindow={onSectionWindow} onSectionChange={onSectionChange}/>);
@@ -1101,9 +1154,8 @@ it.each(['menu','tiles','both'])('uses the %s presentation without changing pin 
 });
 
 it('changing presentation retains the open pin and does not reopen its resource',async()=>{
- const {request}=await import('../services/httpClient');
  const prefs={enabled:true,presentation:'both',groups:[{id:'weekly',label:'Weekly',items:[{id:'orders',kind:'window',provider:'example',uri:'window://example/orders',alias:'Pinned orders'}]}]};
- request.mockResolvedValueOnce({workspace:prefs}).mockResolvedValueOnce({workspace:{...prefs,presentation:'tiles'}});
+ preferencesRequest.mockResolvedValueOnce({workspace:prefs}).mockResolvedValueOnce({workspace:{...prefs,presentation:'tiles'}});
  const payload=layoutPayload({applications:menuApplications});payload.layout.left.navigation.presentation='sections';fetch.mockResolvedValue(response(payload));
  openWindow.mockImplementation((key,title,refs,options)=>{const entry={windowId:'retained-personal',windowKey:key,parameters:options.parameters};windowSignals.activeWindows.value=[entry];return entry;});
  const onSectionWindow=vi.fn();
@@ -1119,8 +1171,7 @@ it('changing presentation retains the open pin and does not reopen its resource'
 });
 
 it('restores the personal application and retains it during a published layout refresh',async()=>{
- const {request}=await import('../services/httpClient');
- request.mockResolvedValueOnce({workspace:{enabled:true,presentation:'both',groups:[{id:'weekly',label:'Weekly',items:[{id:'orders',kind:'window',provider:'example',uri:'window://example/orders',alias:'Pinned orders'}]}]}});
+ preferencesRequest.mockResolvedValueOnce({workspace:{enabled:true,presentation:'both',groups:[{id:'weekly',label:'Weekly',items:[{id:'orders',kind:'window',provider:'example',uri:'window://example/orders',alias:'Pinned orders'}]}]}});
  const payload=layoutPayload({applications:menuApplications});payload.layout.left.navigation.presentation='sections';
  fetch.mockResolvedValue(response(payload));
  window.localStorage.setItem('agently.layoutPreferences.v1:'+JSON.stringify([payload.workspaceId,'menu-test-user',payload.layout.id]),JSON.stringify({activeApp:'agently.personal-workspace'}));
@@ -1137,8 +1188,7 @@ it('restores the personal application and retains it during a published layout r
 });
 
 it('renames and hides published navigation per user without reopening its active window',async()=>{
- const {request}=await import('../services/httpClient');
- request.mockResolvedValueOnce({workspace:{}}).mockResolvedValueOnce({workspace:{applicationLabels:{'["","advertising"]':'My advertising'},menuLabels:{'["","advertising","records"]':'My records'},hiddenMenus:['["","advertising","records"]']}});
+ preferencesRequest.mockResolvedValueOnce({workspace:{}}).mockResolvedValueOnce({workspace:{applicationLabels:{'["","advertising"]':'My advertising'},menuLabels:{'["","advertising","records"]':'My records'},hiddenMenus:['["","advertising","records"]']}});
  const payload=layoutPayload({applications:menuApplications});payload.layout.left.navigation.presentation='sections';fetch.mockResolvedValue(response(payload));
  openWindow.mockImplementation((key,title,refs,options)=>{const entry={windowId:'kept-records',windowKey:key,parameters:options.parameters};windowSignals.activeWindows.value=[entry];return entry;});
  render(<WorkspaceSidebar section="workspaces" destination='["advertising","records"]'/>);
@@ -1157,15 +1207,15 @@ it('applies browser-only visibility even when server preferences fail',async()=>
  const app={id:'example',title:'Example',menus:[]};
  const scope=workspaceVisibilityScope('menu-test-workspace',{subject:'menu-test-user'});
  saveBrowserWorkspaceVisibility(scope,{action:'set_application_visibility',applicationId:workspaceApplicationKey(app),hidden:true});
- request.mockRejectedValueOnce(new Error('Server preferences unavailable'));
+ preferencesRequest.mockRejectedValueOnce(new Error('Server preferences unavailable'));
  fetch.mockResolvedValue(response(layoutPayload({applications:[app,{id:'other',title:'Other',menus:[]}]})));
  render(<WorkspaceSidebar/>);
  await screen.findByRole('tab',{name:'Other'});
  await waitFor(()=>expect(screen.queryByRole('tab',{name:'Example'})).toBeNull());
- const reads=request.mock.calls.length;
+ const reads=preferencesRequest.mock.calls.length;
  await act(async()=>saveBrowserWorkspaceVisibility(scope,{action:'set_application_visibility',applicationId:workspaceApplicationKey(app),hidden:false}));
  await screen.findByRole('tab',{name:'Example'});
- expect(request.mock.calls.length).toBe(reads);
+ expect(preferencesRequest.mock.calls.length).toBe(reads);
 });
 
 it.each(['remove','clear'])('restores navigation when browser visibility storage is %s',async operation=>{
@@ -1176,10 +1226,10 @@ it.each(['remove','clear'])('restores navigation when browser visibility storage
  render(<WorkspaceSidebar/>);
  await screen.findByRole('tab',{name:'Other'});
  await waitFor(()=>expect(screen.queryByRole('tab',{name:'Example'})).toBeNull());
- const reads=request.mock.calls.length;
+ const reads=preferencesRequest.mock.calls.length;
  await act(async()=>{if(operation==='clear')localStorage.clear();else localStorage.removeItem(visibilityKey(scope));window.dispatchEvent(new StorageEvent('storage',{key:operation==='clear'?null:visibilityKey(scope)}));});
  await screen.findByRole('tab',{name:'Example'});
- expect(request.mock.calls.length).toBe(reads);
+ expect(preferencesRequest.mock.calls.length).toBe(reads);
 });
 
 it.each(['sections','navigation'])('keeps Manage Workspace available when all applications are hidden (%s)',async presentation=>{

@@ -15,7 +15,7 @@ afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.clearAllMocks();});
 it.each(['report://ar/overview', 'report://ar/group/overview'])('opens %s in the hosted workspace using bound parameters', async (resourceUri) => {
   const action={type:'report',resourceUri,providerIdentity:'menu-connection',parameters:{ViewId:1294},parameterBindings:{RecordIds:{from:'RecordId',array:true}}};
   const original=JSON.stringify(action);
-  vi.stubGlobal('fetch', vi.fn(async()=>({ok:true,json:async()=>({workspaceId:'test',layout:{left:{history:{enabled:false}},applications:[{id:'ar',title:'AR',menus:[{id:'overview',title:'Overview',action}]}]}})})));
+  vi.stubGlobal('fetch', vi.fn(async()=>new Response(JSON.stringify({workspaceId:'test',layout:{left:{history:{enabled:false}},applications:[{id:'ar',title:'AR',menus:[{id:'overview',title:'Overview',action}]}]}}), {headers:{'Content-Type':'application/json'}})));
   render(<WorkspaceSidebar conversationId="current-chat"/>);
   fireEvent.click(await screen.findByRole('button',{name:'Overview'}));
   expect(openWindow).toHaveBeenCalledWith(resourceUri,'Overview',[],{
