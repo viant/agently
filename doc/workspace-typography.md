@@ -1003,3 +1003,20 @@ selection. The Goal editor uses the shared selector recipe and FieldLabel.
 Feedback and Starting tasks use the same Dialog, FieldLabel, Input and TextArea
 recipes. Their existing host handlers retain save, retry, cancellation and form
 validation behavior.
+
+### Hosted report controls and print preview
+
+ReportWindow composes the existing ReportFilterBar in the shared report toolbar.
+The native drawer and empty-state Filters action share one controlled open state;
+original draft, date validation, Apply/Reset callbacks, admission and execution
+remain with their existing owners. Opening metadata uses the native Skeletons.
+The owning Forge guide documents toolbar anatomy, loading, keyboard behavior,
+section cards, responsive layout and print pagination.
+
+WorkspaceStyleProvider forwards the current admitted global font descriptors
+through ForgeThemeProvider. The canonical print preview uses those same fonts
+for isolated chart images and a Light paper scope inside the current frame.
+Replacing or withdrawing the global resource replaces or clears these fonts with
+the original style lifecycle. No additional font request is introduced. CSV keeps
+the selected table, hosted XLSX keeps the full workbook, and PDF and Print Preview
+keep the complete report; existing table-only XLSX callers remain unchanged.

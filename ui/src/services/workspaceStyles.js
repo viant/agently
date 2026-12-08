@@ -115,6 +115,7 @@ export function workspaceStyleAccountKey(principal, endpoint='') {
   const subject=principal?.subject||principal?.email||principal?.username||principal?.id||'';
   return subject?JSON.stringify([endpoint,principal?.provider||'',subject]):'';
 }
+const noWorkspaceFonts = Object.freeze([]);
 const globalStyleEntry=style=>({uri:style.resourceUri,server:style.resourceConnection,providerIdentity:style.providerIdentity,namespace:'workspace',global:true,revision:style.styleRevision||''});
 
 export class WorkspaceStyleManager {
@@ -124,7 +125,7 @@ export class WorkspaceStyleManager {
     try { this.storage = storage === undefined ? globalThis.localStorage : storage; } catch { this.storage = null; }
     this.listeners = new Set(); this.references = 0; this.sequence = 0; this.identity = ''; this.storageKey = ''; this.preference = null;
     this.styleSource='';this.workspaceThemeCatalog = null;
-    this.state = {catalog: null, revision: '', themeId: '', mode: 'light', modePreference: 'system', diagnostics: []};
+    this.state = {catalog: null, revision: '', themeId: '', mode: 'light', modePreference: 'system', diagnostics: [], fonts: noWorkspaceFonts};
     this.matchMedia = matchMedia; this.media = null; this.connected = false;
     this.onSystemChange = () => this.publish({...this.state, ...(this.externalSelection || resolveThemeSelection(this.state.catalog, this.preference, this.systemMode()))});
     this.onStorage = event => { if (this.storageKey && event.key === this.storageKey) { this.preference = this.readPreference(); this.onSystemChange(); } };
@@ -155,6 +156,7 @@ export class WorkspaceStyleManager {
     }
   }
   effectiveCatalog() { return this.applicationStyleOrder.map(id=>this.applicationStyles.get(id)?.resourceThemeCatalog).find(Boolean) || this.workspaceThemeCatalog; }
+  effectiveFonts() { return this.applicationStyleOrder.map(id=>this.applicationStyles.get(id)?.resourceFonts).find(Array.isArray) || noWorkspaceFonts; }
   effectiveComponentSystem() { return this.applicationStyleOrder.map(id=>this.applicationStyles.get(id)?.resourceComponentSystem).find(Boolean); }
   effectiveRevision() { return this.styleSource==='managed' ? this.applicationStyles.get(this.applicationStyleOrder[0])?.dataset.applicationStyleRevision||'' : this.state.revision; }
   themeSelection(catalog) {
@@ -164,7 +166,7 @@ export class WorkspaceStyleManager {
   }
   publishCatalog() {
     const catalog=this.effectiveCatalog(),revision=this.effectiveRevision();
-    const selected={...this.themeSelection(catalog),componentSystem:this.effectiveComponentSystem()};
+    const selected={...this.themeSelection(catalog),componentSystem:this.effectiveComponentSystem(),fonts:this.effectiveFonts()};
     if(catalog===this.state.catalog&&revision===this.state.revision&&Object.entries(selected).every(([key,value])=>this.state[key]===value))return;
     this.publish({...this.state,catalog,revision,...selected});
   }
@@ -187,7 +189,7 @@ export class WorkspaceStyleManager {
     this.sequence++; this.style?.remove(); this.style = null;
     this.identity = ''; this.workspaceId = ''; this.externalSelection = null; this.storageKey = ''; this.preference = null; this.pending = null;
     this.workspaceThemeCatalog=null;
-    this.publish({catalog: null, revision: '', themeId: '', mode: 'light', modePreference: 'system', diagnostics: []});
+    this.publish({catalog: null, revision: '', themeId: '', mode: 'light', modePreference: 'system', diagnostics: [], fonts: noWorkspaceFonts});
     this.publishCatalog();
   }
   removeApplicationStyle(style) { style?.releaseResourceFonts?.(); style?.remove(); }
@@ -233,6 +235,7 @@ export class WorkspaceStyleManager {
         if (generation !== this.applicationStyleGeneration) return;
         const style = this.doc.createElement('style');
         style.resourceThemeCatalog=themeCatalog;
+        style.resourceFonts=entry.global ? definition.fonts || noWorkspaceFonts : undefined;
         style.resourceComponentSystem=entry.global?prepared.tokens['--forge-component-system']:undefined;
         style.dataset.applicationResourceStyle = entry.uri;
         style.dataset.applicationStyleRevision = entry.revision;

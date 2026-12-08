@@ -2,8 +2,9 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import isEqual from 'lodash/isEqual.js';
 import {sha256} from '@noble/hashes/sha2.js';
 import {bytesToHex} from '@noble/hashes/utils.js';
-import {Button, Callout, Checkbox, Spinner} from '@blueprintjs/core';
-import {ReportResourceRuntime, ReportFilterBar} from 'forge/components';
+import {Button, Callout, Checkbox} from '@blueprintjs/core';
+import {ReportResourceRuntime, ReportFilterBar, SoftSkeleton, SoftBlock} from 'forge/components';
+import {ForgeThemeBoundary} from 'forge/components/ThemeBoundary.jsx';
 import {resolveHostedExecuteOnOpenHostAction} from 'forge/components/dashboard/reportBuilderHooks.js';
 import {reportRestoreSnapshotKey} from 'forge/components/dashboard/reportBuilderFrozenRestore.js';
 import {normalizeReportDatePresets,useReportDatePresetDraft} from 'forge/reporting';
@@ -204,7 +205,7 @@ export default function ReportWindow({window: entry}) {
   if (state.identity === bindingIdentity && state.error) return <Callout intent="danger" title="Report unavailable">{state.error.status === 409
     ? <>This report revision changed. Reopen it in a new window to keep this window’s revision intact. <Button onClick={() => reopenReportWindow(entry)}>Reopen report</Button></>
     : <>{expectedProvider && [403,404,410].includes(state.error.status) ? 'This report is unavailable from its saved publisher.' : 'This report could not be loaded. Please try again.'} <Button onClick={() => setAttempt(value => value + 1)}>Retry</Button></>}</Callout>;
-  if (state.identity !== bindingIdentity || !state.report) return <Spinner aria-label="Loading report" size={24}/>;
+  if (state.identity !== bindingIdentity || !state.report) return <div className="forge-report-resource__opening" role="status" aria-label="Loading report"><div aria-hidden="true"><SoftSkeleton lines={1}/><SoftBlock height={40}/><SoftSkeleton lines={3}/><SoftBlock height={240}/></div></div>;
   if (state.reviewKeys?.length) {
     return <SavedFilterReview key={parameterIdentity} keys={state.reviewKeys} onContinue={removed => {
       const parameters={...entry.parameters};
@@ -224,6 +225,7 @@ export default function ReportWindow({window: entry}) {
 
 function AdmittedReportWindow({entry, report, services, restored, historicalReplay, publishReportView, declaredFields}) {
   const [editedParameters, setEditedParameters] = useState({});
+  const [filterOpen,setFilterOpen]=useState(false);
   const [applied, setApplied] = useState(null);
   const [runTrigger, setRunTrigger] = useState(0);
   const initialParameters = useMemo(() => {
@@ -266,19 +268,20 @@ function AdmittedReportWindow({entry, report, services, restored, historicalRepl
   const reportTitle=report.resourceDefinition?.reportDocument?.title
     || report.resourceDefinition?.reportSpec?.title
     || report.title || entry.windowTitle;
-  return <div className="forge-report-filter-layout">
-    <ReportFilterBar context={reportContext} controls={fields} values={{...parameters,...Object.fromEntries(fields.filter(field=>field.multiple&&field.kind==='text'&&editedParameters[field.id]!==undefined).map(field=>[field.id,editedParameters[field.id]]))}} scopeKey={JSON.stringify(report.resource)} loadChoices={loadChoices} loadLookupRows={choiceLoader}
+  const filters=<ReportFilterBar isOpen={filterOpen} onOpenChange={setFilterOpen} context={reportContext} controls={fields} values={{...parameters,...Object.fromEntries(fields.filter(field=>field.multiple&&field.kind==='text'&&editedParameters[field.id]!==undefined).map(field=>[field.id,editedParameters[field.id]]))}} scopeKey={JSON.stringify(report.resource)} loadChoices={loadChoices} loadLookupRows={choiceLoader}
       onChange={(id,value)=>{const field=fields.find(field=>field.id===id);setParameter(id,field?.multiple&&field.kind!=='choice'&&typeof value==='string'?reportParameterValue(value,field):value,value);}}
       onDatePreset={dates.requestPreset} onDateRange={dates.manualRange} onDateDraft={dates.cancelDraftRequests} onDateTimeZone={dates.setTimeZone}
       onApply={()=>{if(!missing.length&&!dates.dateBlocked){setApplied(applyReportFilterParameters(parameters,fields));setRunTrigger(value=>value+1);}}}
       onReset={()=>{dates.reset();setEditedParameters({});}}
-      applyDisabled={missing.length>0||dates.dateBlocked} placement={report.resourceDefinition?.builderDefinition?.reportBuilder?.filterPresentation||report.resourceDefinition?.metadata?.filterPlacement||'top'}/>
+      applyDisabled={missing.length>0||dates.dateBlocked} placement="drawer"/>;
+  return <ForgeThemeBoundary windowKey={entry.windowKey} resource={report.resource}><div className="forge-report-filter-layout">
+
     {missing.length>0&&<Callout intent="warning" title="Required report inputs">Complete these inputs before running the report: {missing.map(field=>field.label).join(', ')}.</Callout>}
     {report.resource?.uri?.startsWith('report://users/') && <PersonalReportOrigin
       key={JSON.stringify([report.resource.authorityBinding, report.resourceDefinition?.metadata?.personalReport?.provider, report.resourceDefinition?.metadata?.personalReport?.uri])}
       source={report.resourceDefinition?.metadata?.personalReport} getReport={services.reportStore?.getReport}/>}
-    <ReportResourceRuntime onViewStateChange={publishReportView} container={{parameters:{reportResource:report.resource,reportTitle,
+    <ReportResourceRuntime filters={fields.length?filters:undefined} onOpenFilters={fields.length?()=>setFilterOpen(true):undefined} onViewStateChange={publishReportView} container={{parameters:{reportResource:report.resource,reportTitle,
       reportCapabilities:{run:appliedMissing.length===0,export:true,tableBlockSelection:true,workbookExport:true},prefill:fields.length||restored?appliedParameters:parameters,
       showRunControl:fields.length===0,executeOnOpen:appliedMissing.length===0&&(!historicalReplay&&executeOnOpen||runTrigger>0),runTrigger}}} context={reportContext}/>
-  </div>;
+  </div></ForgeThemeBoundary>;
 }
