@@ -22,10 +22,11 @@ vi.mock('../services/conversationWindow', () => ({
 describe('mounted history refresh', () => {
   let root;
   let container;
+  const nonVirtualHistory = { list: { virtualized: false } };
   const page = { data: [{ Id: 'selected', Title: 'Saved conversation', Status: 'succeeded' }], page: {} };
   const button = (label) => [...container.querySelectorAll('button')].find((element) => (element.getAttribute('aria-label') || element.textContent) === label);
   const click = async (label) => act(async () => button(label).click());
-  async function mount(appearance = 'document', initialPage = page, themeId = 'baseline', searchMount) {
+  async function mount(appearance = 'document', initialPage = page, themeId = 'baseline', searchMount, history = nonVirtualHistory) {
     appearanceState.themeId = themeId;
     globalThis.IS_REACT_ACT_ENVIRONMENT = true;
     vi.useFakeTimers();
@@ -33,7 +34,7 @@ describe('mounted history refresh', () => {
     container = document.createElement('div');
     document.body.append(container);
     root = createRoot(container);
-    await act(async () => root.render(React.createElement(Sidebar, { appearance, searchMount, history: { list: { virtualized: false } } })));
+    await act(async () => root.render(<Sidebar appearance={appearance} searchMount={searchMount} history={history}/>));
     await act(async () => vi.advanceTimersByTimeAsync(250));
   }
   afterEach(async () => {
@@ -103,6 +104,84 @@ describe('mounted history refresh', () => {
     expect(client.listConversations).toHaveBeenLastCalledWith({ excludeScheduled: true, query: undefined, page: { limit: 12, direction: 'before', cursor: 'selected' } });
     expect(container.querySelectorAll('.app-conversation-row')).toHaveLength(2);
     expect(container.querySelector('.is-selected')?.textContent).toContain('Saved conversation');
+  });
+
+  it('renders the newest rows after the scrolled history list is removed and refreshed', async () => {
+    const history = { pagination: { autoLoad: false } };
+    const chats = Array.from({ length: 36 }, (_, index) => ({
+      Id: `chat-${index}`, Title: `Chat ${index}`, LastActivity: new Date(100000 - index * 1000).toISOString(),
+    }));
+    const latest = { data: chats.slice(0, 12), page: { hasOlder: true, cursor: 'older' } };
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function () {
+      return this.classList.contains('app-sidebar-scroll') ? 512 : 36;
+    });
+    try {
+      await mount('document', latest, 'baseline', undefined, history);
+      client.listConversations.mockResolvedValueOnce({ data: chats.slice(12), page: {} });
+      await click('Load older conversations');
+      const scroller = container.querySelector('.app-sidebar-scroll');
+      await act(async () => {
+        scroller.scrollTop = 720;
+        fireEvent.scroll(scroller);
+      });
+      expect(button('Chat 0')).toBeUndefined();
+
+      await act(async () => root.render(<Sidebar appearance="document" collapsed history={history}/>));
+      expect(scroller.isConnected).toBe(false);
+      await act(async () => {
+        window.dispatchEvent(new CustomEvent('agently:conversation-new'));
+        await vi.advanceTimersByTimeAsync(300);
+      });
+      await act(async () => root.render(<Sidebar appearance="document" history={history}/>));
+
+      expect(container.querySelector('.app-sidebar-scroll').scrollTop).toBe(0);
+      expect(container.querySelector('.app-conversation-row')?.dataset.conversationId).toBe('chat-0');
+      expect(container.querySelectorAll('.app-conversation-row')).toHaveLength(12);
+      await click('Chat 10');
+      expect(openConversationInMainWindow).toHaveBeenCalledWith('chat-10');
+      expect(button('Chat 10').getAttribute('aria-current')).toBe('page');
+    } finally {
+      height.mockRestore();
+    }
+  });
+
+  it('keeps the latest page visible when switching chats briefly hides the sidebar', async () => {
+    const chats = Array.from({length: 12}, (_, index) => ({
+      Id: `chat-${index}`, Title: `Chat ${index}`, LastActivity: new Date(100000 - index * 1000).toISOString(),
+    }));
+    const observers = new Map();
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback) { this.callback = callback; }
+      observe(element) { observers.set(element, this.callback); }
+      unobserve(element) { observers.delete(element); }
+      disconnect() {}
+    });
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function () {
+      return this.classList.contains('app-sidebar-scroll') ? 512 : 36;
+    });
+    const resize = (element, width, height) => observers.get(element)?.([
+      {target: element, borderBoxSize: [{inlineSize: width, blockSize: height}]},
+    ]);
+    const rows = () => [...container.querySelectorAll('.app-conversation-row')];
+    try {
+      await mount('document', {data: chats, page: {}}, 'baseline', undefined, {});
+      await click('Chat 10');
+      const scroller = container.querySelector('.app-sidebar-scroll');
+      await act(async () => {
+        rows().forEach(row => resize(row, 0, 0));
+        resize(scroller, 0, 0);
+      });
+      await act(async () => resize(scroller, 240, 512));
+      await act(async () => rows().forEach(row => resize(row, 240, 36)));
+
+      expect(scroller.scrollTop).toBe(0);
+      expect(rows()[0]?.dataset.conversationId).toBe('chat-0');
+      expect(rows()).toHaveLength(12);
+      expect(button('Chat 10').getAttribute('aria-current')).toBe('page');
+    } finally {
+      height.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('uses existing activity and metadata events to update rows without a full list read', async () => {
