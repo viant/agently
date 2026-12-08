@@ -326,7 +326,13 @@ export async function verifyDocumentChat(page, {touch = false} = {}) {
   assert.equal(await output.locator('.app-summary-workspace .app-rich-inline-report').count(),0);
   await output.getByRole('button',{name:'Return to conversation',exact:true}).click();
   assert.equal(await output.locator('.app-summary-workspace').isVisible(),false);
+  // Reopening a failed output performs its own native read. Keep the denied
+  // response installed until that read has settled, then exercise explicit Retry.
+  const deniedReopen = page.waitForResponse(reportRead);
   await output.getByRole('button',{name:'Show workspace',exact:true}).click();
+  assert.equal((await deniedReopen).status(),403);
+  await output.getByRole('heading',{name:'You don’t have access to this output',exact:true}).waitFor();
+  await output.getByRole('button',{name:'Try again',exact:true}).waitFor();
   await page.unroute(reportRead);
   await output.getByRole('button',{name:'Try again',exact:true}).click();
   await output.locator('.app-summary-workspace .app-rich-inline-report').waitFor();
