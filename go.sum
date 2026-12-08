@@ -1225,6 +1225,8 @@ github.com/viant/agently-core v0.1.60-0.20261201184736-c40b0ac37c90 h1:hT2nz6ezO
 github.com/viant/agently-core v0.1.60-0.20261201184736-c40b0ac37c90/go.mod h1:jXaseWEB+IUSiFVhrZo9OILhoKPQXtK+cKoqp3JR1T4=
 github.com/viant/agently-core v0.1.60-0.20261202060800-372c560d873f h1:irxJQBnuL038KMZ60fl6YEcqXOtrGJdVqpZ1/0TK/48=
 github.com/viant/agently-core v0.1.60-0.20261202060800-372c560d873f/go.mod h1:jXaseWEB+IUSiFVhrZo9OILhoKPQXtK+cKoqp3JR1T4=
+github.com/viant/agently-core/integration/fluxor v0.0.0-20261208153252-5abd894937aa h1:cQ8TeDnLSSDJD8othp5cuVkVnsea26EUuF6AU3Ziv0I=
+github.com/viant/agently-core/integration/fluxor v0.0.0-20261208153252-5abd894937aa/go.mod h1:2V6uKSidCgYS+mQ09ck2LIHc4XMTDRfP2rOW2KdffgM=
 github.com/viant/agently-core/protocol/primitive v0.1.1-0.20261116175539-0774cb0aa2b2 h1:BAz2DgZmV7OPOOl3W3LGRdHQw2pmqOOBk0TiIqV2lEY=
 github.com/viant/agently-core/protocol/primitive v0.1.1-0.20261116175539-0774cb0aa2b2/go.mod h1:Wy6lHx+cl8UIEv5OH/rUR3g3s1065YArLhw8TsOn3Dw=
 github.com/viant/agently-core/protocol/resource v0.1.0 h1:O6K71OeFqATZr+D4yn7cWO6yklsUlra6rQTRpNOKQow=

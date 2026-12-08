@@ -145,6 +145,7 @@ require (
 	github.com/tidwall/pretty v1.2.1 // indirect
 	github.com/tidwall/sjson v1.2.5 // indirect
 	github.com/tiendc/go-deepcopy v1.7.2 // indirect
+	github.com/viant/agently-core/integration/fluxor v0.0.0-20261208153252-5abd894937aa
 	github.com/viant/agently-core/protocol/window v0.1.0 // indirect
 	github.com/viant/authz v0.1.2-0.20261112184253-02e92dcfc66b
 	github.com/viant/bindly v0.5.1-0.20261124233754-ed0b94afa48f // indirect
