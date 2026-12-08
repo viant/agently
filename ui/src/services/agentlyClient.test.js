@@ -118,20 +118,19 @@ describe('recoverSessionSilently', () => {
 
 describe('getAuthMeSilently', () => {
   it('resets protocol state when the same subject receives a changed server session binding', async () => {
-    vi.resetModules();
-    const events = [];
-    globalThis.window = { dispatchEvent: event => events.push(event.type) };
-    globalThis.CustomEvent = class extends Event {};
     globalThis.fetch = vi.fn()
       .mockResolvedValueOnce({ status: 200, json: async () => ({ provider: 'session', subject: 'same-user', sessionBinding: 'binding-A' }) })
-      .mockResolvedValueOnce({ status: 200 })
       .mockResolvedValueOnce({ status: 200, json: async () => ({ provider: 'session', subject: 'same-user', sessionBinding: 'binding-B' }) });
-    const { getAuthMeSilently, recoverSessionSilently, getReportRestoreScope } = await import('./agentlyClient.js');
+    const { getAuthMeSilently, getReportRestoreScope } = await import('./agentlyClient.js');
+    const { workspaceStyleAccountKey } = await import('./workspaceStyles.js');
+    const { sdkBaseURL } = await import('../endpoint');
     await getAuthMeSilently();
     const original = getReportRestoreScope();
-    await recoverSessionSilently();
-    await getAuthMeSilently();
-    expect(events.filter(type => type === 'agently:session-reset')).toHaveLength(1);
+    const principal = await getAuthMeSilently({refresh: true});
+    const events = window.dispatchEvent.mock.calls.map(([event]) => event);
+    expect(events.map(event => event.type)).toEqual(['agently:session-reset', 'agently:authorized']);
+    const accountKey = workspaceStyleAccountKey(principal, sdkBaseURL);
+    expect(events.map(event => event.detail)).toEqual([{accountKey}, {accountKey}]);
     expect(getReportRestoreScope()).not.toBe(original);
   });
 

@@ -17,13 +17,15 @@ export default function AppWorkspaceStyles({children}) {
   const [error, setError] = useState(null);
   const generation = useRef(0);
   const authorized = useRef(true);
+  const activeAccountKey = useRef('');
   const refresh = useCallback(async () => {
     if (!authorized.current) return;
     const current = ++generation.current;
     try {
       const [next, me] = await Promise.all([refreshWorkspaceMetadata(), getAuthMeSilently()]);
       if (current !== generation.current || !authorized.current) return;
-      setAccountKey(workspaceStyleAccountKey(me,sdkBaseURL));
+      activeAccountKey.current = workspaceStyleAccountKey(me, sdkBaseURL);
+      setAccountKey(activeAccountKey.current);
       setMetadata({...next});
       setError(null);
       setPhase('loaded');
@@ -31,6 +33,7 @@ export default function AppWorkspaceStyles({children}) {
       if (current !== generation.current) return;
       // Keep a same-workspace snapshot on transient failure. Auth events clear it.
       if ([401, 403].includes(Number(error?.status))) {
+        activeAccountKey.current = '';
         getWorkspaceStyleManager().clear(); setMetadata(null); setAccountKey('');
         setPhase('auth-required');
       } else {
@@ -41,13 +44,19 @@ export default function AppWorkspaceStyles({children}) {
   useEffect(() => {
     const clear = () => {
       authorized.current = false; generation.current++;
+      activeAccountKey.current = '';
       getWorkspaceStyleManager().clear(); setMetadata(null); setAccountKey('');
       setError(null); setPhase('auth-required');
     };
-    const recover = () => {
+    const recover = event => {
+      if (activeAccountKey.current && event.detail?.accountKey === activeAccountKey.current) {
+        refresh();
+        return;
+      }
       // The external style store can publish synchronously. Hide the routes
       // before clearing it, rather than waiting for a batched React render.
       flushSync(() => {setPhase('loading'); setMetadata(null); setError(null);});
+      activeAccountKey.current = '';
       getWorkspaceStyleManager().clear(); authorized.current = true; refresh();
     };
     const detachBridge = installWorkspaceThemeBridge(getWorkspaceStyleManager(), refresh);
@@ -73,7 +82,7 @@ export default function AppWorkspaceStyles({children}) {
       // Authentication callbacks must finish even when workspace reads require login.
       const callback = typeof window !== 'undefined' && window.location.pathname === '/v1/api/auth/oauth/callback';
       const failure = error || appearance.error;
-      const pending = !callback && phase !== 'auth-required' && (phase !== 'loaded' || !appearance.ready || !!failure);
+      const pending = !callback && phase !== 'auth-required' && (phase !== 'loaded' || !appearance.ready);
       const appearanceStage = phase === 'loaded';
       return <>
         {pending && (failure ? <ApplicationRecovery error={failure}/> :

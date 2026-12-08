@@ -148,19 +148,23 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
     let inFlight = false;
     let revision = null;
     let recoveryPending = Boolean(error);
+    let layoutAccountKey = '';
+    let recheckingAccount = false;
     if (!discoveryReady) { pendingSessionEvent.current = null; setLayout(null); setError(''); onTopbarActionsChange?.([]); return undefined; }
     const manualReload = appliedReloadVersion.current !== reloadVersion;
     appliedReloadVersion.current = reloadVersion;
     const load = async ({background = false, contextChanged = false, refreshIdentity = false, forceRefresh = false} = {}) => {
       if (!live || (background && !contextChanged && (inFlight || document.hidden))) return;
-      const context = layoutContextRef.current;
+      const renewing = recheckingAccount;
+      if (renewing && contextChanged) return;
+      const context = renewing ? null : layoutContextRef.current;
       // An external owner mismatch can emit a reset without an authorized event.
       // A later visible refresh may verify identity again with empty scope.
       const pendingEvent = pendingSessionEvent.current;
       if (pendingEvent && (pendingEvent === 'agently:logout' || !background || contextChanged || context)) return;
       inFlight = true;
       const sequence = ++requestSequence;
-      const current = () => live && sequence === requestSequence && JSON.stringify(context) === JSON.stringify(layoutContextRef.current);
+      const current = () => live && sequence === requestSequence && (renewing || JSON.stringify(context) === JSON.stringify(layoutContextRef.current));
       let layoutTimeout;
       try {
         // A recovered credential can reveal a different verified owner. Let
@@ -188,7 +192,9 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
         const scopeSession = JSON.stringify([payload.workspaceId, principal?.subject || principal?.username || principal?.id || 'anonymous']);
         setPersonalScope(JSON.stringify([workspaceVisibilityScope(payload.workspaceId,principal),reloadVersion]));
         const nextRevision = JSON.stringify([scopeSession, payload.layoutRevision || payload.layout, payload.catalogRevisions, context]);
-        if (refreshExistingLayout && nextRevision === revision && !recoveryPending) return;
+        if (refreshExistingLayout && nextRevision === revision && !recoveryPending && !renewing) return;
+        layoutAccountKey = workspaceStyleAccountKey(principal, sdkBaseURL);
+        recheckingAccount = false;
         let applications = Array.isArray(payload?.layout?.applications) ? payload.layout.applications : [];
         const previous = context && layoutRef.current?.applications?.find(app => app.id === context.applicationId && (app.providerIdentity || '') === context.providerIdentity);
         if (previous?.scope?.keys?.some(key => Object.hasOwn(context.parameters, key)) && !applications.some(app => app.id === previous.id && (app.providerIdentity || '') === (previous.providerIdentity || ''))) {
@@ -207,7 +213,7 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
           const scope = JSON.stringify([payload.workspaceId, principal]);
           workspaceResources.configure(scope, archives);
           void getWorkspaceStyleManager().loadApplicationStyles(applications, {
-            accountKey: workspaceStyleAccountKey(principal,sdkBaseURL), globalStyle: payload.globalStyle, styleSource: payload.uiStyleSource || 'local', force: forceRefresh,
+            accountKey: layoutAccountKey, globalStyle: payload.globalStyle, styleSource: payload.uiStyleSource || 'local', force: forceRefresh,
             readResource: ({server, uri}) => request(`/api/mcp/resources/read?${new URLSearchParams({server, uri})}`, {retries: 0}),
           });
         } else {
@@ -260,6 +266,8 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
           } else if (transient && layoutRef.current) {
             if (!background) return;
           } else {
+            layoutAccountKey = '';
+            recheckingAccount = false;
             layoutRef.current = null;
             revision = null; setLayout(null); onTopbarActionsChange?.([]);
           }
@@ -275,27 +283,28 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
     const clearIdentity = event => {
       // A response started by the previous session must never repopulate the
       // retained layout, even when it completes after an account switch.
-      pendingSessionEvent.current = event.type;
       ++requestSequence;
       inFlight = false;
+      recheckingAccount = Boolean(layoutAccountKey && event.detail?.accountKey === layoutAccountKey);
+      layoutContextRef.current = null; loadedContextKey.current = 'null';
+      // Keep conversation history mounted while fetching fresh, unscoped navigation.
+      if (recheckingAccount) { applicationScope.clear(); return; }
+      pendingSessionEvent.current = event.type;
+      layoutAccountKey = '';
       revision = null;
       recoveryPending = false;
       sectionRouteSignature.current = null;
       scopeSessionRef.current = '';
       setPersonalScope(''); setPersonalPreferences({});
       setPreferenceKey(''); setCollapsedGroups({});
-      layoutContextRef.current = null; loadedContextKey.current = 'null';
       applicationScope.clear();
       layoutRef.current = null;
       setLayout(null);
       setError('');
       onTopbarActionsChange?.([]);
     };
-    // Credential recovery is not an identity change. The auth client's
-    // session-reset event and the native scope's configure identity fence own
-    // clearing; retain mounted windows' scope ownership during recovery.
     const onAuthorized = () => {
-      if (!pendingSessionEvent.current) { void load(); return; }
+      if (!pendingSessionEvent.current) { void load({background: recheckingAccount}); return; }
       live = false;
       // Signal updates during reset can re-render the previous layout. Restart
       // discovery after React commits the cleared layout and application scope.
