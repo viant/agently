@@ -955,6 +955,13 @@ keeps unthemed app controls hidden and exposes the existing application recovery
 action. UI Settings uses the native router in both directions to retain the
 active provider and avoid another document/theme bootstrap.
 
+After the shell is ready, keep the applied theme visible during refreshes for
+the same account and workspace, including verified credential renewal. The
+native session reset still runs. Keep conversation history mounted during the
+fresh navigation read, clear the previous scope and discard its late reads.
+Initial load, sign-in recovery, account or workspace changes, and withdrawal of
+the active catalog retain their loading or recovery behavior.
+
 Accessibility: pending app content uses the native hidden state and is absent
 from keyboard navigation; a status announces appearance loading. Ready controls
 retain their component-owned semantics and focus recipes. Theme loading does not
