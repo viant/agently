@@ -6,14 +6,17 @@ const config = viteConfig({command:'serve',mode:'test'});
 // Scan the complete proof graph, including the aliased Forge source dependencies.
 const server=await createServer({...config,configFile:false,cacheDir:'.vite/window-scroll-proof',optimizeDeps:{...config.optimizeDeps,exclude:[],entries:['report-window-scroll-proof.html']},server:{...config.server,host:'127.0.0.1',port:0}});
 await server.listen();
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHANNEL?{channel:process.env.PLAYWRIGHT_CHANNEL}:{})});
 try {
  for(const viewport of [{width:1440,height:900},{width:390,height:844}])for(const {kind,placement} of [...['top','left','right'].map(placement=>({kind:'report',placement})),{kind:'window-local',placement:'top'},{kind:'window-mcp',placement:'top'}]) {
   if(process.env.WINDOW_PROOF_KIND && process.env.WINDOW_PROOF_KIND!==kind)continue;
   const page=await browser.newPage({viewport});
   page.on('pageerror',error=>console.error(error.stack));
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/report-window-scroll-proof.html?placement=${placement}&kind=${kind}`);
-  if(kind==='report')await page.getByRole('button',{name:'Apply filters'}).click();
+  if(kind==='report') {
+   await page.locator('.forge-report-output').getByRole('button',{name:'Filters',exact:true}).click();
+   await page.getByRole('button',{name:'Apply',exact:true}).click();
+  }
   const header=page.getByRole('banner',{name:'Window navigation header'});
   await header.getByRole('tab',{name:'Example report',exact:true}).waitFor();
   if(kind!=='report') {
