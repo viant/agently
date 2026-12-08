@@ -5,7 +5,15 @@ import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/reac
 
 const {services, runtime, transport} = vi.hoisted(() => ({transport: {current:null}, services: {reportStore: {getReport: vi.fn()}}, runtime: vi.fn()}));
 vi.mock('forge/core', async original => ({...await original(), useSetting: () => ({services}), getActiveUIBridgeTransportContext: () => transport.current}));
-vi.mock('forge/components', async () => ({ReportFilterBar:(await import('forge/components/dashboard/ReportFilterBar.jsx')).default, ReportResourceRuntime: props => {runtime(props); return <div>Shared report runtime</div>;}}));
+// Keep the parameter/admission unit fixture on the existing native inline fields.
+// The wire suite covers the real report drawer and output controls.
+vi.mock('forge/components', async original => {
+ const native=await original();
+ return {...native,
+  ReportFilterBar:props=><native.ReportFilterBar {...props} placement="top"/>,
+  ReportResourceRuntime:props=>{runtime(props);return <>{props.filters}<div>Shared report runtime</div></>;},
+ };
+});
 import ReportWindow from './ReportWindow.jsx';
 import 'forge/packs/blueprint';
 
