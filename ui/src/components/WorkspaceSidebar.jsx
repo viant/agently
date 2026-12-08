@@ -102,6 +102,9 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
   const [fraction, setFraction] = useState(DEFAULT_SPLIT);
   const [error, setError] = useState('');
   const [reloadVersion, setReloadVersion] = useState(0);
+  const appliedReloadVersion = useRef(0);
+  const [sessionRevision, setSessionRevision] = useState(0);
+  const pendingSessionEvent = useRef(null);
   const [destinationVisit, setDestinationVisit] = useState(0);
   const [preferenceKey, setPreferenceKey] = useState('');
   const [sidebarHeight, setSidebarHeight] = useState(0);
@@ -145,20 +148,30 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
     let inFlight = false;
     let revision = null;
     let recoveryPending = Boolean(error);
-    if (!discoveryReady) { setLayout(null); setError(''); onTopbarActionsChange?.([]); return undefined; }
-    const load = async (background = false, contextChanged = false, refreshIdentity = false) => {
-      if (background && !contextChanged && (inFlight || document.hidden)) return;
+    if (!discoveryReady) { pendingSessionEvent.current = null; setLayout(null); setError(''); onTopbarActionsChange?.([]); return undefined; }
+    const manualReload = appliedReloadVersion.current !== reloadVersion;
+    appliedReloadVersion.current = reloadVersion;
+    const load = async ({background = false, contextChanged = false, refreshIdentity = false, forceRefresh = false} = {}) => {
+      if (!live || (background && !contextChanged && (inFlight || document.hidden))) return;
+      const context = layoutContextRef.current;
+      // An external owner mismatch can emit a reset without an authorized event.
+      // A later visible refresh may verify identity again with empty scope.
+      const pendingEvent = pendingSessionEvent.current;
+      if (pendingEvent && (pendingEvent === 'agently:logout' || !background || contextChanged || context)) return;
       inFlight = true;
       const sequence = ++requestSequence;
-      const context = layoutContextRef.current;
       const current = () => live && sequence === requestSequence && JSON.stringify(context) === JSON.stringify(layoutContextRef.current);
       let layoutTimeout;
       try {
         // A recovered credential can reveal a different verified owner. Let
         // auth/me's existing session-reset fence cancel this read before any
         // retained scope parameters are sent with the new credential.
-        const principal = await getAuthMeSilently({refresh:refreshIdentity});
+        const principal = await getAuthMeSilently({refresh: refreshIdentity || !!pendingEvent});
         if (!current()) return;
+        if (pendingEvent) {
+          if (!principal) return;
+          pendingSessionEvent.current = null;
+        }
         const query = context ? '?' + new URLSearchParams({applicationId: context.applicationId, providerIdentity: context.providerIdentity, parameters: JSON.stringify(context.parameters)}) : '';
         layoutTimeout = AbortSignal.timeout(8000);
         const payload = await request(`/workspace/layout${query}`, {
@@ -171,7 +184,6 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
         if (!current()) return;
         if (!payload?.layout) throw new Error('Workspace layout is missing.');
         const refreshExistingLayout = background && revision !== null;
-        const forceRefresh = !background && reloadVersion > 0;
         if (forceRefresh) workspaceResources.clear();
         const scopeSession = JSON.stringify([payload.workspaceId, principal?.subject || principal?.username || principal?.id || 'anonymous']);
         setPersonalScope(JSON.stringify([workspaceVisibilityScope(payload.workspaceId,principal),reloadVersion]));
@@ -258,11 +270,12 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
         if (sequence === requestSequence) inFlight = false;
       }
     };
-    refreshLayoutRef.current = () => load(true, true);
-    void load();
-    const clearIdentity = () => {
+    refreshLayoutRef.current = () => load({background: true, contextChanged: true});
+    void load({forceRefresh: manualReload});
+    const clearIdentity = event => {
       // A response started by the previous session must never repopulate the
       // retained layout, even when it completes after an account switch.
+      pendingSessionEvent.current = event.type;
       ++requestSequence;
       inFlight = false;
       revision = null;
@@ -281,8 +294,15 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
     // Credential recovery is not an identity change. The auth client's
     // session-reset event and the native scope's configure identity fence own
     // clearing; retain mounted windows' scope ownership during recovery.
-    const onAuthorized = () => { void load(); };
-    const refresh = event => { void load(true, false, !!event); };
+    const onAuthorized = () => {
+      if (!pendingSessionEvent.current) { void load(); return; }
+      live = false;
+      // Signal updates during reset can re-render the previous layout. Restart
+      // discovery after React commits the cleared layout and application scope.
+      pendingSessionEvent.current = null;
+      setSessionRevision(value => value + 1);
+    };
+    const refresh = event => { void load({background: true, refreshIdentity: !!event}); };
     const timer = window.setInterval(refresh, 15000);
     window.addEventListener('focus', refresh);
     window.addEventListener('online', refresh);
@@ -301,7 +321,7 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
     window.addEventListener('agently:session-reset', clearIdentity);
     window.addEventListener('agently:logout', clearIdentity);
     return () => { window.removeEventListener('storage', onPreferenceStorage); window.removeEventListener('agently:workspace-preferences-changed', onPreferencesChanged); live = false; refreshLayoutRef.current = null; window.clearInterval(timer); window.removeEventListener('focus', refresh); window.removeEventListener('online', refresh); document.removeEventListener('visibilitychange', refresh); window.removeEventListener('agently:authorized', onAuthorized); window.removeEventListener('agently:session-reset', clearIdentity); window.removeEventListener('agently:logout', clearIdentity); };
-  }, [reloadVersion, discoveryReady]);
+  }, [reloadVersion, discoveryReady, sessionRevision]);
 
   useEffect(() => {
     if (discoveryReady && layoutContext && layoutContextKey !== loadedContextKey.current) {

@@ -30,7 +30,8 @@ vi.mock('agently-core-ui-sdk', () => ({
   }
 }));
 
-vi.mock('./httpClient', () => ({
+vi.mock('./httpClient', async importOriginal => ({
+  ...await importOriginal(),
   showToast: vi.fn(),
   redirectToLogin: vi.fn()
 }));
@@ -218,6 +219,53 @@ describe('getAuthMeSilently', () => {
     expect(await getAuthMeSilently()).toEqual({ username: 'awitas' });
     expect(await getAuthMeSilently()).toEqual({ username: 'awitas' });
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])('propagates a failed identity body and preserves the cache (warm=%s)', async warm => {
+    const verified = {subject: 'first', sessionBinding: 'original'};
+    const error = new SyntaxError('Incomplete identity response');
+    globalThis.fetch = vi.fn();
+    const { getAuthMeSilently } = await import('./agentlyClient.js');
+    if (warm) {
+      fetch.mockResolvedValueOnce({status: 200, json: async () => verified});
+      await getAuthMeSilently();
+    }
+    fetch.mockResolvedValueOnce({status: 200, json: async () => { throw error; }});
+    const first = getAuthMeSilently({refresh: true});
+    const concurrent = getAuthMeSilently();
+    await expect(first).rejects.toBe(error);
+    await expect(concurrent).rejects.toBe(error);
+    const next = {subject: 'first', sessionBinding: 'next'};
+    fetch.mockResolvedValueOnce({status: 200, json: async () => next});
+    expect(await getAuthMeSilently()).toEqual(warm ? verified : next);
+    if (warm) expect(await getAuthMeSilently({refresh: true})).toEqual(next);
+    expect(fetch).toHaveBeenCalledTimes(warm ? 3 : 2);
+  });
+
+  it('retains verified identity and the HTTP status when a refreshed probe is rate limited', async () => {
+    const {getAuthMeSilently} = await import('./agentlyClient.js');
+    const principal = {subject: 'first'};
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce({status: 200, json: async () => principal})
+      .mockResolvedValueOnce({status: 429});
+    await getAuthMeSilently();
+    await expect(getAuthMeSilently({refresh: true})).rejects.toMatchObject({
+      name: 'APIRequestError', status: 429, transient: true,
+    });
+    expect(await getAuthMeSilently()).toEqual(principal);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a protected endpoint login requirement latched after a cold probe recovers', async () => {
+    const { client, getAuthMeSilently } = await import('./agentlyClient.js');
+    client.options.onUnauthorized();
+    globalThis.window.dispatchEvent.mockClear();
+    globalThis.fetch = vi.fn()
+      .mockRejectedValueOnce(new Error('Connection interrupted'))
+      .mockResolvedValueOnce({status: 200, json: async () => ({subject: 'cookie-backed-user'})});
+    await expect(getAuthMeSilently()).rejects.toThrow('Connection interrupted');
+    await getAuthMeSilently();
+    expect(globalThis.window.dispatchEvent.mock.calls.map(([event]) => event.type)).not.toContain('agently:authorized');
   });
 
   it('keeps the verified cache owner stable across reloads and separates another principal', async () => {

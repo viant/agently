@@ -8,12 +8,13 @@
  */
 import { AgentlyClient } from 'agently-core-ui-sdk';
 import { sdkBaseURL } from '../endpoint';
-import { showToast, redirectToLogin } from './httpClient';
+import { APIRequestError, showToast, redirectToLogin } from './httpClient';
 
 let authRecoveryInFlight = null;
 let oauthConfigInFlight = null;
 let authMeInFlight = null;
 let authMeCacheReady = false;
+let authMeRecoveryPending = false;
 let authMeCacheValue = null;
 let unauthorizedLatched = false;
 let protocolSessionOwner = '';
@@ -52,6 +53,7 @@ function clearAuthMeCache() {
   workspaceMetadataInFlight.clear();
   authMeInFlight = null;
   authMeCacheReady = false;
+  authMeRecoveryPending = false;
   authMeCacheValue = null;
 }
 
@@ -76,34 +78,31 @@ function resetProtocolSession(owner = '') {
   }
 }
 
-async function fetchAuthEndpoint(path = '', { timeoutMs = AUTH_REQUEST_TIMEOUT_MS } = {}) {
-  const controller = typeof AbortController !== 'undefined' && timeoutMs > 0
-    ? new AbortController()
-    : null;
-  const timer = controller && typeof globalThis.setTimeout === 'function'
-    ? globalThis.setTimeout(() => controller.abort(), timeoutMs)
-    : null;
+async function fetchAuthEndpoint(path, readResponse) {
+  const controller = new AbortController();
+  const timer = globalThis.setTimeout(() => {
+    controller.abort(new DOMException('Authentication request timed out', 'TimeoutError'));
+  }, AUTH_REQUEST_TIMEOUT_MS);
   try {
-    return await fetch(`${sdkBaseURL}${path}`, {
+    const response = await fetch(`${sdkBaseURL}${path}`, {
       method: 'GET',
       credentials: 'include',
       headers: {
         Accept: 'application/json'
       },
-      signal: controller?.signal,
+      signal: controller.signal,
     });
+    return await readResponse(response);
   } finally {
-    if (timer) {
-      clearTimeout(timer);
-    }
+    globalThis.clearTimeout(timer);
+    // Release unread bodies for status-only probes and unsuccessful responses.
+    controller.abort();
   }
 }
 
 export async function getAuthProvidersSilently() {
   try {
-    const response = await fetchAuthEndpoint('/api/auth/providers');
-    if (!response.ok) return [];
-    const payload = await response.json().catch(() => null);
+    const payload = await fetchAuthEndpoint('/api/auth/providers', response => response.ok ? response.json() : null);
     if (Array.isArray(payload?.providers)) return payload.providers;
     if (Array.isArray(payload)) return payload;
   } catch (_) {}
@@ -111,10 +110,7 @@ export async function getAuthProvidersSilently() {
 }
 
 async function probeAuthMe() {
-  const response = await fetchAuthEndpoint('/api/auth/me');
-  if (response.status === 200) return true;
-  if (response.status === 401 || response.status === 403) return false;
-  return false;
+  return fetchAuthEndpoint('/api/auth/me', response => response.status === 200);
 }
 
 export async function getAuthMeSilently({refresh = false} = {}) {
@@ -125,48 +121,50 @@ export async function getAuthMeSilently({refresh = false} = {}) {
     return authMeInFlight;
   }
   const ownerGeneration = workspaceMetadataGeneration;
-  authMeInFlight = (async () => {
-    const response = await fetchAuthEndpoint('/api/auth/me');
+  authMeInFlight = fetchAuthEndpoint('/api/auth/me', async response => {
     if (ownerGeneration !== workspaceMetadataGeneration) return null;
-    if (response.status === 200) {
-      try {
-        const next = await response.json();
-        if (ownerGeneration !== workspaceMetadataGeneration) return null;
-        // This server-issued fence changes on account/credential rotation. It
-        // only invalidates cached UI state and is never sent as authorization.
-        const owner = JSON.stringify([next?.provider || '', next?.subject || next?.email || next?.username || '', next?.sessionBinding || '']);
-        const changed = Boolean(protocolSessionOwner && protocolSessionOwner !== owner);
-        if (changed) clearAuthMeCache();
-        authMeCacheValue = next;
-        authMeCacheReady = true;
-        if (changed) {
-          resetProtocolSession(owner);
-          dispatchAuthRecovered();
-        } else {
-          protocolSessionOwner = owner;
-        }
-      } catch (_) {
-        if (ownerGeneration !== workspaceMetadataGeneration) return null;
-        authMeCacheValue = null;
-      }
-      authMeCacheReady = true;
-      return authMeCacheValue;
+    const {status} = response;
+    if (status === 401 || status === 403) return {status};
+    if (status !== 200) {
+      throw new APIRequestError(`auth/me failed with HTTP ${status}`, {
+        path: `${sdkBaseURL}/api/auth/me`, status, transient: true,
+      });
     }
-    if (response.status === 401 || response.status === 403) {
-      if (refresh && protocolSessionOwner) {
-        clearAuthMeCache();
-        resetProtocolSession();
-        requireLoginOnce();
-      }
-      authMeCacheValue = null;
+    return {status, principal: await response.json()};
+  }).catch(cause => {
+    if (ownerGeneration !== workspaceMetadataGeneration) return null;
+    // Initial discovery is shared with appearance and navigation. Wake both
+    // consumers when a later probe verifies the session after a failed read.
+    if (!authMeCacheReady) authMeRecoveryPending = true;
+    throw cause;
+  }).then(result => {
+    if (!result || ownerGeneration !== workspaceMetadataGeneration) return null;
+    const recovered = authMeRecoveryPending;
+    authMeRecoveryPending = false;
+    if (result.status === 200) {
+      const next = result.principal;
+      // This server-issued fence changes on account/credential rotation. It
+      // only invalidates cached UI state and is never sent as authorization.
+      const principalId = next?.subject || next?.email || next?.username || '';
+      const owner = JSON.stringify([next?.provider || '', principalId, next?.sessionBinding || '']);
+      const changed = Boolean(protocolSessionOwner && protocolSessionOwner !== owner);
+      if (changed) clearAuthMeCache();
+      authMeCacheValue = next;
       authMeCacheReady = true;
-      return null;
+      if (changed) resetProtocolSession(owner);
+      else protocolSessionOwner = owner;
+      if (changed || (recovered && principalId && !unauthorizedLatched)) dispatchAuthRecovered();
+      return next;
     }
-    // A transient/server failure is not evidence that the session is absent.
-    // Keep the optimistic shell alive and let protected endpoints remain the
-    // authority for forcing login.
-    throw new Error(`auth/me failed with HTTP ${response.status}`);
-  })().finally(() => {
+    if (refresh && protocolSessionOwner) {
+      clearAuthMeCache();
+      resetProtocolSession();
+      requireLoginOnce();
+    }
+    authMeCacheValue = null;
+    authMeCacheReady = true;
+    return null;
+  }).finally(() => {
     if (ownerGeneration === workspaceMetadataGeneration) authMeInFlight = null;
   });
   return authMeInFlight;

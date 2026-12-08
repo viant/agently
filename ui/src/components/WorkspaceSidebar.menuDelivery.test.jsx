@@ -1096,6 +1096,46 @@ it('clears selected context before a new actor session reload and ignores the ol
   await act(async()=>finishOld(response(stale)));expect(screen.queryByRole('button',{name:'Previous actor rows'})).toBeNull();applicationScope.clear();
 });
 
+it('forces a style refresh only for the explicit reload that requested it', async () => {
+  const {getWorkspaceStyleManager} = await import('../services/workspaceStyles');
+  const loadStyles = vi.spyOn(getWorkspaceStyleManager(), 'loadApplicationStyles').mockResolvedValue();
+  try {
+    const payload = {...layoutPayload({applications: menuApplications}), uiStyleSource: 'managed'};
+    fetch.mockResolvedValue(response(payload));
+    render(<WorkspaceSidebar/>);
+    await screen.findByRole('button', {name: 'Records', exact: true});
+    fireEvent.click(screen.getByRole('button', {name: 'Reload navigation'}));
+    await waitFor(() => expect(loadStyles.mock.calls.at(-1)[1].force).toBe(true));
+    await act(async () => {
+      window.dispatchEvent(new Event('agently:session-reset'));
+      window.dispatchEvent(new Event('agently:authorized'));
+    });
+    await screen.findByRole('button', {name: 'Records', exact: true});
+    expect(loadStyles.mock.calls.map(([, options]) => options.force)).toEqual([false, true, false]);
+  } finally {
+    loadStyles.mockRestore();
+  }
+});
+
+it('requires fresh identity for a standalone reset and holds navigation after logout', async () => {
+  const payload = layoutPayload({applications: menuApplications});
+  fetch.mockResolvedValue(response(payload));
+  render(<WorkspaceSidebar/>);
+  await screen.findByRole('button', {name: 'Records', exact: true});
+  fetch.mockClear();
+  await act(async () => window.dispatchEvent(new Event('agently:session-reset')));
+  expect(fetch).not.toHaveBeenCalled();
+  await act(async () => window.dispatchEvent(new Event('focus')));
+  expect(getAuthMeSilently).toHaveBeenLastCalledWith({refresh: true});
+  await screen.findByRole('button', {name: 'Records', exact: true});
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/v1/workspace/layout']);
+  fetch.mockClear();
+  await act(async () => window.dispatchEvent(new Event('agently:logout')));
+  await act(async () => window.dispatchEvent(new Event('focus')));
+  expect(fetch).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button', {name: 'Records', exact: true})).toBeNull();
+});
+
 it('opens exact personal window and report pins through existing menu dispatch', async () => {
   preferencesRequest.mockResolvedValueOnce({workspace:{enabled:true,groups:[{id:'weekly',label:'Weekly checks',items:[
     {id:'personal-orders',kind:'window',provider:'example',uri:'window://example/orders',alias:'Pinned Orders'},
