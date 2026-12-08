@@ -7,7 +7,6 @@ import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 const reads=vi.hoisted(()=>({metadata:vi.fn(),me:vi.fn(),resource:vi.fn()}));
 vi.mock('../services/agentlyClient',()=>({refreshWorkspaceMetadata:(...a)=>reads.metadata(...a),getAuthMeSilently:(...a)=>reads.me(...a),fetchWorkspaceStyleAsset:vi.fn()}));
 vi.mock('../services/httpClient',()=>({request:(...a)=>reads.resource(...a)}));
-vi.mock('../services/workspaceMetadata',()=>({subscribeWorkspaceMetadata:()=>()=>{}}));
 vi.mock('forge/components',async importOriginal=>({
  ...await importOriginal(),
  ForgeThemeProvider:({children})=>children,
@@ -17,6 +16,7 @@ vi.mock('forge/components',async importOriginal=>({
  SoftBlock:({height})=><div data-testid="soft-block" data-height={height}/>,
 }));
 import AppWorkspaceStyles from './AppWorkspaceStyles.jsx';
+import {publishWorkspaceMetadataSnapshot} from '../services/workspaceMetadata';
 import {getWorkspaceStyleManager,workspaceStyleAccountKey} from '../services/workspaceStyles';
 import {sdkBaseURL} from '../endpoint';
 const catalog=JSON.parse(fs.readFileSync(path.resolve(process.env.AGENTLY_CORE_SOURCE_ROOT || '../../agently-core','protocol/ui/theme/testdata/baseline.json')));
@@ -59,6 +59,55 @@ it('hides chrome during sign-in recovery without remounting or losing its draft'
  expect(screen.queryByRole('textbox',{name:'Draft'})).toBeNull();
  await act(async()=>m.resolve({...metadata}));
  expect(await screen.findByRole('textbox',{name:'Draft'})).toBe(input);expect(input.value).toBe('Keep this draft');
+});
+it('keeps the active theme and draft during a same-account credential renewal and style update', async () => {
+ const accountKey = workspaceStyleAccountKey(principal, sdkBaseURL);
+ render(<AppWorkspaceStyles><input aria-label="Draft" /></AppWorkspaceStyles>);
+ const draft = await screen.findByRole('textbox', {name: 'Draft'});
+ fireEvent.change(draft, {target: {value: 'Keep this draft'}});
+ draft.focus();
+ const activeStyle = document.querySelector('style[data-application-resource-style]');
+ const nextMetadata = deferred();
+ const nextStyle = deferred();
+ reads.metadata.mockReturnValue(nextMetadata.promise);
+ reads.resource.mockReturnValue(nextStyle.promise);
+
+ await act(async () => window.dispatchEvent(new CustomEvent('agently:authorized', {detail: {accountKey}})));
+ expect(screen.getByRole('textbox', {name: 'Draft'})).toBe(draft);
+ expect(activeStyle.isConnected).toBe(true);
+ await act(async () => nextMetadata.resolve({...metadata, globalStyle: {...globalStyle, styleRevision: 'two'}}));
+ await waitFor(() => expect(reads.resource).toHaveBeenCalledTimes(2));
+ expect(screen.getByRole('textbox', {name: 'Draft'})).toBe(draft);
+ expect(screen.queryByRole('status', {name: /loading the platform|applying appearance/i})).toBeNull();
+ expect(activeStyle.isConnected).toBe(true);
+ expect(document.activeElement).toBe(draft);
+
+ await act(async () => nextStyle.resolve(response()));
+ await waitFor(() => expect(document.querySelector('style[data-application-resource-style]').dataset.applicationStyleRevision).toBe('two'));
+ expect(draft.value).toBe('Keep this draft');
+});
+it('keeps the applied appearance visible when a background metadata read fails', async () => {
+ render(<AppWorkspaceStyles><button>App action</button></AppWorkspaceStyles>);
+ const action = await screen.findByRole('button', {name: 'App action'});
+ reads.metadata.mockRejectedValue(new Error('Metadata unavailable'));
+ await act(async () => publishWorkspaceMetadataSnapshot(metadata));
+ expect(reads.metadata).toHaveBeenCalledTimes(2);
+ expect(screen.getByRole('button', {name: 'App action'})).toBe(action);
+ expect(screen.queryByRole('alert')).toBeNull();
+});
+it('hides the previous appearance when the renewed credential belongs to another account', async () => {
+ render(<AppWorkspaceStyles><button>App action</button></AppWorkspaceStyles>);
+ const action = await screen.findByRole('button', {name: 'App action'});
+ const other = {subject: 'bob'};
+ const accountKey = workspaceStyleAccountKey(other, sdkBaseURL);
+ const pending = deferred();
+ reads.me.mockResolvedValue(other);
+ reads.metadata.mockReturnValue(pending.promise);
+ await act(async () => window.dispatchEvent(new CustomEvent('agently:authorized', {detail: {accountKey}})));
+ expect(screen.queryByRole('button', {name: 'App action'})).toBeNull();
+ expect(document.querySelector('style[data-application-resource-style]')).toBeNull();
+ await act(async () => pending.resolve(metadata));
+ expect(await screen.findByRole('button', {name: 'App action'})).toBe(action);
 });
 it('honors another user-selected theme instead of forcing Design System 2.0',async()=>{
  const alternative=structuredClone(catalog.themes[0]);alternative.id='another-theme';alternative.label='Another theme';

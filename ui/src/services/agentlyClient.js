@@ -9,6 +9,7 @@
 import { AgentlyClient } from 'agently-core-ui-sdk';
 import { sdkBaseURL } from '../endpoint';
 import { APIRequestError, showToast, redirectToLogin } from './httpClient';
+import { workspaceStyleAccountKey } from './workspaceStyles';
 
 let authRecoveryInFlight = null;
 let oauthConfigInFlight = null;
@@ -33,11 +34,11 @@ function workspaceMetadataCacheKey(targetContext = null) {
   return JSON.stringify({ platform, formFactor, surface, capabilities });
 }
 
-function dispatchAuthRecovered() {
+function dispatchAuthRecovered(accountKey = '') {
   unauthorizedLatched = false;
   if (typeof window === 'undefined') return;
   try {
-    window.dispatchEvent(new CustomEvent('agently:authorized'));
+    window.dispatchEvent(new CustomEvent('agently:authorized', {detail: {accountKey}}));
   } catch (_) {}
 }
 
@@ -70,11 +71,11 @@ export function getAuthenticatedWindowCacheScope() {
   return authMeCacheReady && principal ? protocolSessionOwner : '';
 }
 
-function resetProtocolSession(owner = '') {
+function resetProtocolSession(owner = '', accountKey = '') {
   client.resetAgUiInteractions?.();
   protocolSessionOwner = owner;
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
-    window.dispatchEvent(new CustomEvent('agently:session-reset'));
+    window.dispatchEvent(new CustomEvent('agently:session-reset', {detail: {accountKey}}));
   }
 }
 
@@ -151,9 +152,14 @@ export async function getAuthMeSilently({refresh = false} = {}) {
       if (changed) clearAuthMeCache();
       authMeCacheValue = next;
       authMeCacheReady = true;
-      if (changed) resetProtocolSession(owner);
-      else protocolSessionOwner = owner;
-      if (changed || (recovered && principalId && !unauthorizedLatched)) dispatchAuthRecovered();
+      if (changed) {
+        const accountKey = workspaceStyleAccountKey(next, sdkBaseURL);
+        resetProtocolSession(owner, accountKey);
+        dispatchAuthRecovered(accountKey);
+      } else {
+        protocolSessionOwner = owner;
+        if (recovered && principalId && !unauthorizedLatched) dispatchAuthRecovered();
+      }
       return next;
     }
     if (refresh && protocolSessionOwner) {

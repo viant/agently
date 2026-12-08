@@ -3,6 +3,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import {useState} from 'react';
 import {saveBrowserWorkspaceVisibility,workspaceVisibilityScope,workspaceApplicationKey,visibilityKey} from '../services/personalWorkspace';
+import {workspaceStyleAccountKey} from '../services/workspaceStyles';
+import {sdkBaseURL} from '../endpoint';
 
 const openWindow = vi.fn();
 const getAuthMeSilently = vi.fn();
@@ -969,6 +971,25 @@ it.each([401,403])('clears previously admitted navigation after background HTTP 
   expect(topbar).toHaveBeenLastCalledWith([]);
 });
 
+it.each([200, 403])('keeps the chat sidebar mounted while same-account renewal is checked, then applies HTTP %s', async status => {
+  const payload = layoutPayload({applications: []});
+  payload.layout.left.navigation.presentation = 'sections';
+  const accountKey = workspaceStyleAccountKey({subject: 'menu-test-user'}, sdkBaseURL);
+  let finishRenewal;
+  fetch.mockResolvedValueOnce(response(payload));
+  render(<WorkspaceSidebar />);
+  const sidebar = await screen.findByTestId('conversation-sidebar');
+  fetch.mockImplementationOnce(() => new Promise(resolve => {finishRenewal = resolve;}));
+  await act(async () => {
+    window.dispatchEvent(new CustomEvent('agently:session-reset', {detail: {accountKey}}));
+    window.dispatchEvent(new CustomEvent('agently:authorized', {detail: {accountKey}}));
+  });
+  expect(screen.getByTestId('conversation-sidebar')).toBe(sidebar);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  await act(async () => finishRenewal(response(status === 200 ? payload : {}, status)));
+  expect(screen.queryByTestId('conversation-sidebar')).toBe(status === 200 ? sidebar : null);
+});
+
 it.each(['agently:session-reset','agently:logout'])('discards retained identity and late reads on %s',async event=>{
   const initial=layoutPayload({applications:[{id:'restricted',title:'Restricted',menus:[{id:'records',title:'Restricted records',action:{type:'window',windowKey:'records'}}]}]});
   initial.layoutRevision='first-owner';
@@ -1079,7 +1100,7 @@ it('supersedes pending context pulls and ignores late responses without losing s
   applicationScope.clear();
 });
 
-it('clears selected context before a new actor session reload and ignores the old actor response',async()=>{
+it.each([false, true])('clears selected context before a renewed session read and ignores the old response (same account: %s)',async sameAccount=>{
   const {applicationScope}=await import('../services/applicationScope');applicationScope.clear();
   const app={id:'scoped',providerIdentity:'owner',title:'Scoped app',scope:{keys:['entityId']},menus:[{id:'choose',title:'Choose context',action:{type:'window',windowKey:'selector'}}]};
   const initial=layoutPayload({applications:[app]});let finishOld;
@@ -1087,9 +1108,11 @@ it('clears selected context before a new actor session reload and ignores the ol
   openWindow.mockImplementation(()=>{const entry={windowId:'actor-selector',parameters:{}};windowSignals.activeWindows.value=[entry];return entry;});
   render(<WorkspaceSidebar/>);fireEvent.click(await screen.findByRole('button',{name:'Choose context'}));
   await act(async()=>applicationScope.set({identity:{windowId:'actor-selector'}},{entityId:7}));await waitFor(()=>expect(finishOld).toBeTypeOf('function'));
-  getAuthMeSilently.mockResolvedValue({subject:'new-actor'});
-  await act(async()=>window.dispatchEvent(new Event('agently:session-reset')));
-  await act(async()=>window.dispatchEvent(new Event('agently:authorized')));await screen.findByRole('button',{name:'Choose context'});
+  const principal = {subject: sameAccount ? 'menu-test-user' : 'new-actor'};
+  const detail = {accountKey: workspaceStyleAccountKey(principal, sdkBaseURL)};
+  getAuthMeSilently.mockResolvedValue(principal);
+  await act(async()=>window.dispatchEvent(new CustomEvent('agently:session-reset', {detail})));
+  await act(async()=>window.dispatchEvent(new CustomEvent('agently:authorized', {detail})));await screen.findByRole('button',{name:'Choose context'});
   expect(()=>applicationScope.set({identity:{windowId:'actor-selector'}},{entityId:8})).toThrow('Application scope is unavailable');
   const last=new URL(fetch.mock.calls.at(-1)[0],window.location.origin);expect(last.searchParams.has('parameters')).toBe(false);expect(applicationScope.inputs(app)).toEqual({});
   const stale=structuredClone(initial);stale.layout.applications[0].menus.push({id:'stale',title:'Previous actor rows',action:{type:'window',windowKey:'stale'}});

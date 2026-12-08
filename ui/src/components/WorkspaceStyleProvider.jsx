@@ -14,8 +14,11 @@ export default function WorkspaceStyleProvider({metadata, accountKey = '', works
   const manager = managerRef.current;
   const state = useSyncExternalStore(manager.subscribe, manager.getSnapshot, manager.getSnapshot);
   const [settled, setSettled] = useState(null);
-  const completed = !!metadata && settled?.metadata === metadata && settled?.accountKey === accountKey && settled?.workspaceKey === workspaceKey;
-  const ready = completed && (!settled.themed || !!state.catalog);
+  const sameScope = !!metadata && !!settled && settled.accountKey === accountKey && settled.workspaceKey === workspaceKey
+    && settled.metadata.workspaceId === metadata.workspaceId && settled.metadata.workspaceRoot === metadata.workspaceRoot
+    && settled.metadata.uiStyleSource === metadata.uiStyleSource;
+  const completed = sameScope && settled.metadata === metadata;
+  const ready = sameScope && (settled.themed ? !!state.catalog : completed && !settled.error);
   const appearance = {ready, error: completed ? settled.error : null};
   useEffect(() => { manager.retain(); return () => manager.release(); }, [manager]);
   useEffect(() => {
