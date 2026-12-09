@@ -266,9 +266,11 @@ export function isOrdinaryQuestion(item) {
     && !extractToolApprovalMeta(schema) && !extractPlannerElicitationMeta(schema);
 }
 
-export function isInlineQuestion(item, conversationId) {
+export function isPendingOrdinaryQuestion(item) {
   const status = String(item?.status || '').trim().toLowerCase();
-  return !!conversationId && item?.conversationId === conversationId
-    && (!status || ['pending', 'open', 'waiting_for_user', 'running'].includes(status))
-    && isOrdinaryQuestion(item);
+  return (!status || ['pending', 'open', 'waiting_for_user', 'running'].includes(status)) && isOrdinaryQuestion(item);
+}
+
+export function isInlineQuestion(item, conversationId) {
+  return !!conversationId && item?.conversationId === conversationId && isPendingOrdinaryQuestion(item);
 }

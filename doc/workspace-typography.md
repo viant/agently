@@ -870,11 +870,12 @@ unselected; the form owns required-field validation. Continue submits through
 the existing authoritative callback. Skip/Cancel send an empty response.
 Errors retain the answer and do not resume the run.
 
-`ElicitationOverlay` and the chat feed share the existing pending-elicitation
-bus and display each question once. Permissions, planner reviews, sign-in/OOB
-requests, resolved history, other conversations and legacy chat retain their
-existing dialogs. No business-specific schema, new endpoint or parallel state
-is installed in the host. The UI does not infer an answer from ordinary chat.
+`ElicitationOverlay` and the chat feed share the pending-elicitation bus.
+An unanswered ordinary question stays in its own conversation, including in
+workspace chat and while its transcript loads. Opening another conversation
+keeps the question pending until the user returns. Permissions, planner reviews,
+sign-in/OOB requests, resolved history and legacy chat retain their dialogs.
+The UI does not infer an answer from ordinary chat.
 
 The actual shared section and disclosure appear in FoundationSpecimen. The
 required typography suite includes native form/response tests and desktop/touch
