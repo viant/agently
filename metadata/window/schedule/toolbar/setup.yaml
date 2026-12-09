@@ -20,14 +20,21 @@ items:
   - id: save
     label: Save Task
     ariaLabel: Save Task
+    className: agently-task-save
     align: right
     intent: primary
     variant: primary
     on:
-      - event: onReadonly
-        handler: dataSource.isFormNotDirty
       - event: onClick
         handler: schedule.saveSchedule
+    readOnlyWhen:
+      all:
+        - source: form
+          field: id
+          notEmpty: true
+        - source: formStatus
+          field: dirty
+          notEquals: true
     disabledWhen:
       source: control
       field: loading
