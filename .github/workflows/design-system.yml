@@ -61,6 +61,8 @@ jobs:
       - name: Verify embedded UI bundle
         working-directory: agently
         run: bash ui/scripts/sync-deployment-ui.sh && go test ./deployment/ui . -run 'TestEmbedded|TestRouterServesCompleteEmbeddedBundle'
+      - run: node scripts/test-navigation-recovery.mjs
+        working-directory: agently/ui
       - name: Check contributor entry points
         working-directory: agently
         run: test -f AGENTS.md && test -f CLAUDE.md && test -f .cursor/rules/design-system.mdc

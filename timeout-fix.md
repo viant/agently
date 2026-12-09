@@ -1,0 +1,36 @@
+# Recovering workspace navigation after an idle tab resumes
+
+**Implemented locally.** After a credential rotation, Agently starts the first layout read once React has committed the session reset. Auth discovery now keeps its 4.5-second deadline active through the response body. The following measurements are from the original investigation.
+
+| Browser scenario | Original behavior | Prototype on the same fixture |
+| --- | --- | --- |
+| An open tab regains focus. The same user has a new session binding. | Menu visible after 15.39 s and two layout GETs. The first response was HTTP 200 after 125 ms. | Menu visible after 0.22 s and one unscoped layout GET. |
+| A page loads. The providers endpoint sends HTTP 200 headers and partial JSON, while the identity endpoint is healthy. | At 29.13 s the sidebar still showed “Loading navigation…” and had issued zero layout GETs. | Menu visible 5.16 s after navigation, following one layout GET. |
+
+The measurements are individual Chromium runs against Agently `740c695a` (`v0.3.267`, embedded asset `main-gM7JsXjZ.js`). The rotation fixture delayed each layout response by 100 ms. Times measure focus or page navigation through visible menu recovery. The browser loaded temporary variants of the same bundle. Agently pins Core at `372c560d` and Forge UI at `b1e0360b`.
+
+## 1. Resume after credential rotation
+
+Core’s `meSessionBinding` deliberately changes on credential rotation, including for the same subject. On focus, the sidebar refreshes `/v1/api/auth/me`. When the binding changes, the auth client synchronously dispatches `agently:session-reset` followed by `agently:authorized`. The first event invalidates prior reads and clears the application scope and layout. In the original implementation the second event called `load()` immediately. It could capture the previous application because render also writes the layout context ref. [Auth event dispatch](ui/src/services/agentlyClient.js#L120) · [Context and load guards](ui/src/components/WorkspaceSidebar.jsx#L89) · [Reset and resume handlers](ui/src/components/WorkspaceSidebar.jsx#L275)
+
+A second browser run traced the initiator. The context ref was null both before and after `applicationScope.clear()`. A render then wrote the previous application ID back into the ref. The `agently:authorized` handler captured that ID and sent a scoped layout GET with empty parameters. React subsequently rendered with a null context, and the response failed the existing freshness check. The context-change effect never initiated a read in this trace. On the timing fixture the next visible-tab poll restored the menu. [Render-time ref assignment](ui/src/components/WorkspaceSidebar.jsx#L100) · [Response guard](ui/src/components/WorkspaceSidebar.jsx#L184) · [Context-change effect](ui/src/components/WorkspaceSidebar.jsx#L327)
+
+**Implementation.** Reset immediately retires earlier reads and clears menus and application scope. Authorization following a reset restarts the sidebar effect after commit. The first layout GET omits `applicationId`, `providerIdentity` and `parameters`. The old effect rejects both stale responses and context-driven refreshes during the handoff. A standalone reset from an owner mismatch can recover on a later visible refresh after a fresh identity check. Logout holds discovery until authorization resumes. A manual reload forces resource and style refresh only for that invocation. [Reset and recovery](ui/src/components/WorkspaceSidebar.jsx#L275) · [Layout request entry](ui/src/components/WorkspaceSidebar.jsx#L151)
+
+The browser regression runs the embedded app with the real auth client. It switches the same subject’s credential and then the account, counts layout requests, and checks which menu is visible before any poll. It failed against the original bundle. Component tests also cover a stale response after an account switch, standalone reset, logout, and rotation after a manual reload. [Browser regression](ui/scripts/test-navigation-recovery.mjs) · [Sidebar tests](ui/src/components/WorkspaceSidebar.menuDelivery.test.jsx)
+
+## 2. Auth headers arrive but the body stalls
+
+In the original helper the timer stopped at the response headers. Root waits for both providers and identity before enabling discovery, so a stalled JSON body could leave the sidebar loading without issuing a layout request.
+
+**Implementation.** The auth helper owns the deadline until its caller finishes reading the response. It releases unused response bodies and clears the timer in `finally`. The providers endpoint keeps its optional empty-list fallback. A current identity timeout or JSON error rejects the read with its original cause, releases the shared in-flight promise, and preserves the verified identity. A superseded read cannot publish into the new session. [Auth helper and identity cache](ui/src/services/agentlyClient.js#L81)
+
+On a warm background timeout the verified menu remains available with a recovery error. A cold identity failure also affects the appearance component, which shows the app recovery screen while routes stay mounted. When a subsequent probe verifies the identity, the existing authorization event wakes appearance and navigation together. An authoritative sign-in requirement remains latched. Browser tests cover healthy identity with stalled providers, a warm identity timeout followed by focus, and a cold identity timeout followed by automatic poll recovery. [Appearance gate](ui/src/components/AppWorkspaceStyles.jsx#L76) · [Auth regressions](ui/src/services/agentlyClient.test.js)
+
+## Verification and production readback
+
+Claude Fable 5.2 reviewed the proposal against source on December 8, 2026. The browser trace identified the request initiator. To repeat the full-path regression, build the embedded bundle with `npm run build:embed` in `ui`, then run `node scripts/test-navigation-recovery.mjs` there. The fixture uses synthetic HTTP responses and local Chromium. The released asset and production wake-up trace remain unverified.
+
+The rebuilt asset `main-DA8Wvhat.js` restored the menu in 221 ms after rotation and 197 ms after an account switch, each on its first unscoped layout response with a 100 ms fixture delay. With a stalled providers body, the menu appeared 6.19 s after navigation. With a continuously stalled identity body, the shell displayed recovery, the sidebar issued zero layout GETs while identity was unavailable, and the next scheduled poll restored the visible menu after the fixture became healthy (20.61 s from page navigation). The warm identity timeout preserved the visible menu and recovered on focus. These are individual local runs.
+
+For a reported occurrence, record the served asset hash and correlate focus or page startup with auth completion, layout request count, HTTP status, and time to the visible menu. Record whether the layout query carried an application scope, without recording its values, identity payload, or credentials. A fast scoped 200 followed by an unscoped GET at the next poll matches the rotation race. A pending auth body with zero layout GETs matches the startup stall. After deployment, verify both paths against the released embedded asset and confirm that logout and revocation still remove the prior menu.
