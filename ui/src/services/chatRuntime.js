@@ -1229,10 +1229,12 @@ export async function fetchTranscript(conversationID, since = '', options = {}) 
   const transcriptOptions = options?.selectors
     ? { selectors: options.selectors }
     : undefined;
+  const sessionGeneration = conversationSessionGeneration;
   const feedbackRevision = _chatStoreRef()?.beginTranscriptRead?.(normalizedConversationID);
   const payload = pendingBootstrap && !since && typeof client.getLiveState === 'function'
     ? await client.getLiveState(transcriptInput, transcriptOptions)
     : await client.getTranscript(transcriptInput, transcriptOptions);
+  if (sessionGeneration !== conversationSessionGeneration) return [];
   const data = payload || {};
   const canonicalConversation = data?.conversation && typeof data.conversation === 'object'
     ? projectChatConversation(data.conversation)
@@ -1588,7 +1590,11 @@ export async function dsTick(context, options = {}) {
   const chatState = ensureContextResources(context);
   if (!ownsCurrentWindowInstance(context, chatState)) return;
   const generation = Number(chatState.conversationSelectionGeneration || 0);
-  const isCurrent = () => ownsCurrentWindowInstance(context, chatState) && Number(chatState.conversationSelectionGeneration || 0) === generation && matchesSelectedConversationOrRouteBootstrap(context, requestedConversationID);
+  const sessionGeneration = conversationSessionGeneration;
+  const isCurrent = () => sessionGeneration === conversationSessionGeneration
+    && ownsCurrentWindowInstance(context, chatState)
+    && Number(chatState.conversationSelectionGeneration || 0) === generation
+    && matchesSelectedConversationOrRouteBootstrap(context, requestedConversationID);
   const recoveringElicitation = chatState.elicitationRecoveryConversationID === requestedConversationID;
   const allowLiveHydration = options?.allowLiveHydration || recoveringElicitation;
   if (typeof window !== 'undefined') {
@@ -2970,8 +2976,17 @@ export function bindConversationWindowEvents(context) {
   chatState.onSessionAuthorized = () => {
     if (authorizedGeneration === conversationSessionGeneration || !ownsCurrentWindowInstance(context, chatState)) return;
     authorizedGeneration = conversationSessionGeneration;
-    // The mounted chat lost its observer and transcript at session reset.
+    // Live observation alone cannot restore saved messages for a shared reader.
     startPolling(context);
+    const conversationID = getCurrentConversationID(context);
+    if (!conversationID) return;
+    void dsTick(context, {
+      conversationID,
+      allowLiveHydration: true,
+      transcript: { includeFeeds: false },
+    }).catch(error => {
+      logExecutorDebug('session-transcript-recovery-failed', { conversationId: conversationID, error: String(error?.message || error) });
+    });
   };
   chatState.onConversationSelect = (event) => {
     const targetWindowId = String(event?.detail?.windowId || '').trim();

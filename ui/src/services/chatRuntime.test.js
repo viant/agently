@@ -2299,7 +2299,7 @@ describe('switchConversation', () => {
 });
 
 describe('bindConversationWindowEvents', () => {
-  it('reattaches a mounted chat once its reset session is authorized', () => {
+  it('rereads a mounted chat and reattaches its observer once its reset session is authorized', async () => {
     const originalWindow = globalThis.window;
     const stubWindow = new EventTarget();
     stubWindow.location = { pathname: '/conversation/settled-chat' };
@@ -2315,6 +2315,7 @@ describe('bindConversationWindowEvents', () => {
     const oldStream = { close: vi.fn() };
     client.observesNativeWork = vi.fn(() => true);
     client.streamEvents = vi.fn().mockReturnValueOnce(oldStream).mockImplementation(() => ({ close: vi.fn() }));
+    client.getTranscript.mockReset().mockResolvedValue({ conversation: { conversationId: 'settled-chat', turns: [] } });
     const authorize = () => stubWindow.dispatchEvent(new Event('agently:authorized'));
 
     try {
@@ -2325,6 +2326,7 @@ describe('bindConversationWindowEvents', () => {
       resetConversationSessionRuntime();
       expect(oldStream.close).toHaveBeenCalledOnce();
       expect(client.streamEvents).toHaveBeenCalledTimes(1);
+      expect(client.getTranscript).not.toHaveBeenCalled();
 
       authorize();
       expect(client.streamEvents).toHaveBeenCalledTimes(2);
@@ -2332,11 +2334,19 @@ describe('bindConversationWindowEvents', () => {
       expect(context.resources.chat.lastSinceCursor).toBe('');
       authorize();
       expect(client.streamEvents).toHaveBeenCalledTimes(2);
+      expect(client.getTranscript).toHaveBeenCalledTimes(1);
+      expect(client.getTranscript).toHaveBeenCalledWith(expect.objectContaining({
+        conversationId: 'settled-chat',
+        includeFeeds: false,
+        since: undefined,
+      }), undefined);
+      await new Promise(resolve => setTimeout(resolve, 0));
     } finally {
       unbindConversationWindowEvents(context);
       stopPolling(context);
       delete client.observesNativeWork;
       delete client.streamEvents;
+      client.getTranscript.mockReset();
       globalThis.window = originalWindow;
     }
   });
@@ -3668,6 +3678,26 @@ describe('iframe-mounted SSE reconnect stability', () => {
       global.window = originalWindow;
     }
   });
+});
+
+it('ignores a history read that resolves after its session has been reset', async () => {
+  const onTranscript = vi.fn();
+  let deliver;
+  const pending = new Promise(resolve => { deliver = resolve; });
+  client.getTranscript.mockReturnValueOnce(pending);
+  installChatStoreMirror({ onTranscript });
+  try {
+    const reading = fetchTranscript('previous-session-chat', '', { allowLiveHydration: true });
+    resetConversationSessionRuntime();
+    deliver({ conversation: {
+      conversationId: 'previous-session-chat',
+      turns: [{ turnId: 'saved-turn', status: 'completed' }],
+    } });
+    await expect(reading).resolves.toEqual([]);
+    expect(onTranscript).not.toHaveBeenCalled();
+  } finally {
+    installChatStoreMirror(null);
+  }
 });
 
 describe('SSE subscription fencing', () => {

@@ -19,7 +19,7 @@ import { subscribeMCPUIApprovalRequests } from '../services/mcpApps/approvalEven
 import { MAIN_CHAT_WINDOW_ID, resolveConversationSelection } from '../services/conversationWindow';
 import { uiSettingsHref } from '../services/uiSettingsNavigation';
 import { conversationUsageHref, shouldShowConversationUsage } from '../services/conversationUsage';
-import { getWorkspaceMetadataSnapshot, resolveWorkspaceBranding, subscribeWorkspaceMetadata } from '../services/workspaceMetadata';
+import { resolveWorkspaceBranding } from '../services/workspaceMetadata';
 
 const plannerHeaderStyle = {
   textAlign: 'left',
@@ -63,7 +63,8 @@ export default function MenuBar({
   compactNavigation = false,
 }) {
   const navigate = useNavigate();
-  const themed = usesSharedDesignSystem(useWorkspaceStyle()?.state);
+  const {state, branding = resolveWorkspaceBranding()} = useWorkspaceStyle() || {};
+  const themed = usesSharedDesignSystem(state);
   const {
     items = [],
     pendingCount = 0,
@@ -87,10 +88,6 @@ export default function MenuBar({
     ? (pendingCount ? `${pendingCount} pending tasks and approvals` : 'Tasks and approvals')
     : (pendingCount ? `${pendingCount} pending approvals` : 'Approvals');
   const [user, setUser] = useState(null);
-  const [branding, setBranding] = useState(() => resolveWorkspaceBranding(getWorkspaceMetadataSnapshot(), {
-    fallbackName: 'Agently',
-    fallbackIconRef: 'builtin:viant',
-  }));
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef(null);
   const [approvalPage, setApprovalPage] = useState(0);
@@ -150,20 +147,12 @@ export default function MenuBar({
       } catch (_) {}
     };
     const onAuthorized = () => { void loadUser(); };
-    const unsubscribeWorkspaceMetadata = subscribeWorkspaceMetadata((payload) => {
-      if (!mounted) return;
-      setBranding(resolveWorkspaceBranding(payload, {
-        fallbackName: 'Agently',
-        fallbackIconRef: 'builtin:viant',
-      }));
-    });
     void loadUser();
     if (typeof window !== 'undefined') {
       window.addEventListener('agently:authorized', onAuthorized);
     }
     return () => {
       mounted = false;
-      unsubscribeWorkspaceMetadata();
       if (typeof window !== 'undefined') {
         window.removeEventListener('agently:authorized', onAuthorized);
       }
