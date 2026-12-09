@@ -3,7 +3,7 @@ init:
     URL: ssh://127.0.0.1
     Credentials: localhost
   appPath: $WorkingDirectory(./..)
-  Ver: $Cat(${appPath}/Version)
+  Ver: $TrimSpace($Cat(${appPath}/Version))
 
 pipeline:
   build:
