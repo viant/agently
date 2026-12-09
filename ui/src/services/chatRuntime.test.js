@@ -2299,6 +2299,48 @@ describe('switchConversation', () => {
 });
 
 describe('bindConversationWindowEvents', () => {
+  it('reattaches a mounted chat once its reset session is authorized', () => {
+    const originalWindow = globalThis.window;
+    const stubWindow = new EventTarget();
+    stubWindow.location = { pathname: '/conversation/settled-chat' };
+    globalThis.window = stubWindow;
+    const form = { id: 'settled-chat', status: 'succeeded' };
+    const context = {
+      identity: { windowId: 'chat/session-recovery' },
+      resources: { chat: { lastSinceCursor: 'prior-session-message' } },
+      Context: name => name === 'conversations'
+        ? { handlers: { dataSource: { peekFormData: () => form } } }
+        : null,
+    };
+    const oldStream = { close: vi.fn() };
+    client.observesNativeWork = vi.fn(() => true);
+    client.streamEvents = vi.fn().mockReturnValueOnce(oldStream).mockImplementation(() => ({ close: vi.fn() }));
+    const authorize = () => stubWindow.dispatchEvent(new Event('agently:authorized'));
+
+    try {
+      bindConversationWindowEvents(context);
+      startPolling(context);
+      authorize();
+      expect(client.streamEvents).toHaveBeenCalledTimes(1);
+      resetConversationSessionRuntime();
+      expect(oldStream.close).toHaveBeenCalledOnce();
+      expect(client.streamEvents).toHaveBeenCalledTimes(1);
+
+      authorize();
+      expect(client.streamEvents).toHaveBeenCalledTimes(2);
+      expect(client.streamEvents).toHaveBeenLastCalledWith('settled-chat', expect.any(Object));
+      expect(context.resources.chat.lastSinceCursor).toBe('');
+      authorize();
+      expect(client.streamEvents).toHaveBeenCalledTimes(2);
+    } finally {
+      unbindConversationWindowEvents(context);
+      stopPolling(context);
+      delete client.observesNativeWork;
+      delete client.streamEvents;
+      globalThis.window = originalWindow;
+    }
+  });
+
   it('does not reset the active conversation when a created-conversation notification is emitted', async () => {
     const originalWindow = globalThis.window;
     const stubWindow = new EventTarget();

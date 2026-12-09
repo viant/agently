@@ -1372,12 +1372,14 @@ function applyConversationFormSnapshot(base = {}, conversation = null) {
 
 const conversationComposerSelections = new Map();
 const draftComposerSelections = new Map();
-let conversationComposerGeneration=0;
+let conversationSessionGeneration = 0;
 export function resetConversationSessionRuntime() {
+  conversationSessionGeneration++;
   publishWorkspaceMetadataSnapshot(null);
   conversationComposerSelections.clear();
   draftComposerSelections.clear();
-  conversationComposerGeneration++;
+  settledConversationBootstrapCache.clear();
+  pendingConversationBootstrapIds.clear();
   goalFeedGeneration++;
   goalFeedRefreshes.clear();
   for (const owner of streamSubscriptionOwners.values()) {
@@ -1387,7 +1389,10 @@ export function resetConversationSessionRuntime() {
     try { owner.subscription?.close?.(); } catch (_) {}
   }
   streamSubscriptionOwners.clear();
-  for (const context of Array.from(pollingOwnersByWindowId.values())) stopPolling(context);
+  for (const context of Array.from(pollingOwnersByWindowId.values())) {
+    stopPolling(context);
+    resetConversationSnapshotState(context);
+  }
 }
 if (typeof window !== 'undefined') window.addEventListener?.('agently:session-reset', resetConversationSessionRuntime);
 /** Keep the composer metadata and the conversation selection in sync. Metadata
@@ -1434,13 +1439,13 @@ export function recordConversationComposerSelection(context,selection={}) {
  * canonical AG-UI messages do not carry the persisted composer defaults. */
 export async function hydrateConversationComposerSelection(context,conversationID='') {
   const id=String(conversationID || '').trim();if(!id)return;
-  const generation=conversationComposerGeneration;
+  const generation=conversationSessionGeneration;
   const resources=ensureContextResources(context), selectionGeneration=Number(resources.conversationSelectionGeneration || 0), composerGeneration=Number(resources.composerSelectionGeneration || 0);
   try {
     const conversation=await client.getConversation(id, {includeTranscript: false});
     const ds=context?.Context?.('conversations')?.handlers?.dataSource;
     const current=ds?.peekFormData?.() || {};
-    if(generation!==conversationComposerGeneration || Number(resources.conversationSelectionGeneration || 0)!==selectionGeneration || Number(resources.composerSelectionGeneration || 0)!==composerGeneration || composerConversationID(context,current)!==id || !conversation)return;
+    if(generation!==conversationSessionGeneration || Number(resources.conversationSelectionGeneration || 0)!==selectionGeneration || Number(resources.composerSelectionGeneration || 0)!==composerGeneration || composerConversationID(context,current)!==id || !conversation)return;
     const selected=conversationComposerSelections.get(id);
     const next=applyConversationFormSnapshot(current,conversation);
     if(selected){next.agent=selected.agent;next.model=selected.model;}
@@ -2961,6 +2966,13 @@ export function bindConversationWindowEvents(context) {
   const chatState = ensureContextResources(context);
   if (typeof window === 'undefined' || chatState.boundConversationEvents) return;
   const currentWindowId = getContextWindowId(context);
+  let authorizedGeneration = conversationSessionGeneration;
+  chatState.onSessionAuthorized = () => {
+    if (authorizedGeneration === conversationSessionGeneration || !ownsCurrentWindowInstance(context, chatState)) return;
+    authorizedGeneration = conversationSessionGeneration;
+    // The mounted chat lost its observer and transcript at session reset.
+    startPolling(context);
+  };
   chatState.onConversationSelect = (event) => {
     const targetWindowId = String(event?.detail?.windowId || '').trim();
     if (targetWindowId && targetWindowId !== currentWindowId) return;
@@ -2988,12 +3000,16 @@ export function bindConversationWindowEvents(context) {
   };
   window.addEventListener('agently:conversation-select', chatState.onConversationSelect);
   window.addEventListener('agently:conversation-new', chatState.onNewConversation);
+  window.addEventListener('agently:authorized', chatState.onSessionAuthorized);
   chatState.boundConversationEvents = true;
 }
 
 export function unbindConversationWindowEvents(context) {
   const chatState = ensureContextResources(context);
   if (typeof window !== 'undefined') {
+    if (chatState.onSessionAuthorized) {
+      window.removeEventListener('agently:authorized', chatState.onSessionAuthorized);
+    }
     if (chatState.onConversationSelect) {
       window.removeEventListener('agently:conversation-select', chatState.onConversationSelect);
     }
@@ -3002,6 +3018,7 @@ export function unbindConversationWindowEvents(context) {
     }
   }
   chatState.boundConversationEvents = false;
+  chatState.onSessionAuthorized = null;
   chatState.onConversationSelect = null;
   chatState.onNewConversation = null;
 }
