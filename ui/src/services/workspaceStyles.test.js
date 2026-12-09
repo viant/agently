@@ -277,9 +277,10 @@ describe('one managed global stylesheet', () => {
     try{
       const readResource=async({uri})=>response(uri,'.text{font-family:Sample}',{fonts:[{family:'Sample',format:'woff2',data:btoa('wOF2synthetic'),weight:400,style:'normal'}]});
       await manager.loadApplicationStyles([],{accountKey:'alice',styleSource:'managed',globalStyle:source(),readResource});expect(installs).toBe(1);expect(elements[0].textContent).toContain([...manager.doc.fonts][1].family);
-      await manager.loadApplicationStyles([],{accountKey:'alice',styleSource:'managed',globalStyle:source(),readResource});expect(installs).toBe(1);
-      await manager.loadApplicationStyles([],{accountKey:'alice',styleSource:'managed',globalStyle:source('2'),readResource});expect(installs).toBe(2);expect(manager.doc.fonts.size).toBe(2);
-      manager.clearApplicationStyles();expect([...manager.doc.fonts]).toEqual([unrelated]);
+      const admittedFonts=manager.getSnapshot().fonts;expect(admittedFonts).toEqual([{family:'Sample',format:'woff2',data:btoa('wOF2synthetic'),weight:400,style:'normal'}]);
+      await manager.loadApplicationStyles([],{accountKey:'alice',styleSource:'managed',globalStyle:source(),readResource});expect(installs).toBe(1);expect(manager.getSnapshot().fonts).toBe(admittedFonts);
+      await manager.loadApplicationStyles([],{accountKey:'alice',styleSource:'managed',globalStyle:source('2'),readResource});expect(installs).toBe(2);expect(manager.doc.fonts.size).toBe(2);expect(manager.getSnapshot().fonts).not.toBe(admittedFonts);
+      manager.clearApplicationStyles();expect([...manager.doc.fonts]).toEqual([unrelated]);expect(manager.getSnapshot().fonts).toEqual([]);
     }finally{globalThis.FontFace=prior;manager.dispose();}
   });
   it('never loads local CSS or catalog in Studio mode, including before the base arrives',async()=>{

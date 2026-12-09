@@ -10,7 +10,7 @@ vi.mock('../services/agentlyClient', async () => {
 });
 
 
-vi.mock('forge/components', async () => ({ReportFilterBar:(await import('forge/components/dashboard/ReportFilterBar.jsx')).default, ReportResourceRuntime: (await import('forge/components/dashboard/ReportResourceRuntime.jsx')).default}));
+vi.mock('forge/components', async () => {const Filters=(await import('forge/components/dashboard/ReportFilterBar.jsx')).default;return {ReportFilterBar:props=><Filters {...props} placement="top"/>,ReportResourceRuntime:(await import('forge/components/dashboard/ReportResourceRuntime.jsx')).default,SoftSkeleton:(await import('forge/components/SoftSkeleton.jsx')).default,SoftBlock:(await import('forge/components/SoftSkeleton.jsx')).SoftBlock};});
 vi.mock('forge/components/dashboard/ReportRuntime.jsx', () => ({default: ({reportSpec}) => <output>{reportSpec.title}</output>}));
 vi.mock('forge/core', async (importOriginal) => ({...(await importOriginal()),useSetting: () => ({services: hostServices}),
   waitForUIBridgeReady:async()=>true,
@@ -74,6 +74,9 @@ it('binds the exact report and exports its applied scope through the native work
   fireEvent.click(screen.getByRole('button',{name:'Apply filters'}));
   await screen.findByRole('heading',{name:'Server overview'});
   fireEvent.change(screen.getByLabelText('Search'),{target:{value:'unapplied'}});
+  fireEvent.click(screen.getByRole('button',{name:'Report actions'}));
+  fireEvent.mouseOver(screen.getByText('Export',{exact:true}));
+  await screen.findByLabelText('Export XLSX');
   let exportAction;
   await act(async()=>{exportAction=await invokeRegisteredControlAction({windowId:entry.windowId,controlId:'report-output:xlsx'},'click');});
   expect(createURL).toHaveBeenCalledOnce();
@@ -145,10 +148,11 @@ it('clears an optional lookup predicate without sending an empty-set restriction
   hostServices={reportStore:{getReport,runReport}};
   render(<ReportWindow window={{windowKey:pin.uri,parameters:{regions:['west'],unrelated:[],limit:0}}}/>);
   await screen.findByRole('button',{name:'Apply filters'});
-  fireEvent.click(screen.getByRole('button',{name:'Clear Regions',hidden:true}));
+  fireEvent.click(screen.getByRole('button',{name:'Regions',exact:true}));
+  fireEvent.click(await screen.findByRole('button',{name:'Clear Regions',exact:true}));
   fireEvent.click(screen.getByRole('button',{name:'Apply filters'}));
   await screen.findByRole('heading',{name:'All regions'});
-  expect(calls[1].parameters).toEqual({unrelated:[],limit:0});
+  expect(calls.at(-1).parameters).toEqual({unrelated:[],limit:0});
 });
 
 it('auto-runs once from defaults and waits for Apply before using filter edits', async () => {

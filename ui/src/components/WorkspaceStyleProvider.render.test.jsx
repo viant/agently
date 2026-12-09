@@ -2,7 +2,8 @@
 import React from 'react';
 import {afterEach,expect,it,vi} from 'vitest';
 import {cleanup,render,waitFor} from '@testing-library/react';
-vi.mock('forge/components',()=>({ForgeThemeProvider:({children})=>children}));
+const {themeProvider}=vi.hoisted(()=>({themeProvider:vi.fn(({children})=>children)}));
+vi.mock('forge/components',()=>({ForgeThemeProvider:themeProvider}));
 import WorkspaceStyleProvider from './WorkspaceStyleProvider.jsx';
 import {getWorkspaceStyleManager} from '../services/workspaceStyles';
 afterEach(()=>{cleanup();getWorkspaceStyleManager().dispose();});
@@ -15,5 +16,5 @@ it('withdraws a managed global stylesheet when metadata includes its missing-pub
  await waitFor(()=>expect([...document.head.querySelectorAll('style')].some(node=>node.textContent.includes('.global-test'))).toBe(true));
  view.rerender(<WorkspaceStyleProvider {...props} metadata={{uiStyleSource:'managed',uiStyleDiagnostics:['No public global stylesheet is published.']}}><span>Ready</span></WorkspaceStyleProvider>);
  await waitFor(()=>expect([...document.head.querySelectorAll('style')].some(node=>node.textContent.includes('.global-test'))).toBe(false));
- expect(fetchAsset).not.toHaveBeenCalled();expect(readResource).toHaveBeenCalledTimes(1);
+ expect(fetchAsset).not.toHaveBeenCalled();expect(readResource).toHaveBeenCalledTimes(1);expect(themeProvider.mock.calls.at(-1)[0].fonts).toEqual([]);
 });

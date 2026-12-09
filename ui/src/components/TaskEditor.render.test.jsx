@@ -4,11 +4,15 @@ import React, {act} from 'react';
 import {createRoot} from 'react-dom/client';
 import {fireEvent} from '@testing-library/react';
 import {signal} from '@preact/signals-react';
+import {parse} from 'yaml';
+import toolbarSource from '../../../metadata/window/schedule/toolbar/setup.yaml?raw';
+import formSource from '../../../metadata/window/schedule/form.yaml?raw';
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import {ForgeThemeProvider, ForgeThemeBoundary} from 'forge/components';
 import {registerPack} from 'forge/packs/blueprint';
 import {TaskEditor} from './TaskEditor.jsx';
 import {scheduleService} from '../services/scheduleService';
+import {client} from '../services/agentlyClient';
 import {registerControlActions} from 'forge/core/ui/controlActions.js';
 import {publishWorkspaceMetadataSnapshot} from '../services/workspaceMetadata';
 let root, host, context, save, back, releaseOpener;
@@ -43,6 +47,7 @@ const render=async(value=metadata)=>act(async()=>root.render(<ForgeThemeProvider
 const button=name=>[...document.querySelectorAll('button')].find(node=>node.textContent===name||node.getAttribute('aria-label')===name);
 
 it('keeps the native pristine/busy guard and forwards the unchanged save context and field errors',async()=>{
+  context.signals.form.value = {...context.signals.form.value, id:'synthetic-task'};
   await render();
   expect(button('Save Task').disabled).toBe(true);
   await act(async()=>{context.signals.formStatus.value={dirty:true};});await render();
@@ -53,7 +58,7 @@ it('keeps the native pristine/busy guard and forwards the unchanged save context
   expect(document.querySelector('[aria-current="location"]').getAttribute('data-invalid')).toBe('true');
   expect(context.signals.form.value.name).toBe('Retained task draft');
   await act(async()=>{context.signals.control.value={loading:true};});await render();
-  expect(button('Save Task').disabled).toBe(true);expect(button('Close new task').disabled).toBe(true);
+  expect(button('Save Task').disabled).toBe(true);expect(button('Close edit task').disabled).toBe(true);
 });
 
 it('uses the existing cancel event/state and exposes all three sections with the original declared helper',async()=>{
@@ -226,4 +231,96 @@ it('retains native day-chip selection and the producer-generated summary', async
   expect(context.signals.form.value.scheduleSummary).not.toContain('Mon');
   expect(context.signals.form.value.name).toBe('Retained task draft');
   expect(save).not.toHaveBeenCalled();
+});
+
+it('sends an empty New Task to the existing scheduler validator and refocuses on each submit', async () => {
+  const schedulerWrite = vi.spyOn(client, 'upsertSchedules').mockRejectedValue(new Error('Unexpected fixture write'));
+  context.identity.dataSourceRef = 'schedules';
+  context.metadata.dataSource.schedules = {};
+  context.metadata.dataSource.agentsLov = {};
+  context.metadata.dataSource.modelsLov = {};
+  const originalLookup = context.lookupHandler;
+  context.lookupHandler = name => {
+    if (name.startsWith('schedule.')) return scheduleService[name.slice('schedule.'.length)];
+    if (name === 'dataSource.isFormNotDirty') return () => !context.signals.formStatus.peek().dirty;
+    if (name.startsWith('dataSource.')) return context.handlers.dataSource[name.slice('dataSource.'.length)];
+    return originalLookup(name);
+  };
+  context.handlers.dataSource.setFormData = ({values}) => {
+    context.signals.form.value = values;
+    context.signals.formStatus.value = {dirty:false};
+  };
+  context.signals.form.value = {scheduleEditorKind:'calendar', calendarTime:'09:00 AM', timezone:'UTC'};
+  await render({...metadata, toolbar:parse(toolbarSource), containers:parse(formSource)});
+
+  const saveButton = button('Save Task');
+  const taskForm = document.querySelector('form[aria-label="New Task"]');
+  const name = taskForm.querySelector('input[aria-label="Schedule Name"]');
+  expect(name).not.toBeNull();
+  expect(saveButton.disabled).toBe(false);
+  expect(saveButton.dataset.forgeVariant).toBe('primary');
+  expect(taskForm.querySelector('button.agently-task-save')).toBe(saveButton);
+  expect(taskForm.querySelector('[data-forge-part="validation-message"]')).toBeNull();
+
+  await act(async () => saveButton.click());
+  expect(context.signals.form.value.validationErrors).toMatchObject({
+    name:'Schedule Name is required', agentRef:'Agent is required',
+    taskPrompt:'Task Prompt or Task Prompt URI is required',
+  });
+  expect(taskForm.querySelector('[data-forge-part="validation-message"]').textContent).toBe('Schedule Name is required');
+  expect(document.activeElement).toBe(name);
+  expect(taskForm.querySelector('[aria-current="location"]').dataset.invalid).toBe('true');
+  expect(saveButton.disabled).toBe(false);
+  const validation = context.signals.form.value.validationErrors;
+
+  await act(async () => {saveButton.focus(); saveButton.click();});
+  expect(context.signals.form.value.validationErrors).toEqual(validation);
+  expect(document.activeElement).toBe(name);
+
+  await act(async () => {saveButton.focus(); taskForm.requestSubmit();});
+  expect(document.activeElement).toBe(name);
+  expect(context.signals.form.value.id).toBeUndefined();
+  expect(schedulerWrite).not.toHaveBeenCalled();
+});
+
+it('applies the authored Edit Task, busy and visibility guards to native form submit', async () => {
+  const toolbar = parse(toolbarSource);
+  const saveItem = toolbar.items.find(item => item.id === 'save');
+  saveItem.on[0].handler = 'existing.save';
+  saveItem.visibleWhen = {source:'authorization',field:'principal.roles',contains:'SYNTHETIC_WRITE'};
+  const rendered = {...metadata, toolbar};
+  const authorization = signal({principal:{roles:[]}});
+  context.signals.authorization = authorization;
+  context.signals.form.value = {...context.signals.form.value, id:'synthetic-task'};
+  await render(rendered);
+
+  const form = document.querySelector('form[aria-label="Edit Task"]');
+  const submit = () => act(async () => form.requestSubmit());
+  expect(button('Save Task')).toBeUndefined();
+  await submit();
+  expect(save).not.toHaveBeenCalled();
+
+  await act(async () => {authorization.value = {principal:{roles:['SYNTHETIC_WRITE']}};});
+  expect(button('Save Task').disabled).toBe(true);
+  await submit();
+  expect(save).not.toHaveBeenCalled();
+
+  await act(async () => {
+    context.signals.formStatus.value = {dirty:true};
+    context.signals.control.value = {loading:true};
+  });
+  expect(button('Save Task').disabled).toBe(true);
+  await submit();
+  expect(save).not.toHaveBeenCalled();
+
+  await act(async () => {context.signals.control.value = {inactive:true};});
+  expect(button('Save Task').disabled).toBe(true);
+  await submit();
+  expect(save).not.toHaveBeenCalled();
+
+  await act(async () => {context.signals.control.value = {};});
+  expect(button('Save Task').disabled).toBe(false);
+  await submit();
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(save.mock.calls[0][0].context).toBe(context);
 });

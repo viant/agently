@@ -6,9 +6,11 @@ import {FullScreenPattern} from 'forge/patterns';
 import TableToolbar from 'forge/components/table/basic/Toolbar.jsx';
 import {useToolbarControlEvents} from 'forge/hooks';
 import {registerContainerRenderer} from 'forge/core';
-import {invokeRegisteredControlAction} from 'forge/core/ui/controlActions.js';
+import {invokeRegisteredControlAction, isLiveControlVisible} from 'forge/core/ui/controlActions.js';
 import {getWorkspaceMetadataSnapshot, subscribeWorkspaceMetadata, resolveWorkspaceBranding} from '../services/workspaceMetadata';
 import {resolveBrandLogoSrc} from './menuBarHelpers';
+
+const saveSelector = '.agently-task-actions button.agently-task-save';
 
 const fieldsIn = container => [...(container.items || []), ...(container.containers || []).flatMap(fieldsIn)];
 const presentContainer = (container, errors) => ({
@@ -34,17 +36,23 @@ export function TaskEditor({container, context, isActive = true}) {
   const errors = form.validationErrors || {};
   const title = form.id ? 'Edit Task' : 'New Task';
   const titleId = useId();
-  const formRef = useRef(null), patternRef = useRef(null), previousErrors = useRef(0);
+  const formRef = useRef(null), patternRef = useRef(null);
+  const previousFocus = useRef({errorCount: 0, saveAttempts: 0});
   const [portalContainer, setPortalContainer] = useState(null);
+  const [saveAttempts, setSaveAttempts] = useState(0);
   const errorCount = Object.keys(errors).length;
   useLayoutEffect(() => {
-    if (open && errorCount > previousErrors.current) {
-      const first = formRef.current?.querySelector('[aria-invalid="true"]:not(:disabled)');
+    const previous = previousFocus.current;
+    if (open && errorCount && (errorCount > previous.errorCount || saveAttempts !== previous.saveAttempts)) {
+      const invalid = formRef.current?.querySelectorAll('[aria-invalid="true"]:not(:disabled):not([readonly])') || [];
+      const first = Array.from(invalid).find(field =>
+        field.getAttribute('aria-describedby')?.split(/\s+/).some(id =>
+          field.ownerDocument.getElementById(id)?.dataset.forgePart === 'validation-message'));
       const section = first?.closest('[data-fullscreen-section]');
       if (section) patternRef.current?.focusSection(section.dataset.fullscreenSection, first);
     }
-    previousErrors.current = open ? errorCount : 0;
-  }, [open, errorCount]);
+    previousFocus.current = {errorCount: open ? errorCount : 0, saveAttempts};
+  }, [open, errorCount, saveAttempts]);
   const busy = context.signals.control.value?.loading === true;
   const sections = (container.containers || []).map(section => ({
     id: section.id,
@@ -55,7 +63,13 @@ export function TaskEditor({container, context, isActive = true}) {
   const close = event => events.back?.events?.onClick?.(event);
   const submit = event => {
     event.preventDefault();
-    if (!busy && !events.save?.stateEvents?.onReadonly?.()) return events.save?.events?.onClick?.(event);
+    // Keep native form submission on the same visible, enabled toolbar action.
+    const button = formRef.current?.querySelector(saveSelector);
+    if (!busy && isLiveControlVisible(button)) button.click();
+  };
+  const handleSaveClick = event => {
+    const button = event.target.closest?.(saveSelector);
+    if (button && !button.disabled) setSaveAttempts(attempts => attempts + 1);
   };
   return <Dialog isOpen={open} className="forge-fullscreen-dialog agently-task-dialog" aria-labelledby={titleId}
     onClose={busy ? undefined : close} canEscapeKeyClose={!busy} canOutsideClickClose={false}
@@ -65,7 +79,7 @@ export function TaskEditor({container, context, isActive = true}) {
       <FullScreenPattern as="form" rootRef={formRef} ref={patternRef} title={title} titleId={titleId}
         aria-label={title} closeLabel={`Close ${title.toLowerCase()}`}
         brand={logo ? <img src={logo} alt={`${branding.appName} logo`}/> : null}
-        sections={sections} onClose={close} onSubmit={submit} closeDisabled={busy}
+        sections={sections} onClose={close} onSubmit={submit} onClickCapture={handleSaveClick} noValidate closeDisabled={busy}
         footer={<TableToolbar context={context} toolbarItems={items} className="agently-task-actions"/>}/>
       <div ref={setPortalContainer} data-fullscreen-portals/>
     </PortalProvider>

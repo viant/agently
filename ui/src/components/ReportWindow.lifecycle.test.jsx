@@ -11,6 +11,13 @@ import {runUICommand} from 'forge/core/ui/commands.js';
 import AppSectionContent from './AppSectionContent.jsx';
 import WorkspaceWindowContent from './WorkspaceWindowContent.jsx';
 import {waitForWorkspaceReady} from 'forge/core/ui/workspaceReady.js';
+// This suite isolates report admission and saved/draft state with the native
+// inline filter configuration. The wire suite exercises the real drawer,
+// menu controls and export requests; Forge owns drawer focus and close behavior.
+vi.mock('forge/components',async original=>{
+ const native=await original();
+ return {...native,ReportFilterBar:props=><native.ReportFilterBar {...props} placement="top"/>};
+});
 vi.mock('forge/components/dashboard/ReportRuntime.jsx',()=>({default:({reportSpec})=><output>{reportSpec.title}</output>}));
 afterEach(()=>{transport.current=null;cleanup();activeWindows.value=[];selectedTabId.value=null;selectedWindowId.value=null;vi.restoreAllMocks();vi.unstubAllGlobals();});
 it.each([false,true])('acknowledges hosted report metadata admission and denial (denied=%s)',async denied=>{
@@ -39,13 +46,13 @@ it('retains report output and draft filters across unrelated section rerenders',
  fireEvent.change(start,{target:{value:'2026-01-02'}});
  fireEvent.click(screen.getByRole('button',{name:'Apply filters'}));
  await screen.findByRole('heading',{name:'Executed example'});
- await waitFor(()=>expect(screen.getByRole('button',{name:'Export PDF'}).disabled).toBe(false));
+ await waitFor(()=>expect(screen.getByRole('button',{name:'Report actions'}).disabled).toBe(false));
  fireEvent.change(start,{target:{value:'2026-01-03'}});
  view.rerender(renderSection(2));
  expect(screen.getByLabelText('Period from')).toBe(start);
  expect(start.value).toBe('2026-01-03');
  expect(screen.getByRole('heading',{name:'Executed example'})).toBeTruthy();
- await waitFor(()=>expect(screen.getByRole('button',{name:'Export PDF'}).disabled).toBe(false));
+ await waitFor(()=>expect(screen.getByRole('button',{name:'Report actions'}).disabled).toBe(false));
  expect(services.reportStore.getReport).toHaveBeenCalledTimes(1);
  expect(services.reportStore.runReport).toHaveBeenCalledTimes(1);
 });
@@ -80,7 +87,7 @@ it('restores applied and draft filters from a workspace snapshot without rerunni
  expect(services.reportStore.getReport).toHaveBeenLastCalledWith(expect.objectContaining({windowInstance:{windowId:entry.windowId,conversationId:'example-conversation'}}));
  expect(services.reportStore.runReport).toHaveBeenCalledTimes(2);
  expect(await read()).toMatchObject({request:{parameters:{region:'applied'}},draftParameters:{region:'draft'},status:'idle',hasCompletedRun:false});
- expect(screen.getByRole('button',{name:'Export PDF'}).disabled).toBe(true);
+ expect(screen.getByRole('button',{name:'Report actions'}).disabled).toBe(true);
  fireEvent.click(screen.getByRole('button',{name:'Apply filters'}));
  await screen.findByRole('heading',{name:'Executed example'});
  expect(services.reportStore.runReport).toHaveBeenCalledTimes(3);
@@ -168,7 +175,7 @@ it.each([503,429,'network'])('keeps report state through unchanged layout and tr
  function Shell(){const [section,setSection]=React.useState(false),[entry,setEntry]=React.useState(null);return <SettingProvider services={services}><WorkspaceSidebar section="workspaces" destination='["example","summary"]' onSectionPresentationChange={setSection} onSectionWindow={value=>setEntry(value)}/>{section&&<AppSectionContent window={entry}/>}</SettingProvider>;}
  render(<Shell/>);
  const start=await screen.findByLabelText('Period from');fireEvent.change(start,{target:{value:'2026-01-02'}});fireEvent.click(screen.getByRole('button',{name:'Apply filters'}));
- await screen.findByRole('heading',{name:'Executed example'});await waitFor(()=>expect(screen.getByRole('button',{name:'Export PDF'}).disabled).toBe(false));
+ await screen.findByRole('heading',{name:'Executed example'});await waitFor(()=>expect(screen.getByRole('button',{name:'Report actions'}).disabled).toBe(false));
  fireEvent.change(start,{target:{value:'2026-01-03'}});
  await act(async()=>window.dispatchEvent(new Event('focus')));
  expect(screen.getByLabelText('Period from')).toBe(start);
@@ -181,7 +188,7 @@ it.each([503,429,'network'])('keeps report state through unchanged layout and tr
  await act(async()=>window.dispatchEvent(new Event('focus')));
  expect(screen.getByLabelText('Period from')).toBe(start);
  expect(screen.getByRole('heading',{name:'Executed example'})).toBeTruthy();
- expect(screen.getByRole('button',{name:'Export PDF'}).disabled).toBe(false);
+ expect(screen.getByRole('button',{name:'Report actions'}).disabled).toBe(false);
  expect(services.reportStore.getReport).toHaveBeenCalledTimes(1);
  expect(services.reportStore.runReport).toHaveBeenCalledTimes(1);
  expect(screen.queryByRole('alert')).toBeNull();
@@ -243,7 +250,9 @@ it('readmits a mounted report after credential reconnect without rerunning or re
  expect(start.value).toBe('2026-01-03');
  expect(getViewSignal(entry.windowId).peek().report.parameters.from).toBe('2026-01-02');
  expect(getViewSignal(entry.windowId).peek().report.draftParameters.from).toBe('2026-01-03');
- fireEvent.click(screen.getByRole('button',{name:'Export PDF'}));
+ fireEvent.click(screen.getByRole('button',{name:'Report actions'}));
+ fireEvent.mouseOver(screen.getByText('Export',{exact:true}));
+ fireEvent.click(await screen.findByLabelText('Export PDF'));
  await waitFor(()=>expect(services.reportExport.submitResource).toHaveBeenCalledTimes(1));
  expect(services.reportExport.submitResource.mock.calls[0][0].resolvedResource).toEqual(renewed);
  expect(services.reportExport.submitResource.mock.calls[0][0].parameters.from).toBe('2026-01-02');
