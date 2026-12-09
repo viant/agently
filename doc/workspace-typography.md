@@ -1013,6 +1013,11 @@ validation behavior.
 
 ### Hosted report controls and print preview
 
+The [embedded report composition](embedded-report.md) documents the local shared
+same-page viewer candidate, including native launch binding, ownership, loading,
+keyboard and responsive behavior. It reuses ReportWindow; it does not duplicate
+report admission, filters or export logic.
+
 ReportWindow composes the existing ReportFilterBar in the shared report toolbar.
 The native drawer and empty-state Filters action share one controlled open state;
 original draft, date validation, Apply/Reset callbacks, admission and execution

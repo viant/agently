@@ -17,7 +17,7 @@ export default function AppSectionContent({window: entry, title = 'Workspace', e
     {entry ? <WindowManager includeHosted workspaceRuntime={headerMount ? {
       tabMount:headerMount, tabListClassName:'app-shell-viewer-tabs', tabItemClassName:'app-shell-viewer-tab',
       renderTabLabel:window=><><Icon name="lucide:file-text"/><span {...typographyProps('label')}>{window.windowTitle || window.windowKey}</span></>,
-    } : {}} windowFilter={window => owned.has(window.windowId)}
+    } : {}} windowFilter={window => !window.windowScopeId && owned.has(window.windowId)}
       renderWindowContent={({window, defaultContent}) => isWorkspaceSettingsWindow(window) ? <WorkspaceSettingsDestination key={window.windowId}/> : isConversationAuditWindow(window)
         ? <ConversationAuditWindow key={window.windowId}/>
         : isReportWindow(window) ? <ReportWindow key={window.windowId} window={window}/> : defaultContent}/>

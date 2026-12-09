@@ -94,7 +94,7 @@ function reportParameterValue(raw, field) {
 
 // The shared report runtime owns execution, refinement and exports. The host
 // resolves the selected resource and collects its declared input parameters.
-export default function ReportWindow({window: entry}) {
+export default function ReportWindow({window: entry, onReopen = reopenReportWindow}) {
   const {services = {}} = useSetting();
   const store = services.reportStore;
   const [state, setState] = useState({});
@@ -203,7 +203,7 @@ export default function ReportWindow({window: entry}) {
   },[entry.windowId,identity,filterFingerprint]);
   useEffect(()=>()=>{const signal=entry.windowId&&findViewSignal(entry.windowId);if(signal?.peek()?.report?.resourceUri===resourceRef.uri){const next={...signal.peek()};delete next.report;signal.value=next;}},[entry.windowId,identity]);
   if (state.identity === bindingIdentity && state.error) return <Callout intent="danger" title="Report unavailable">{state.error.status === 409
-    ? <>This report revision changed. Reopen it in a new window to keep this window’s revision intact. <Button onClick={() => reopenReportWindow(entry)}>Reopen report</Button></>
+    ? <>This report revision changed. Reopen it in a new window to keep this window’s revision intact. <Button onClick={() => onReopen(entry)}>Reopen report</Button></>
     : <>{expectedProvider && [403,404,410].includes(state.error.status) ? 'This report is unavailable from its saved publisher.' : 'This report could not be loaded. Please try again.'} <Button onClick={() => setAttempt(value => value + 1)}>Retry</Button></>}</Callout>;
   if (state.identity !== bindingIdentity || !state.report) return <div className="forge-report-resource__opening" role="status" aria-label="Loading report"><div aria-hidden="true"><SoftSkeleton lines={1}/><SoftBlock height={40}/><SoftSkeleton lines={3}/><SoftBlock height={240}/></div></div>;
   if (state.reviewKeys?.length) {

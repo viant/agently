@@ -1680,7 +1680,7 @@ export default function Root() {
                 </>
               ) : (
                 <WindowManager
-                  windowFilter={entry => !belongsToAppSection(activeWindows.value, entry)}
+                  windowFilter={entry => !entry.windowScopeId && !belongsToAppSection(activeWindows.value, entry)}
                   isTabVisible={(windowEntry) => windowEntry?.region !== 'app.section' && String(windowEntry?.windowId || '').trim() !== MAIN_CHAT_WINDOW_ID}
                   renderWindowContent={({ window: windowEntry, defaultContent }) => (
                     isWorkspaceSettingsWindow(windowEntry) ? <WorkspaceSettingsDestination key={windowEntry.windowId}/> : String(windowEntry?.presentation || '').trim().toLowerCase() === 'conversationhistory'
