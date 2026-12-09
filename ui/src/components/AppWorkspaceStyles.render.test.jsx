@@ -16,6 +16,7 @@ vi.mock('forge/components',async importOriginal=>({
  SoftBlock:({height})=><div data-testid="soft-block" data-height={height}/>,
 }));
 import AppWorkspaceStyles from './AppWorkspaceStyles.jsx';
+import {useWorkspaceStyle} from './WorkspaceStyleProvider.jsx';
 import {publishWorkspaceMetadataSnapshot} from '../services/workspaceMetadata';
 import {getWorkspaceStyleManager,workspaceStyleAccountKey} from '../services/workspaceStyles';
 import {sdkBaseURL} from '../endpoint';
@@ -60,10 +61,18 @@ it('hides chrome during sign-in recovery without remounting or losing its draft'
  await act(async()=>m.resolve({...metadata}));
  expect(await screen.findByRole('textbox',{name:'Draft'})).toBe(input);expect(input.value).toBe('Keep this draft');
 });
-it('keeps the active theme and draft during a same-account credential renewal and style update', async () => {
+it('keeps the workspace brand, active theme and draft during a same-account credential renewal', async () => {
  const accountKey = workspaceStyleAccountKey(principal, sdkBaseURL);
- render(<AppWorkspaceStyles><input aria-label="Draft" /></AppWorkspaceStyles>);
+ const brandedMetadata = {...metadata, defaults: {appName: 'Example', appIconRef: '/workspace-logo.svg'}};
+ reads.metadata.mockResolvedValue(brandedMetadata);
+ function Brand() {
+   const {branding} = useWorkspaceStyle();
+   return <img alt={branding.appName} src={branding.appIconRef}/>;
+ }
+ render(<AppWorkspaceStyles><Brand/><input aria-label="Draft" /></AppWorkspaceStyles>);
  const draft = await screen.findByRole('textbox', {name: 'Draft'});
+ const brand = screen.getByRole('img', {name: 'Example'});
+ expect(brand.getAttribute('src')).toBe('/workspace-logo.svg');
  fireEvent.change(draft, {target: {value: 'Keep this draft'}});
  draft.focus();
  const activeStyle = document.querySelector('style[data-application-resource-style]');
@@ -72,11 +81,17 @@ it('keeps the active theme and draft during a same-account credential renewal an
  reads.metadata.mockReturnValue(nextMetadata.promise);
  reads.resource.mockReturnValue(nextStyle.promise);
 
- await act(async () => window.dispatchEvent(new CustomEvent('agently:authorized', {detail: {accountKey}})));
+ await act(async () => {
+   publishWorkspaceMetadataSnapshot(null);
+   window.dispatchEvent(new CustomEvent('agently:authorized', {detail: {accountKey}}));
+ });
+ expect(screen.getByRole('img', {name: 'Example'})).toBe(brand);
+ expect(brand.getAttribute('src')).toBe('/workspace-logo.svg');
  expect(screen.getByRole('textbox', {name: 'Draft'})).toBe(draft);
  expect(activeStyle.isConnected).toBe(true);
- await act(async () => nextMetadata.resolve({...metadata, globalStyle: {...globalStyle, styleRevision: 'two'}}));
+ await act(async () => nextMetadata.resolve({...brandedMetadata, appIconRef: '/updated-logo.svg', globalStyle: {...globalStyle, styleRevision: 'two'}}));
  await waitFor(() => expect(reads.resource).toHaveBeenCalledTimes(2));
+ expect(brand.getAttribute('src')).toBe('/updated-logo.svg');
  expect(screen.getByRole('textbox', {name: 'Draft'})).toBe(draft);
  expect(screen.queryByRole('status', {name: /loading the platform|applying appearance/i})).toBeNull();
  expect(activeStyle.isConnected).toBe(true);

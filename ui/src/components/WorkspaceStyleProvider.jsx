@@ -1,6 +1,7 @@
 import React, {createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {ForgeThemeProvider} from 'forge/components';
 import {applyApplicationThemeBoundary, clearApplicationThemeBoundary, getWorkspaceStyleManager} from '../services/workspaceStyles';
+import {resolveWorkspaceBranding} from '../services/workspaceMetadata';
 
 const WorkspaceStyleContext = createContext(null);
 export const useWorkspaceStyle = () => useContext(WorkspaceStyleContext);
@@ -20,6 +21,7 @@ export default function WorkspaceStyleProvider({metadata, accountKey = '', works
   const completed = sameScope && settled.metadata === metadata;
   const ready = sameScope && (settled.themed ? !!state.catalog : completed && !settled.error);
   const appearance = {ready, error: completed ? settled.error : null};
+  const branding = resolveWorkspaceBranding(metadata);
   useEffect(() => { manager.retain(); return () => manager.release(); }, [manager]);
   useEffect(() => {
     if (fetchAsset) manager.fetchAsset = fetchAsset;
@@ -45,7 +47,7 @@ export default function WorkspaceStyleProvider({metadata, accountKey = '', works
     applyApplicationThemeBoundary(root, state);
     return () => clearApplicationThemeBoundary(root);
   }, [state.themeId, state.mode, state.componentSystem]);
-  return <WorkspaceStyleContext.Provider value={{state, manager, refresh: onRefresh, ...appearance}}><ForgeThemeProvider themeId={state.themeId} mode={state.mode} componentSystem={state.componentSystem} fonts={state.fonts}>
+  return <WorkspaceStyleContext.Provider value={{state, manager, branding, refresh: onRefresh, ...appearance}}><ForgeThemeProvider themeId={state.themeId} mode={state.mode} componentSystem={state.componentSystem} fonts={state.fonts}>
     {typeof children === 'function' ? children(state, manager, appearance) : children}
   </ForgeThemeProvider></WorkspaceStyleContext.Provider>;
 }

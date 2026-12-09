@@ -48,18 +48,6 @@ vi.mock('../services/agentlyClient', () => ({
   }
 }));
 
-vi.mock('../services/workspaceMetadata', () => ({
-  getWorkspaceMetadataSnapshot: vi.fn().mockReturnValue(null),
-  resolveWorkspaceBranding: vi.fn((payload, {
-    fallbackName = 'Agently',
-    fallbackIconRef = 'builtin:viant',
-  } = {}) => ({
-    appName: String(payload?.appName || payload?.defaults?.appName || '').trim() || fallbackName,
-    appIconRef: String(payload?.appIconRef || payload?.defaults?.appIconRef || '').trim() || fallbackIconRef,
-  })),
-  subscribeWorkspaceMetadata: vi.fn(() => () => {}),
-}));
-
 vi.mock('../viant-logo.png', () => ({
   default: 'logo.png'
 }));
