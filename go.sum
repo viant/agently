@@ -1245,6 +1245,7 @@ github.com/viant/authz v0.1.2-0.20261112184253-02e92dcfc66b h1:YwG7D7z3wWi+pHAtG
 github.com/viant/authz v0.1.2-0.20261112184253-02e92dcfc66b/go.mod h1:iazfsC9LZkGsbZY2o/9Aq3p8eHaD09tWudyRN5vQ9eI=
 github.com/viant/bigquery v0.5.4 h1:bkku65OZnqQ+KgNddjvedS6XFbRe8iQmhwaWqzSyxGI=
 github.com/viant/bigquery v0.5.4/go.mod h1:L5VHC9DEQ1ZlR1yaSbCqnKf6GXz355EGBIbP+wx+wTk=
+github.com/viant/bigquery v0.5.5-0.20261112202235-311cfdbb627f h1:fa2TZHea3yHl1bBwFv7tYkV1hyMJ86nEp8jNsG+a+HQ=
 github.com/viant/bigquery v0.5.5-0.20261112202235-311cfdbb627f/go.mod h1:L5VHC9DEQ1ZlR1yaSbCqnKf6GXz355EGBIbP+wx+wTk=
 github.com/viant/bindly v0.4.1 h1:sLntgkHQ3hzFbpfshOkVIjXOJ3q+W+2esmpqUOv7Z3I=
 github.com/viant/bindly v0.4.1/go.mod h1:2S+CsLqdGI1+s7BSuEWx/+ew8p+/Ax7Xi3HKGiE3/O8=
