@@ -14,6 +14,7 @@ import {
   extractToolApprovalMeta,
   extractPlannerElicitationMeta,
   isInlineQuestion,
+  isPendingOrdinaryQuestion,
   prepareRequestedSchema,
   resolveElicitationTarget,
   resolveElicitationSubmitAction,
@@ -51,10 +52,10 @@ export function ConversationQuestions({context, conversationId}) {
     pending={item} index={index} total={items.length} appearance="document" inline/>);
 }
 
-export default function ElicitationOverlay({ context, appearance, inlineConversationId = '' }) {
+export default function ElicitationOverlay({ context, appearance }) {
   const pendingItems = usePendingQuestions();
   const visibleItems = pendingItems.filter((item) => {
-    if (appearance === 'document' && isInlineQuestion(item, inlineConversationId)) return false;
+    if (appearance === 'document' && isPendingOrdinaryQuestion(item)) return false;
     const schema = item?.requestedSchema || null;
     const url = item?.url || '';
     const mode = item?.mode || '';

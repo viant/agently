@@ -177,11 +177,14 @@ export default function ChatFeedFromChatStore({ conversationId, rowsOverride, co
   }), []);
   const subscribed = useChatProjection(conversationId);
   const projectedRows = rowsOverride !== undefined ? rowsOverride : subscribed;
-  const rows = React.useMemo(() => viewContext?.presentation === 'document' && viewContext?.reportsInWorkspace && Array.isArray(projectedRows)
-    ? documentChatRows(projectedRows) : projectedRows, [projectedRows, viewContext?.presentation, viewContext?.reportsInWorkspace]);
-  const awaitingQuestion = pendingQuestions.some(item => isInlineQuestion(item, viewContext?.inlineQuestionConversationId));
+  const rows = React.useMemo(() => {
+    if (!Array.isArray(projectedRows)) return [];
+    return viewContext?.presentation === 'document' && viewContext?.reportsInWorkspace ? documentChatRows(projectedRows) : projectedRows;
+  }, [projectedRows, viewContext?.presentation, viewContext?.reportsInWorkspace]);
+  const awaitingQuestion = viewContext?.inlineQuestionConversationId === conversationId
+    && pendingQuestions.some(item => isInlineQuestion(item, conversationId));
   const feedRef = React.useRef(null);
-  const hasRows = Array.isArray(rows) && rows.length > 0;
+  const hasRows = rows.length > 0;
   React.useEffect(() => {
     if (!hasRows || !conversationId) return undefined;
     const feed = feedRef.current;
@@ -214,7 +217,7 @@ export default function ChatFeedFromChatStore({ conversationId, rowsOverride, co
     } catch (_) {}
   }, [conversationId, rows]);
 
-  if (!Array.isArray(rows) || rows.length === 0) {
+  if (!hasRows && !awaitingQuestion) {
     if (!showStarterTasks) return null;
     return (
       <div className="app-chat-feed" data-source="chatStore">
@@ -334,7 +337,7 @@ export default function ChatFeedFromChatStore({ conversationId, rowsOverride, co
           ...appRows,
         ];
       })}
-      {viewContext?.inlineQuestionConversationId === conversationId && <ConversationQuestions context={context} conversationId={conversationId}/>}
+      {awaitingQuestion && <ConversationQuestions context={context} conversationId={conversationId}/>}
       <BrowserAppFeed conversationId={conversationId} />
     </div>
   );
