@@ -87,3 +87,16 @@ it('renders personal tiles from prepared menu entries and delegates exact launch
  fireEvent.click(screen.getByRole('button',{name:'Manage Workspace'}));
  expect(onManage).toHaveBeenCalledTimes(1);
 });
+
+
+it('uses the supplied Overview composition without replacing destinations, failures or the personal shortcut API',async()=>{
+ const view=render(<AppSectionContent title="Overview" content={<h1>Sample dashboard</h1>}/>);
+ expect(screen.getByRole('heading',{name:'Sample dashboard'})).toBeTruthy();
+ view.rerender(<AppSectionContent title="Overview" error="This destination is unavailable." content={<h1>Sample dashboard</h1>}/>);
+ expect(screen.queryByRole('heading',{name:'Sample dashboard'})).toBeNull();
+ expect(screen.getByText('This destination is unavailable.')).toBeTruthy();
+ let entry;await act(async()=>{entry=addWindow('Records',null,'records','',true,{}, {region:'app.section'});});
+ view.rerender(<AppSectionContent window={entry} content={<h1>Sample dashboard</h1>}/>);
+ expect(await screen.findByText('records content')).toBeTruthy();
+ expect(screen.queryByRole('heading',{name:'Sample dashboard'})).toBeNull();
+});

@@ -1,3 +1,5 @@
+import {ForgeThemeBoundary} from 'forge/components';
+import {SampleDashboard} from 'forge/patterns';
 import {usesSharedDesignSystem} from 'forge/utils/componentSystem';
 import {resolveWorkspaceWindowTitle} from '../services/workspaceWindowTitle.js';
 import SplitShellFloatingWindows from './SplitShellFloatingWindows.jsx';
@@ -690,7 +692,8 @@ export default function Root() {
   const currentSectionView = sectionView?.section === appSection && sectionView?.destination === sectionDestination ? sectionView : null;
   const sectionWindow = activeWindows.value.find(entry => entry.windowId === currentSectionView?.windowId);
   const showAppSection = sectionNavigation && appSection !== 'chat' || !!currentSectionView?.overview;
-  const appSectionTitle = appSection === 'workspaces' ? 'Workspaces'
+  const workspaceOverview = sectionNavigation && appSection === 'workspaces' && !sectionDestination;
+  const appSectionTitle = appSection === 'workspaces' ? (workspaceOverview ? 'Overview' : 'Workspaces')
     : layoutTopbarActions.find(entry => `action:${entry.id}` === appSection)?.title || 'Workspace';
   const selectedWindowForTitle = attachResolvedMetrics(selectedWindow);
   const mainChatWindow = useMemo(
@@ -1609,7 +1612,8 @@ export default function Root() {
             />
           ) : null}
           <main className={`app-chat-pane${showChatChrome ? ' is-chat-main-window' : ''}`} inert={!fixedNavigation && sectionNavigation && isCompactShell && isSidebarOpen ? '' : undefined}>
-            {showAppSection ? <AppSectionContent headerMount={viewerHeaderMount} window={sectionWindow} title={currentSectionView?.overview ? currentSectionView.overview.title || 'My workspace' : appSectionTitle} error={currentSectionView?.error} overview={currentSectionView?.overview}/> : null}
+            {showAppSection ? <AppSectionContent headerMount={viewerHeaderMount} window={sectionWindow} title={workspaceOverview ? 'Overview' : currentSectionView?.overview ? currentSectionView.overview.title || 'My workspace' : appSectionTitle} error={currentSectionView?.error} overview={currentSectionView?.overview}
+              content={workspaceOverview ? <ForgeThemeBoundary presentation="document" windowKey="workspace-overview"><SampleDashboard/></ForgeThemeBoundary> : undefined}/> : null}
             {backendSelection.visited.map(connection => (
               <div key={connection.id} style={{ display: !showAppSection && backendSelection.selectedId === connection.id ? 'flex' : 'none', flex: 1, minHeight: 0, flexDirection: 'column' }}>
                 <AgUiRemoteConversation connection={connection} active={backendSelection.selectedId === connection.id} />

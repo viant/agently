@@ -1032,3 +1032,18 @@ Replacing or withdrawing the global resource replaces or clears these fonts with
 the original style lifecycle. No additional font request is introduced. CSV keeps
 the selected table, hosted XLSX keeps the full workbook, and PDF and Print Preview
 keep the complete report; existing table-only XLSX callers remain unchanged.
+
+
+## Workspace Overview sample dashboard
+
+The existing Workspaces route without a destination renders Forge's
+`SampleDashboard` from `forge/patterns` in the document theme boundary. The
+first-rail Workspaces action and second-rail Overview retain their native route,
+history, drawer and current-destination behavior. Named destinations keep their
+native WindowManager tree; errors retain their native recovery content.
+
+This is explicitly the Sample campaign portfolio: invented data and sample
+review actions remain labeled. The host supplies no business schema, query,
+permission rule or fake live-data binding. Real data adoption is a separate
+producer-owned change. The component and its catalog example share one
+implementation and semantic appearance roles across themes.

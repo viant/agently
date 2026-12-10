@@ -10,7 +10,7 @@ import ConversationAuditWindow, {isConversationAuditWindow} from './Conversation
 
 // App destinations share the visible section pane. Conversation-owned outputs
 // keep their separate retained viewer and do not select the primary route.
-export default function AppSectionContent({window: entry, title = 'Workspace', error = '', headerMount, overview}) {
+export default function AppSectionContent({window: entry, title = 'Workspace', error = '', headerMount, overview, content}) {
   useSignals();
   const owned = sectionWindowIds(activeWindows.value, entry?.windowId);
   return <section className="app-section-page" data-agently-presentation="legacy" aria-label={title}>
@@ -21,7 +21,7 @@ export default function AppSectionContent({window: entry, title = 'Workspace', e
       renderWindowContent={({window, defaultContent}) => isWorkspaceSettingsWindow(window) ? <WorkspaceSettingsDestination key={window.windowId}/> : isConversationAuditWindow(window)
         ? <ConversationAuditWindow key={window.windowId}/>
         : isReportWindow(window) ? <ReportWindow key={window.windowId} window={window}/> : defaultContent}/>
-      : overview ? <PersonalWorkspaceTiles title={overview.title} groups={overview.groups} onSelect={overview.onSelect} onManage={overview.onManage}/> : <div className="app-section-empty">
+      : content && !error ? content : overview ? <PersonalWorkspaceTiles title={overview.title} groups={overview.groups} onSelect={overview.onSelect} onManage={overview.onManage}/> : <div className="app-section-empty">
         <EmptyState
           tone={error ? 'danger' : 'muted'}
           icon={error ? 'lucide:circle-alert' : 'lucide:layout-grid'}
