@@ -87,7 +87,7 @@ export default function AppWorkspaceStyles({children}) {
       return <>
         {pending && (failure ? <ApplicationRecovery error={failure}/> :
           <WorkspaceAppearanceLoading
-            statusText={appearanceStage ? 'Applying appearance…' : 'Loading the platform…'}
+            statusText="Loading your workspace…"
             progress={appearanceStage ? 0.78 : 0.32}
           />)}
         {/* Keep routes mounted so native auth discovery and callbacks can run. */}

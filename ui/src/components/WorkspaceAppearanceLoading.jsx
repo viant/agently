@@ -10,7 +10,7 @@ function clampProgress(value) {
 
 /** Quiet brand gate while workspace appearance installs. Follows system light/dark. */
 export default function WorkspaceAppearanceLoading({
-  statusText = 'Loading the platform…',
+  statusText = 'Loading your workspace…',
   progress = 0.28,
 }) {
   const target = clampProgress(progress);

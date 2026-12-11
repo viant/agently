@@ -939,6 +939,8 @@ permission check or focus mechanism is added.
 
 ### Appearance before application chrome
 
+The startup screen keeps one message, "Loading your workspace…", during metadata and appearance loading; its existing stage progress is unchanged. The light-mode shimmer uses the existing secondary and primary text colors for readable contrast, retaining its timing and reduced-motion treatment. Access-page actions use plain text labels; the sign-in action is "Sign in" for every provider, while provider discovery and the existing authentication callback stay unchanged.
+
 Agently's existing workspace style provider completes its metadata and Global CSS
 load before exposing the interactive application. Its readiness follows the
 existing load promises, including stylesheet preparation and theme selection;
@@ -1047,3 +1049,11 @@ review actions remain labeled. The host supplies no business schema, query,
 permission rule or fake live-data binding. Real data adoption is a separate
 producer-owned change. The component and its catalog example share one
 implementation and semantic appearance roles across themes.
+
+
+The signed-out `WorkspaceAccessPage` now supplies its existing logo, startup
+appearance and authentication callbacks to Forge’s shared `AccessPage`.
+Forge owns the responsive entry geometry, typography roles and feedback anatomy;
+the native `WorkspaceStyleProvider` still owns the application boundary, and the
+host still owns OAuth, session decisions and navigation. The existing inline
+checking-authentication compatibility view is unchanged by this extraction.

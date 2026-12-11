@@ -2,7 +2,7 @@
 .app-workspace-appearance-loading {
   --eclipse-surface: #f7faff; /* surface-canvas / blue-25 */
   --eclipse-ink: #1b212b; /* text-primary / neutral-950 */
-  --eclipse-muted: #838ea6; /* text-tertiary / neutral-500 */
+  --eclipse-muted: #4a5671; /* text-secondary / neutral-700 */
   --eclipse-brand: #ae0020; /* danger / crimson-700 */
   --eclipse-fill: 0.28;
   color-scheme: light dark;
@@ -74,7 +74,7 @@
     100deg,
     var(--eclipse-muted) 0%,
     var(--eclipse-muted) 36%,
-    color-mix(in srgb, var(--eclipse-ink) 72%, #fff) 50%,
+    var(--eclipse-ink) 50%,
     var(--eclipse-muted) 64%,
     var(--eclipse-muted) 100%
   );

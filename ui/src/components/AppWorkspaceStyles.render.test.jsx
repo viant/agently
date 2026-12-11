@@ -39,15 +39,15 @@ it('keeps app chrome inaccessible until metadata, Global CSS and the saved mode 
  localStorage.setItem(`agently.theme.v1:${JSON.stringify([account,'workspace'])}`,JSON.stringify({themeId:'design-system-2',modePreference:'dark'}));
  render(<AppWorkspaceStyles><button>App action</button></AppWorkspaceStyles>);
  expect(screen.queryByRole('button',{name:'App action'})).toBeNull();
- expect(screen.getByRole('status',{name:/Loading the platform/i})).toBeTruthy();
+ expect(screen.getByRole('status',{name:/Loading your workspace/i})).toBeTruthy();
  expect(screen.queryByText('Eclipse')).toBeNull();
- expect(screen.getByText(/Loading the platform/i)).toBeTruthy();
+ expect(screen.getByText(/Loading your workspace/i)).toBeTruthy();
  await act(async()=>m.resolve(metadata));await waitFor(()=>expect(reads.resource).toHaveBeenCalled());
  expect(screen.queryByRole('button',{name:'App action'})).toBeNull();
- expect(screen.getByText(/Applying appearance/i)).toBeTruthy();
+ expect(screen.getByText(/Loading your workspace/i)).toBeTruthy();
  await act(async()=>r.resolve(response()));
  expect(await screen.findByRole('button',{name:'App action'})).toBeTruthy();
- expect(screen.queryByRole('status',{name:/Loading the platform|Applying appearance/i})).toBeNull();
+ expect(screen.queryByRole('status',{name:/Loading your workspace/i})).toBeNull();
  expect(document.documentElement.getAttribute('data-agently-theme')).toBe('design-system-2');
  expect(document.documentElement.getAttribute('data-agently-color-mode')).toBe('dark');
  expect(document.querySelector('style[data-application-resource-style]').textContent).toContain('.startup-proof');
@@ -146,7 +146,7 @@ it('hides app chrome if its active theme catalog is withdrawn',async()=>{
  expect(await screen.findByRole('button',{name:'App action'})).toBeTruthy();
  await act(async()=>getWorkspaceStyleManager().clearApplicationStyles());
  expect(screen.queryByRole('button',{name:'App action'})).toBeNull();
- expect(screen.getByRole('status',{name:/Loading the platform|Applying appearance/i})).toBeTruthy();
+ expect(screen.getByRole('status',{name:/Loading your workspace/i})).toBeTruthy();
  expect(screen.queryByText('Eclipse')).toBeNull();
 });
 it('offers metadata failure recovery rather than an endless loading screen',async()=>{
