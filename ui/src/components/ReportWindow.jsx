@@ -7,7 +7,7 @@ import {ReportResourceRuntime, ReportFilterBar, SoftSkeleton, SoftBlock} from 'f
 import {ForgeThemeBoundary} from 'forge/components/ThemeBoundary.jsx';
 import {resolveHostedExecuteOnOpenHostAction} from 'forge/components/dashboard/reportBuilderHooks.js';
 import {reportRestoreSnapshotKey} from 'forge/components/dashboard/reportBuilderFrozenRestore.js';
-import {normalizeReportDatePresets,useReportDatePresetDraft} from 'forge/reporting';
+import {normalizeReportDatePresets,useReportDatePresetDraft,resolveReportSectionSelection,scopeReportSectionFilters} from 'forge/reporting';
 import {initializeReportFilterParameters, applyReportFilterParameters} from '../services/reportFilterParameters';
 import {createReportChoiceLoader} from '../services/reportChoiceService';
 import PersonalReportOrigin from './PersonalReportOrigin';
@@ -56,8 +56,8 @@ function reportFilterDeclaration(report,fields=reportParameterFields(report)) {
  return JSON.parse(JSON.stringify({predicates:report?.resourceDefinition?.builderDefinition?.reportBuilder?.predicates || [],fields}));
 }
 
-function additionalLaunchInputs(parameters, fields) {
-  const declared = new Set(['executeOnOpen']);
+function additionalLaunchInputs(parameters, fields, selectionParameter) {
+  const declared = new Set(['executeOnOpen',selectionParameter]);
   for (const field of fields) {
     declared.add(field.id);
     if (field.kind === 'dateRange') {
@@ -114,13 +114,25 @@ export default function ReportWindow({window: entry, onReopen = reopenReportWind
     if (!report || report.resourceUri !== resourceRef.uri || !inputs(report.parameters) || !inputs(report.draftParameters)) return null;
     return {parameterIdentity,parameters:report.parameters,draftParameters:report.draftParameters,filterDeclaration:report.filterDeclaration,filterFingerprint:report.filterFingerprint};
   });
+  const definition=state.report?.resourceDefinition;
+  const selectionParameter=definition?.metadata?.sectionSelection?.parameter;
+  const scoped=useMemo(()=>{
+    try {
+      const sectionId=resolveReportSectionSelection(definition,entry.parameters);
+      if (!sectionId) return {report:state.report,fields:state.declaredFields};
+      const report={...state.report,resourceDefinition:scopeReportSectionFilters(definition,sectionId)};
+      return {report,fields:reportParameterFields(report)};
+    } catch(error) {return {error};}
+  },[state.report,state.declaredFields,entry.parameters]);
+  const sameSelection=!selectionParameter || [restoredView?.parameters,restoredView?.draftParameters]
+    .every(values=>values?.[selectionParameter]===entry.parameters?.[selectionParameter]);
   const filterDeclaration=state.filterDeclaration;
   const filterFingerprint=state.filterFingerprint;
   const restoreCompatible = state.identity !== bindingIdentity || !state.report
     || (restoredView?.filterFingerprint ? restoredView.filterFingerprint===filterFingerprint
       : restoredView?.filterDeclaration ? isEqual(restoredView.filterDeclaration,filterDeclaration)
       : !restoredView?.reopen && state.report.resource?.kind !== 'working');
-  const restored = (historicalReplay || restoredView?.reopen) && restoredView?.parameterIdentity === parameterIdentity && restoreCompatible ? restoredView : null;
+  const restored = (historicalReplay || restoredView?.reopen) && restoredView?.parameterIdentity === parameterIdentity && restoreCompatible && sameSelection ? restoredView : null;
   // A mounted window can receive new launch inputs. Retire its replay seed
   // after the first scope change so returning to old inputs cannot reuse it.
   useEffect(() => {
@@ -160,7 +172,7 @@ export default function ReportWindow({window: entry, onReopen = reopenReportWind
       boundTransport.current = admittedTransport;
       const firstShortcutOpen = previousReport?.resourceUri === resourceRef.uri && previousReport.shortcutInputsPending && !previousFingerprint;
       const reviewKeys = firstShortcutOpen || previousFingerprint && previousFingerprint !== filterFingerprint
-        ? additionalLaunchInputs(entry.parameters, declaredFields) : [];
+        ? additionalLaunchInputs(entry.parameters, declaredFields, report.resourceDefinition?.metadata?.sectionSelection?.parameter) : [];
       setState({report, declaredFields, filterDeclaration, filterFingerprint, reviewKeys, identity:bindingIdentity});
     }).catch(error => { if (active) setState({error, identity:bindingIdentity}); });
     return () => { active = false; };
@@ -191,9 +203,9 @@ export default function ReportWindow({window: entry, onReopen = reopenReportWind
   },[state.report,state.identity,bindingIdentity,store]);
   useEffect(() => {
     if (state.identity !== bindingIdentity) return;
-    if (state.error) setWorkspaceLifecycle(entry.windowId, 'failed');
+    if (state.error || scoped.error) setWorkspaceLifecycle(entry.windowId, 'failed');
     else if (state.report) setWorkspaceLifecycle(entry.windowId, 'ready');
-  }, [entry.windowId, bindingIdentity, state]);
+  }, [entry.windowId, bindingIdentity, state,scoped.error]);
   const publishReportView=useCallback(value=>{
     if(!entry.windowId)return;
     const signal=getViewSignal(entry.windowId),previous=signal.peek() || {};
@@ -206,6 +218,7 @@ export default function ReportWindow({window: entry, onReopen = reopenReportWind
     ? <>This report revision changed. Reopen it in a new window to keep this window’s revision intact. <Button onClick={() => onReopen(entry)}>Reopen report</Button></>
     : <>{expectedProvider && [403,404,410].includes(state.error.status) ? 'This report is unavailable from its saved publisher.' : 'This report could not be loaded. Please try again.'} <Button onClick={() => setAttempt(value => value + 1)}>Retry</Button></>}</Callout>;
   if (state.identity !== bindingIdentity || !state.report) return <div className="forge-report-resource__opening" role="status" aria-label="Loading report"><div aria-hidden="true"><SoftSkeleton lines={1}/><SoftBlock height={40}/><SoftSkeleton lines={3}/><SoftBlock height={240}/></div></div>;
+  if (scoped.error) return <Callout intent="danger" role="alert" title="Report unavailable">{scoped.error.message}</Callout>;
   if (state.reviewKeys?.length) {
     return <SavedFilterReview key={parameterIdentity} keys={state.reviewKeys} onContinue={removed => {
       const parameters={...entry.parameters};
@@ -219,8 +232,8 @@ export default function ReportWindow({window: entry, onReopen = reopenReportWind
   const effectiveEntry = state.reviewedFrom === launchIdentity ? {...entry,parameters:state.reviewedParameters} : entry;
   // Seed the calendar draft only after authorization, with the full inputs for
   // this scope. Parameter changes do not require another definition read.
-  return <AdmittedReportWindow key={parameterIdentity} entry={effectiveEntry} report={state.report} services={services}
-    restored={restored} historicalReplay={historicalReplay} publishReportView={publishReportView} declaredFields={state.declaredFields}/>;
+  return <AdmittedReportWindow key={parameterIdentity} entry={effectiveEntry} report={scoped.report} services={services}
+    restored={restored} historicalReplay={historicalReplay} publishReportView={publishReportView} declaredFields={scoped.fields}/>;
 }
 
 function AdmittedReportWindow({entry, report, services, restored, historicalReplay, publishReportView, declaredFields}) {

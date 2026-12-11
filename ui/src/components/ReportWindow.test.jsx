@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react';
+import {getViewSignal} from 'forge/core';
 import {afterEach, expect, it, vi} from 'vitest';
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 
@@ -232,4 +233,20 @@ it('rebinds a mounted report after a transport restart without losing edits or r
   fireEvent(window,new CustomEvent('forge:retry-window-metadata',{detail:{reason:'transport-ready'}}));
   expect(services.reportStore.getReport).toHaveBeenCalledTimes(2);
   view.unmount();
+});
+
+it.each([[true,undefined],[undefined,true]])('keeps live and explicit sample replay drafts separate',async(launch,saved)=>{
+ const resource={...pin,kind:'published'};
+ const definition={metadata:{sectionSelection:{parameter:'sample',value:true,sectionId:'summary'}},reportDocument:{blocks:[
+  {kind:'tabGroupBlock',sectionIds:['summary','detail'],includeUnlistedSections:false},
+  {id:'summary',kind:'sectionBlock',blockIds:['summaryFilter']},{id:'summaryFilter',kind:'filterBarBlock',paramIds:['region']},
+  {id:'detail',kind:'sectionBlock',blockIds:['detailFilter']},{id:'detailFilter',kind:'filterBarBlock',paramIds:[]},
+ ]},builderDefinition:{reportBuilder:{predicates:[{id:'region',label:'Region',kind:'number'}]}}};
+ services.reportStore.getReport.mockResolvedValue({resource,resourceDefinition:definition});
+ const windowId='historical-scope-'+String(launch),params={region:7,...(launch&&{sample:true})};
+ const previous={region:88,...(saved&&{sample:true})};
+ getViewSignal(windowId).value={report:{resourceUri:pin.uri,parameters:previous,draftParameters:previous}};
+ render(<ReportWindow window={{windowId,windowKey:pin.uri,parameters:params,hostOpenState:'historical_replay'}}/>);
+ expect((await screen.findByLabelText('Region')).value).toBe('7');
+ expect(runtime.mock.calls.at(-1)[0].container.parameters.prefill).toEqual(params);
 });

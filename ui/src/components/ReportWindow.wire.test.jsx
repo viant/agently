@@ -241,3 +241,47 @@ it.each([true, false])('searches a declared lookup and submits its scalar ID (re
   fireEvent.click(screen.getByRole('button',{name:'Clear Place'}));
   expect(screen.getByRole('button',{name:'Apply filters'}).disabled).toBe(required);
 });
+
+it('uses the presented section for filters, choice reads and the requested report while preserving ordinary scope',async()=>{
+ const pin={providerIdentity:'example',uri:'report://example/readings',kind:'published',contentFingerprint:'definition',authorityBinding:'owner'};
+ const definition={
+  metadata:{sectionSelection:{parameter:'sample',value:true,sectionId:'current'}},
+  dataSources:{places:{}},reportDocument:{blocks:[
+   {id:'tabs',kind:'tabGroupBlock',sectionIds:['current','detail'],includeUnlistedSections:false},
+   {id:'current',kind:'sectionBlock',blockIds:['currentControls']},{id:'currentControls',kind:'filterBarBlock',paramIds:['place']},
+   {id:'detail',kind:'sectionBlock',blockIds:['detailControls']},{id:'detailControls',kind:'filterBarBlock',paramIds:['detail']},
+  ]},
+  builderDefinition:{reportBuilder:{predicates:[
+   {id:'place',label:'Place',kind:'number',lookup:{dataSource:'places',queryInput:'query',valueField:'id',display:'name',inputs:[{name:'sample'},{name:'region'}]}},
+   {id:'detail',label:'Detail',kind:'number',required:true},
+  ]}},
+ };
+ const reads=[],runs=[],searches=[];
+ vi.stubGlobal('fetch',async(url,init)=>{
+  const args=JSON.parse(init.body);
+  if(url.includes('/datasources/places/fetch')){
+   searches.push(args);return new Response(JSON.stringify({rows:[{id:42,name:'Valley district'}],dataInfo:{recordCount:1}}));
+  }
+  if(url.includes('get_report'))reads.push(args);
+  if(url.includes('run_report'))runs.push(args.parameters);
+  const body=url.includes('get_report')?{resource:pin,resourceDefinition:definition}:{resource:pin,reportSpec:{title:'Admitted readings'},reportFill:{},reportPrint:{}};
+  return new Response(JSON.stringify({result:JSON.stringify(body)}),{headers:{'content-type':'application/json'}});
+ });
+ hostServices={reportStore:{getReport,runReport}};
+ const entry={windowKey:pin.uri,parameters:{region:3}};
+ const view=render(<ReportWindow window={entry}/>);
+ expect(await screen.findByLabelText('Detail')).toBeTruthy();
+ expect(screen.getByRole('button',{name:'Apply filters'}).disabled).toBe(true);
+ view.rerender(<ReportWindow window={{...entry,parameters:{region:3,sample:true}}}/>);
+ expect(screen.queryByLabelText('Detail')).toBeNull();
+ fireEvent.click(await screen.findByRole('button',{name:'Choose Place'}));
+ fireEvent.click(await screen.findByRole('button',{name:'Select Valley district'}));
+ expect(searches.at(-1)).toMatchObject({owner:{uri:pin.uri},inputs:{sample:true,region:3}});
+ fireEvent.click(screen.getByRole('button',{name:'Apply filters'}));
+ await waitFor(()=>expect(runs).toEqual([{region:3,sample:true,place:42}]));
+ view.rerender(<ReportWindow window={entry}/>);
+ fireEvent.change(await screen.findByLabelText('Detail'),{target:{value:'6'}});
+ fireEvent.click(screen.getByRole('button',{name:'Apply filters'}));
+ await waitFor(()=>expect(runs.at(-1)).toEqual({region:3,detail:6}));
+ expect(reads).toHaveLength(1);
+});
