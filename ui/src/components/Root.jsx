@@ -1495,7 +1495,7 @@ export default function Root() {
       title="Sign in to your workspace"
       description={oauthProviderLabel ? `Use your ${oauthProviderLabel} account to continue to your conversations and workspace.` : "Sign in to continue to your conversations and workspace."}
       note="You’ll return to your workspace after signing in."
-      actionLabel={oauthProviderLabel ? `Sign in with ${oauthProviderLabel}` : 'Sign in'}
+      actionLabel="Sign in"
       onAction={beginLogin}
     />;
   }

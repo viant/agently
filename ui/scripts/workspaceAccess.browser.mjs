@@ -37,7 +37,7 @@ async function verifyWorkspaceAccess(browser, baseURL) {
         await page.goto(baseURL);
         const screen = page.locator('main.app-workspace-access');
         const title = screen.getByRole('heading', {name: 'Sign in to your workspace', exact: true});
-        const button = screen.getByRole('button', {name: 'Sign in with Viant', exact: true});
+        const button = screen.getByRole('button', {name: 'Sign in', exact: true});
         await title.waitFor({timeout: 20000}).catch(async error => {
           console.error({pageErrors, body: (await page.locator('body').innerText()).slice(0, 300)});
           throw error;
@@ -50,10 +50,10 @@ async function verifyWorkspaceAccess(browser, baseURL) {
         await page.evaluate(() => document.fonts.ready);
         const actual = await screen.evaluate(node => {
           const heading = node.querySelector('h1');
-          const description = node.querySelector('.app-workspace-access__description');
+          const description = node.querySelector('.forge-access-page__description');
           const button = node.querySelector('button');
           const image = node.querySelector('img');
-          const note = node.querySelector('.app-workspace-access__note');
+          const note = node.querySelector('.forge-access-page__note');
           const headingStyle = getComputedStyle(heading);
           const buttonStyle = getComputedStyle(button);
           const noteStyle = getComputedStyle(note);
