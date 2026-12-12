@@ -335,6 +335,17 @@ func buildAppleUIBridgeSnapshot(
         }
         let form = await forgeRuntime.windowFormJSONValue(windowID: window.id)
         let metadata = await forgeRuntime.windowMetadata(id: window.id)
+        let bridgeMetadata = encodedBridgeMetadata(metadata)
+        let sensitive = sensitiveBridgeFields(metadata?.runtimeAuthoring?.appValue ?? .object(bridgeMetadata))
+        let safeForm = withoutSensitiveBridgeFields(form.mapValues(\.appValue), fields: sensitive)
+        var publishedMetadata = bridgeMetadata
+        if let metadata {
+            let raw = metadata.runtimeAuthoring ?? BridgeJSONValue.object(bridgeMetadata).forgeValue
+            let reportForm = sensitive.isEmpty ? form : safeForm.mapValues(\.forgeValue)
+            if let summary = nativeReportBuilderMetadataSummary(metadata: raw, form: reportForm) {
+                publishedMetadata["reportBuilder"] = summary.appValue
+            }
+        }
         var bridgeWindow = AppleUIBridgeWindow(
                 windowID: window.id,
                 windowKey: window.key,
@@ -345,9 +356,9 @@ func buildAppleUIBridgeSnapshot(
                 parentKey: window.parentKey,
                 workspaceSharePct: window.workspaceSharePct,
                 workspaceMinHeight: window.workspaceMinHeight,
-                parameters: window.parameters.mapValues(\.appValue),
-                windowForm: form.mapValues(\.appValue),
-                metadata: appleUIBridgeMetadata(metadata, form: form),
+                parameters: withoutSensitiveBridgeFields(window.parameters.mapValues(\.appValue), fields: sensitive),
+                windowForm: safeForm,
+                metadata: publishedMetadata,
                 inTab: window.inTab,
                 isModal: window.isModal
             )
@@ -355,10 +366,13 @@ func buildAppleUIBridgeSnapshot(
         let admission: NativeReportAdmission?
         if let candidate, await forgeRuntime.nativeReportAdmissionIsCurrent(candidate) { admission = candidate }
         else { admission = nil }
-        let live = await registeredReportDataSourceSnapshots(runtime: forgeRuntime, windowID: window.id, physicalRefs: Array(metadata?.dataSources.keys ?? Dictionary<String, DataSourceDef>().keys), admission: admission)
+        let live = await registeredReportDataSourceSnapshots(
+            runtime: forgeRuntime, windowID: window.id, physicalRefs: metadata.map { Array($0.dataSources.keys) } ?? [],
+            admission: admission, sensitiveFields: sensitive
+        )
         let completed = await forgeRuntime.completedNativeReportDatasets(windowID: window.id)
         var snapshots = live
-        for (ref, snapshot) in completedReportDataSourceSnapshots(completed) where metadata?.dataSources[ref] == nil {
+        for (ref, snapshot) in completedReportDataSourceSnapshots(completed, sensitiveFields: sensitive) where metadata?.dataSources[ref] == nil {
             snapshots[ref] = snapshot
         }
         bridgeWindow.dataSources = snapshots
@@ -370,18 +384,65 @@ func buildAppleUIBridgeSnapshot(
     )
 }
 
-private func appleUIBridgeMetadata(
-    _ metadata: WindowMetadata?, form: [String: ForgeIOSRuntime.JSONValue]
-) -> [String: BridgeJSONValue] {
+private func encodedBridgeMetadata(_ metadata: WindowMetadata?) -> [String: BridgeJSONValue] {
     guard let metadata,
           let data = try? JSONEncoder().encode(metadata),
           let value = try? JSONDecoder.agently().decode(BridgeJSONValue.self, from: data) else {
         return [:]
     }
-    var result = value.objectValue ?? [:]
-    let raw = metadata.runtimeAuthoring ?? value.forgeValue
-    if let summary = nativeReportBuilderMetadataSummary(metadata: raw, form: form) { result["reportBuilder"] = summary.appValue }
-    return result
+    return value.objectValue ?? [:]
+}
+
+private func sensitiveBridgeFields(_ metadata: BridgeJSONValue) -> Set<String> {
+    var fields: Set<String> = []
+    func visit(_ value: BridgeJSONValue) {
+        switch value {
+        case .object(let object):
+            let properties = object["properties"]?.objectValue ?? [:]
+            let flags = [object["sensitive"], object["secret"], properties["sensitive"], properties["secret"]]
+            let kinds = [object["type"], object["widget"], object["format"], properties["type"], properties["format"], properties["inputType"]]
+            if flags.contains(.bool(true)) || kinds.contains(where: { $0?.stringValue?.lowercased().contains("password") == true }) {
+                for binding in ["dataField", "bindingPath", "path", "id"] {
+                    guard let path = object[binding]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+                          let leaf = path.split(separator: ".", omittingEmptySubsequences: false).last,
+                          !leaf.isEmpty else { continue }
+                    fields.insert(leaf.lowercased())
+                }
+            }
+            object.values.forEach(visit)
+        case .array(let entries):
+            entries.forEach(visit)
+        default:
+            break
+        }
+    }
+    visit(metadata)
+    return fields
+}
+
+private func withoutSensitiveBridgeFields(
+    _ object: [String: BridgeJSONValue], fields: Set<String>
+) -> [String: BridgeJSONValue] {
+    guard !fields.isEmpty else { return object }
+    return object.filter { !fields.contains($0.key.lowercased()) }.mapValues {
+        withoutSensitiveBridgeFields($0, fields: fields)
+    }
+}
+
+func withoutSensitiveBridgeFields(_ value: BridgeJSONValue, fields: Set<String>) -> BridgeJSONValue {
+    guard !fields.isEmpty else { return value }
+    switch value {
+    case .object(let entries):
+        return .object(withoutSensitiveBridgeFields(entries, fields: fields))
+    case .array(let entries):
+        return .array(entries.map { withoutSensitiveBridgeFields($0, fields: fields) })
+    default:
+        return value
+    }
+}
+
+private func sensitiveBridgeFields(in metadata: WindowMetadata?) -> Set<String> {
+    sensitiveBridgeFields(metadata?.runtimeAuthoring?.appValue ?? .object(encodedBridgeMetadata(metadata)))
 }
 
 func hostedWorkspaceRestoreState(
@@ -470,6 +531,7 @@ func handleAppleUIBridgeCommand(
             isModal: false
         )
         let windowForm = await forgeRuntime.windowFormJSONValue(windowID: state.id).mapValues(\.appValue)
+        let sensitive = sensitiveBridgeFields(in: await forgeRuntime.windowMetadata(id: state.id))
         return [
             "ok": .bool(true),
             "selectedWindowId": .string(state.id),
@@ -480,8 +542,8 @@ func handleAppleUIBridgeCommand(
             "presentation": presentation.map(BridgeJSONValue.string) ?? .null,
             "region": region.map(BridgeJSONValue.string) ?? .null,
             "parentKey": parentKey.map(BridgeJSONValue.string) ?? .null,
-            "parameters": .object(parameters),
-            "windowForm": .object(windowForm)
+            "parameters": .object(withoutSensitiveBridgeFields(parameters, fields: sensitive)),
+            "windowForm": .object(withoutSensitiveBridgeFields(windowForm, fields: sensitive))
         ]
 
     case "ui.window.close":
@@ -517,10 +579,11 @@ func handleAppleUIBridgeCommand(
             replace: replace
         )
         let windowForm = await forgeRuntime.windowFormJSONValue(windowID: windowID).mapValues(\.appValue)
+        let sensitive = sensitiveBridgeFields(in: await forgeRuntime.windowMetadata(id: windowID))
         return [
             "ok": .bool(true),
             "windowId": .string(windowID),
-            "windowForm": .object(windowForm)
+            "windowForm": .object(withoutSensitiveBridgeFields(windowForm, fields: sensitive))
         ]
 
     case "ui.window.activate":

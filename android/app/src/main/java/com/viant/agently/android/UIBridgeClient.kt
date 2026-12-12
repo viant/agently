@@ -247,6 +247,42 @@ internal fun loadOrCreateUIBridgeClientId(context: Context): String {
     return generated
 }
 
+private fun ForgeRuntime.bridgeMetadata(windowId: String): JsonObject {
+    val metadata = metadataSignal(windowId).peek() ?: return JsonObject(emptyMap())
+    return Json.encodeToJsonElement(WindowMetadata.serializer(), metadata).jsonObject
+}
+
+private fun sensitiveBridgeFields(metadata: JsonObject): Set<String> = buildSet {
+    fun visit(value: JsonElement) {
+        when (value) {
+            is JsonObject -> {
+                val properties = value["properties"] as? JsonObject
+                val flags = listOf(value["sensitive"], value["secret"], properties?.get("sensitive"), properties?.get("secret"))
+                val kinds = listOf(value["type"], value["widget"], value["format"], properties?.get("type"), properties?.get("format"), properties?.get("inputType"))
+                if (flags.any { it == JsonPrimitive(true) } || kinds.any { jsonString(it).contains("password", ignoreCase = true) }) {
+                    for (binding in listOf("dataField", "bindingPath", "path", "id")) {
+                        val leaf = jsonString(value[binding]).substringAfterLast('.')
+                        if (leaf.isNotEmpty()) add(leaf.lowercase())
+                    }
+                }
+                value.values.forEach(::visit)
+            }
+            is JsonArray -> value.forEach(::visit)
+            else -> Unit
+        }
+    }
+    visit(metadata)
+}
+
+private fun JsonElement.withoutSensitiveFields(fields: Set<String>): JsonElement {
+    if (fields.isEmpty()) return this
+    return when (this) {
+        is JsonObject -> JsonObject(filterKeys { it.lowercase() !in fields }.mapValues { it.value.withoutSensitiveFields(fields) })
+        is JsonArray -> JsonArray(map { it.withoutSensitiveFields(fields) })
+        else -> this
+    }
+}
+
 internal fun buildAndroidUIBridgeSnapshot(
     activeConversationId: String?,
     forgeRuntime: ForgeRuntime
@@ -273,16 +309,15 @@ internal fun buildAndroidUIBridgeSnapshot(
             val windowForm = runCatching {
                 forgeRuntime.windowContext(window.windowId).peekWindowForm()
             }.getOrDefault(emptyMap())
-            val metadata = forgeRuntime.metadataSignal(window.windowId).peek()?.let { value ->
-                runCatching {
-                    Json.encodeToJsonElement(WindowMetadata.serializer(), value) as? JsonObject
-                }.getOrNull()
-            } ?: JsonObject(emptyMap())
+            val metadata = forgeRuntime.bridgeMetadata(window.windowId)
+            val sensitive = sensitiveBridgeFields(metadata)
+            val safeForm = windowForm.toJsonObject().withoutSensitiveFields(sensitive).jsonObject
             windows += window.toUIBridgeWindow(
                 conversationId = conversationId.ifEmpty { window.conversationId?.trim() },
-                windowForm = windowForm,
-                metadata = nativeMetadataWithReportAuthoringSummary(metadata,windowForm.toJsonObject()),
-                dataSources = nativeWindowDataSourceSnapshot(forgeRuntime, window.windowId)
+                windowForm = safeForm,
+                parameters = window.parameters.toJsonObject().withoutSensitiveFields(sensitive).jsonObject,
+                metadata = nativeMetadataWithReportAuthoringSummary(metadata, safeForm),
+                dataSources = nativeWindowDataSourceSnapshot(forgeRuntime, window.windowId, sensitive)
             )
         }
     return NativeUIBridgeSnapshot(
@@ -291,7 +326,7 @@ internal fun buildAndroidUIBridgeSnapshot(
     )
 }
 
-internal fun nativeWindowDataSourceSnapshot(runtime: ForgeRuntime, windowId: String): JsonObject = buildJsonObject {
+internal fun nativeWindowDataSourceSnapshot(runtime: ForgeRuntime, windowId: String, sensitive: Set<String> = emptySet()): JsonObject = buildJsonObject {
     runtime.registeredWindowDataSources(windowId).forEach { (instance, context) ->
         val alias = instance.removePrefix("reportDocument:")
         val input = context.input.peek()
@@ -299,20 +334,25 @@ internal fun nativeWindowDataSourceSnapshot(runtime: ForgeRuntime, windowId: Str
         val selection = context.selection.peek()
         put(alias, buildJsonObject {
             put("dataSourceRef", context.dataSourceRef)
-            put("input", input.parameters.toJsonObject())
-            put("filter", (input.parameters["filters"] as? Map<String, Any?> ?: input.filter).toJsonObject())
+            put("input", input.parameters.toJsonObject().withoutSensitiveFields(sensitive))
+            put("filter", (input.parameters["filters"] as? Map<String, Any?> ?: input.filter).toJsonObject().withoutSensitiveFields(sensitive))
             put("control", mapOf("loading" to control.loading, "resolved" to control.resolved, "inactive" to control.inactive, "error" to control.error, "warnings" to control.warnings).toJsonObject())
-            put("form", context.form.peek().toJsonObject())
-            put("selection", mapOf("selected" to selection.selected, "selection" to selection.selection, "rowIndex" to selection.rowIndex).toJsonObject())
-            put("collection", context.collection.peek().toJsonElement())
-            put("metrics", context.metrics.peek().toJsonObject())
+            put("form", context.form.peek().toJsonObject().withoutSensitiveFields(sensitive))
+            put("selection", buildJsonObject {
+                put("selected", selection.selected.toJsonElement().withoutSensitiveFields(sensitive))
+                put("selection", selection.selection.toJsonElement().withoutSensitiveFields(sensitive))
+                put("rowIndex", selection.rowIndex.toJsonElement())
+            })
+            put("collection", context.collection.peek().toJsonElement().withoutSensitiveFields(sensitive))
+            put("metrics", context.metrics.peek().toJsonObject().withoutSensitiveFields(sensitive))
         })
     }
 }
 
 private fun WindowState.toUIBridgeWindow(
     conversationId: String?,
-    windowForm: Map<String, Any?> = emptyMap(),
+    windowForm: JsonObject,
+    parameters: JsonObject,
     metadata: JsonObject = JsonObject(emptyMap()),
     dataSources: JsonObject = JsonObject(emptyMap())
 ): NativeUIBridgeWindow {
@@ -326,8 +366,8 @@ private fun WindowState.toUIBridgeWindow(
         parentKey = parentKey,
         workspaceSharePct = workspaceSharePct,
         workspaceMinHeight = workspaceMinHeight,
-        parameters = parameters.toJsonObject(),
-        windowForm = windowForm.toJsonObject(),
+        parameters = parameters,
+        windowForm = windowForm,
         metadata = metadata,
         dataSources = dataSources,
         inTab = inTab,
@@ -355,8 +395,12 @@ private fun NativeUIBridgeWindow.toJsonObject(): JsonObject {
     }
 }
 
-private fun WindowState.toUIBridgeOpenResult(windowForm: Map<String, Any?> = emptyMap()): JsonObject {
-    val window = toUIBridgeWindow(conversationId = conversationId, windowForm = windowForm)
+private fun WindowState.toUIBridgeOpenResult(windowForm: JsonObject, sensitive: Set<String>): JsonObject {
+    val window = toUIBridgeWindow(
+        conversationId = conversationId,
+        windowForm = windowForm.withoutSensitiveFields(sensitive).jsonObject,
+        parameters = parameters.toJsonObject().withoutSensitiveFields(sensitive).jsonObject
+    )
     return buildJsonObject {
         put("ok", JsonPrimitive(true))
         put("selectedWindowId", JsonPrimitive(window.windowId))
@@ -414,7 +458,8 @@ internal suspend fun handleAndroidUIBridgeCommand(
                 isModal = false
             )
             state.toUIBridgeOpenResult(
-                windowForm = forgeRuntime.windowContext(state.windowId).peekWindowForm()
+                windowForm = forgeRuntime.windowContext(state.windowId).peekWindowForm().toJsonObject(),
+                sensitive = sensitiveBridgeFields(forgeRuntime.bridgeMetadata(state.windowId))
             )
         }
 
@@ -453,7 +498,8 @@ internal suspend fun handleAndroidUIBridgeCommand(
             buildJsonObject {
                 put("ok", JsonPrimitive(true))
                 put("windowId", JsonPrimitive(windowId))
-                put("windowForm", forgeRuntime.windowContext(windowId).peekWindowForm().toJsonObject())
+                val sensitive = sensitiveBridgeFields(forgeRuntime.bridgeMetadata(windowId))
+                put("windowForm", forgeRuntime.windowContext(windowId).peekWindowForm().toJsonObject().withoutSensitiveFields(sensitive))
             }
         }
 

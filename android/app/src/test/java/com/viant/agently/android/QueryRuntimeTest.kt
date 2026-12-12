@@ -28,6 +28,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -37,6 +38,39 @@ import kotlinx.serialization.json.longOrNull
 import java.util.concurrent.atomic.AtomicInteger
 
 class QueryRuntimeTest {
+
+    @Test
+    fun `password control is omitted from bridge snapshots and form replies`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val runtime = ForgeRuntime(emptyMap(), scope)
+        try {
+            val metadata = Json.decodeFromString(WindowMetadata.serializer(), """
+                {"view":{"content":{"containers":[{"items":[{"id":"credentials","type":"password","bindingPath":"user.temporaryValue"}]}]}},
+                 "dataSource":{"save":{}}}
+            """)
+            runtime.openWindowInline("users", metadata = metadata, conversationId = "conversation")
+            val user = mapOf("username" to "fixture-user", "temporaryValue" to "fixture-value")
+            runtime.setWindowFormValues("users", mapOf("user" to user))
+            val save = runtime.windowContext("users").context("save")
+            save.form.set(user)
+            save.input.set(save.input.peek().copy(parameters = mapOf("data" to listOf(user))))
+
+            val published = buildAndroidUIBridgeSnapshot("conversation", runtime).windows.single { it.windowId == "users" }
+            val dataSource = published.dataSources.getValue("save").jsonObject
+            val input = (dataSource.getValue("input").jsonObject.getValue("data") as JsonArray).single().jsonObject
+            val expected = buildJsonObject { put("username", "fixture-user") }
+            assertEquals(expected, published.windowForm["user"])
+            assertEquals(expected, dataSource["form"])
+            assertEquals(expected, input)
+
+            val reply = handleAndroidUIBridgeCommand("ui.window.setFormData", buildJsonObject {
+                put("windowId", "users")
+                put("values", buildJsonObject { put("accountId", 7) })
+            }, runtime)
+            assertEquals(expected, reply.getValue("windowForm").jsonObject["user"])
+            assertEquals(user, runtime.windowContext("users").peekWindowForm()["user"])
+        } finally { scope.cancel() }
+    }
 
     @Test
     fun `bridge registry exposes logical dataset contexts without inventing a physical primary`() = runBlocking {

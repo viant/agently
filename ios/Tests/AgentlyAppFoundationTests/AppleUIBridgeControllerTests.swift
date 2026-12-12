@@ -252,6 +252,39 @@ final class AppleUIBridgeControllerTests: XCTestCase {
         XCTAssertTrue(snapshot.windows.isEmpty)
     }
 
+    func testPasswordControlIsOmittedFromBridgeSnapshotsAndFormReplies() async throws {
+        let runtime = ForgeRuntime()
+        let source = """
+        {"view":{"content":{"containers":[{"items":[{"id":"credentials","type":"password","bindingPath":"user.temporaryValue"}]}]}},
+         "dataSource":{"save":{}}}
+        """
+        let metadata = try JSONDecoder().decode(WindowMetadata.self, from: Data(source.utf8))
+        let window = await runtime.openWindowInline(
+            key: "users", title: "Users", metadata: metadata, conversationID: "conversation"
+        )
+        let user: [String: ForgeIOSRuntime.JSONValue] = ["username": .string("fixture-user"), "temporaryValue": .string("fixture-value")]
+        await runtime.setWindowFormValue(windowID: window.id, values: ["user": .object(user)], replace: false)
+        await runtime.setDataSourceForm(windowID: window.id, dataSourceRef: "save", values: user)
+        await runtime.setDataSourceInputParameters(windowID: window.id, dataSourceRef: "save", parameters: ["data": .array([.object(user)])])
+
+        let snapshot = await buildAppleUIBridgeSnapshot(activeConversationID: "conversation", selectedWindowID: window.id, forgeRuntime: runtime)
+        let published = try XCTUnwrap(snapshot.windows.first { $0.windowID == window.id })
+        let dataSource = try XCTUnwrap(published.dataSources?["save"]?.objectValue)
+        let input = dataSource["input"]?.objectValue?["parameters"]?.objectValue?["data"]
+        XCTAssertEqual(published.windowForm["user"]?.objectValue, ["username": .string("fixture-user")])
+        XCTAssertEqual(dataSource["form"]?.objectValue, ["username": .string("fixture-user")])
+        XCTAssertEqual(input, .array([.object(["username": .string("fixture-user")])]))
+
+        let reply = try await handleAppleUIBridgeCommand(
+            method: "ui.window.setFormData",
+            params: ["windowId": .string(window.id), "values": .object(["accountId": .number(7)])],
+            forgeRuntime: runtime, baseURL: "http://localhost"
+        )
+        XCTAssertEqual(reply["windowForm"]?.objectValue?["user"]?.objectValue, ["username": .string("fixture-user")])
+        let live = await runtime.windowFormJSONValue(windowID: window.id)
+        XCTAssertEqual(live["user"]?.objectValue, user)
+    }
+
     func testHandleSetFormDataMergesGenericWindowFormValues() async throws {
         let runtime = ForgeRuntime()
         let window = await runtime.openWindow(
