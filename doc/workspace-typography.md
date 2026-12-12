@@ -341,6 +341,13 @@ contains Tab navigation, closes on Escape and restores its trigger. Search and
 account disclosures handle their own Escape before the drawer. Disabled history
 is not mounted, and selecting a collapsed rail section expands its menu.
 
+The workspace menu subtree follows the existing drawer visibility: it is not
+mounted while its phone drawer is hidden. This releases the native portaled
+flyouts when the drawer closes and starts them closed when it reopens. The
+fixed desktop rail stays mounted, and conversation history keeps its existing
+retained lifecycle. Do not add a second dismissal listener or change the
+selected destination to close a transient menu.
+
 The real component is shown in `NavigationSpecimen` in the existing typography
 component proof. `navigation-components-proof.html` accepts the same external
 workspace theme and actual layout endpoint, with sample history supplied by its
@@ -896,6 +903,26 @@ Connections uses the same Skeleton through its existing loading state. Preserve
 the original callbacks, saved preferences, loading announcements and recovery.
 
 ## DS2 application navigation
+
+### Workspace-owned grouped navigation
+
+When the native layout supplies `left.navigation.groups`, sections presentation
+uses its ordered references across every theme. Each reference resolves against
+the current admitted tree after personal visibility, and activation retains the
+original application, provider, parent menu path, action and scope. Missing
+references and groups with no visible options add no controls. A personal menu
+label wins over the optional display alias. Native disabled state and missing
+input handling remain separate from access filtering. New applications not
+mentioned in the groups keep their existing application entry.
+
+The groups reuse Forge NavigationFlyout, Icon, Menu and MenuItem, their semantic
+typography/appearance, native focus return and keyboard/pointer dismissal.
+Current state follows a member's original selected destination; opening the menu
+does not select it. The existing phone drawer owns the menu subtree lifetime.
+Check Light/Dark, compact layouts, access withdrawal, personal hiding and a
+contrasting brand through the same renderer. Without configured groups the
+following legacy application-navigation behavior remains in place; it is not
+silently migrated by the grouping capability.
 
 WorkspaceSidebar renders the current authorized layout without substituting
 reference-design labels or actions. In DS2, Overview and the first visible

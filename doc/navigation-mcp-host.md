@@ -5,6 +5,39 @@ applications, navigation, windows, reports, and dependencies. The managing MCP
 selects resources for the authenticated user and authorizes its data operations.
 Application ordering is workspace presentation configuration.
 
+In sections presentation, optional `left.navigation.groups` can order references
+to menus from several admitted applications without reparenting their actions:
+
+```yaml
+left:
+  navigation:
+    enabled: true
+    presentation: sections
+    groups:
+      - id: review
+        title: Review
+        icon: lucide:chart-no-axes-column
+        items:
+          - providerIdentity: example-catalog
+            applicationId: library
+            menuPath: [records, list]
+            title: Record list
+```
+
+The exact provider, application ID and complete original menu path identify an
+entry. A missing provider identity matches only an empty native identity. Resolve
+these references after native admission and personal application/menu visibility;
+omit unavailable entries and empty groups. The original action, route, provider,
+bindings, required context and scope remain authoritative. A display alias never
+changes the original menu, and an explicit personal menu label wins. A newly
+admitted application not mentioned in the configuration retains its own native
+entry. Without groups the existing application presentation remains unchanged.
+
+Groups use the same Forge NavigationFlyout in every appearance profile. Pointer,
+touch, keyboard, selected-route state, focus return and menu lifetime stay with
+the existing component. The configured workspace controls titles, icons and
+order; Agently contains no product-name list or additional access checks.
+
 Configure the existing `ui/layout.yaml` with trusted application sources:
 
 ```yaml
