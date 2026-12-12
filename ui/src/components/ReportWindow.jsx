@@ -293,7 +293,7 @@ function AdmittedReportWindow({entry, report, services, restored, historicalRepl
     {report.resource?.uri?.startsWith('report://users/') && <PersonalReportOrigin
       key={JSON.stringify([report.resource.authorityBinding, report.resourceDefinition?.metadata?.personalReport?.provider, report.resourceDefinition?.metadata?.personalReport?.uri])}
       source={report.resourceDefinition?.metadata?.personalReport} getReport={services.reportStore?.getReport}/>}
-    <ReportResourceRuntime filters={fields.length?filters:undefined} onOpenFilters={fields.length?()=>setFilterOpen(true):undefined} onViewStateChange={publishReportView} container={{parameters:{reportResource:report.resource,reportTitle,
+    <ReportResourceRuntime reportDefinition={report.resourceDefinition} filters={fields.length?filters:undefined} onOpenFilters={fields.length?()=>setFilterOpen(true):undefined} onViewStateChange={publishReportView} container={{parameters:{reportResource:report.resource,reportTitle,
       reportCapabilities:{run:appliedMissing.length===0,export:true,tableBlockSelection:true,workbookExport:true},prefill:fields.length||restored?appliedParameters:parameters,
       showRunControl:fields.length===0,executeOnOpen:appliedMissing.length===0&&(!historicalReplay&&executeOnOpen||runTrigger>0),runTrigger}}} context={reportContext}/>
   </div></ForgeThemeBoundary>;
