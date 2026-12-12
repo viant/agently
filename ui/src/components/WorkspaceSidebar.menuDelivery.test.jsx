@@ -296,6 +296,42 @@ it.each(['chat','workspaces'])('retains the compact DS2 %s drawer dismissal and 
   opener.remove();
 });
 
+
+it.each(['brand-one', 'brand-two'].flatMap(theme => ['light', 'dark'].flatMap(mode =>
+  ['Records', 'Review workspace'].map(title => [theme, mode, title]))))(
+  'dismisses workspace flyouts when the phone drawer closes: %s / %s / %s', async (theme, mode, title) => {
+    Object.assign(appearance, {themeId: theme, componentSystem: 'shared', mode});
+    const payload = layoutPayload({applications: [
+      {id: 'records-app', title: 'Records workspace', menus: [{id: 'records', title: 'Records', children: [
+        {id: 'list', title: 'Record list', action: {type: 'window', windowKey: 'recordList'}},
+      ]}]},
+      {id: 'review-app', title: 'Review workspace', menus: [
+        {id: 'history', title: 'Review history', action: {type: 'window', windowKey: 'reviewHistory'}},
+      ]},
+    ]});
+    payload.layout.left.navigation.presentation = 'sections';
+    fetch.mockResolvedValue(response(payload));
+    const opener = document.createElement('button');
+    opener.textContent = 'Open navigation';
+    document.body.appendChild(opener);
+    opener.focus();
+    const onDismiss = vi.fn();
+    const props = {section: 'workspaces', drawerMode: true, returnFocusRef: {current: opener}, onDismiss};
+    const mounted = render(<WorkspaceSidebar {...props}/>);
+    const trigger = await screen.findByRole('button', {name: title, exact: true});
+    fireEvent.mouseEnter(trigger);
+    expect(await screen.findByRole('menu', {name: title, exact: true})).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', {name: 'Close navigation', exact: true}));
+    expect(onDismiss).toHaveBeenCalledOnce();
+    mounted.rerender(<WorkspaceSidebar {...props} drawerHidden/>);
+    await waitFor(() => expect(screen.queryByRole('menu', {name: title, exact: true})).toBeNull());
+    expect(document.activeElement).toBe(opener);
+    mounted.rerender(<WorkspaceSidebar {...props}/>);
+    expect((await screen.findByRole('button', {name: title, exact: true})).getAttribute('aria-expanded')).toBe('false');
+    opener.remove();
+  }
+);
+
 function contextApplicationPayload() {
   const payload=layoutPayload({applications:[
     {id:'records-app',title:'Records workspace',scope:{keys:['entityId']},menus:[
@@ -474,6 +510,52 @@ function layoutPayload({ applications, topbarActions = [], layoutId = 'test-layo
     },
   };
 }
+
+it.each(['brand-one','brand-two','baseline'].flatMap(theme=>['light','dark'].map(mode=>[theme,mode])))('groups admitted entries without changing their routes in %s %s',async(theme,mode)=>{
+ Object.assign(appearance,{themeId:theme,mode,...(theme==='baseline'?{}:{componentSystem:'shared'})});
+ const apps=[
+  {id:'library',providerIdentity:'publisher-a',title:'Original library',menus:[{id:'records',title:'Records',children:[{id:'list',title:'Original list',action:{type:'window',windowKey:'recordList',parameters:{original:true}}}]}]},
+  {id:'reports',providerIdentity:'publisher-b',title:'Original reports',menus:[{id:'overview',title:'Overview',action:{type:'report',resourceUri:'report://example/overview'}}]},
+ ];
+ const payload=layoutPayload({applications:apps});
+ payload.layout.left.navigation={enabled:true,presentation:'sections',groups:[
+  {id:'review',title:'Review',icon:'lucide:chart-no-axes-column',items:[
+   {providerIdentity:'publisher-b',applicationId:'reports',menuPath:['overview']},
+   {providerIdentity:'publisher-a',applicationId:'library',menuPath:['records','list'],title:'All records'},
+  ]},
+  {id:'denied',title:'Unavailable area',items:[{providerIdentity:'publisher-a',applicationId:'library',menuPath:['not-admitted']}]},
+ ]};
+ fetch.mockResolvedValue(response(payload));
+ const onSectionChange=vi.fn();
+ const {rerender}=render(<WorkspaceSidebar section="workspaces" onSectionChange={onSectionChange}/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Review',exact:true}));
+ expect(screen.queryByRole('button',{name:'Unavailable area',exact:true})).toBeNull();
+ expect(screen.getAllByRole('menuitem').map(item=>item.textContent)).toEqual(['Overview','All records']);
+ fireEvent.click(screen.getByRole('menuitem',{name:'All records',exact:true}));
+ expect(onSectionChange).toHaveBeenLastCalledWith('workspaces',JSON.stringify(['library','records','list']));
+ expect(apps[0].menus[0].children[0].action.parameters).toEqual({original:true});
+ rerender(<WorkspaceSidebar section="workspaces" destination={JSON.stringify(['library','records','list'])} onSectionChange={onSectionChange}/>);
+ await waitFor(()=>expect(screen.getByRole('button',{name:'Review',exact:true}).getAttribute('aria-current')).toBe('true'));
+ // A newly admitted application needs no entry in the configured groups.
+ const next=structuredClone(payload);
+ next.layout.applications.push({id:'new-app',title:'New application',menus:[{id:'home',title:'New destination',action:{type:'window',windowKey:'newHome'}}]});
+ fetch.mockResolvedValue(response(next));
+ fireEvent.click(screen.getByRole('button',{name:'Reload navigation',exact:true}));
+ expect(await screen.findByRole('button',{name:'New application',exact:true})).toBeTruthy();
+});
+
+it('hides a configured tile when its last admitted option is withdrawn',async()=>{
+ Object.assign(appearance,{themeId:'brand-one',componentSystem:'shared',mode:'dark'});
+ const payload=layoutPayload({applications:[{id:'library',title:'Library',menus:[{id:'list',title:'List',action:{type:'window',windowKey:'recordList'}}]}]});
+ payload.layout.left.navigation={enabled:true,presentation:'sections',groups:[{id:'review',title:'Review',items:[{applicationId:'library',menuPath:['list']}]}]};
+ fetch.mockResolvedValue(response(payload));
+ render(<WorkspaceSidebar section="workspaces"/>);
+ expect(await screen.findByRole('button',{name:'Review',exact:true})).toBeTruthy();
+ fetch.mockResolvedValue(response({...payload,layout:{...payload.layout,applications:[]}}));
+ fireEvent.click(screen.getByRole('button',{name:'Reload navigation',exact:true}));
+ await waitFor(()=>expect(screen.queryByRole('button',{name:'Review',exact:true})).toBeNull());
+ expect(screen.getByRole('button',{name:'Overview',exact:true})).toBeTruthy();
+});
 
 const menuApplications = [
   {

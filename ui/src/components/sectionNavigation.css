@@ -181,3 +181,9 @@
 }
 .app-layout-sidebar.is-sections .app-layout-menus { flex: 0 0 auto; }
 .app-section-menu-empty { padding: var(--agently-theme-spacing-2, 8px); }
+
+/* Workspace navigation keeps the shared compact rail inside the native phone
+   drawer; conversation history retains its existing wider presentation. */
+.app-main.is-compact-shell .app-layout-sidebar.is-sections:has(.app-secondary-rail-items) {
+  width: min(calc(var(--app-section-rail-width, 48px) + var(--forge-navigation-rail-width, 116px)), calc(100vw - var(--forge-spacing-6, 24px)));
+}

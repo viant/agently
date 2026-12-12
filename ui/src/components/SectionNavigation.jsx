@@ -51,7 +51,7 @@ export default function SectionNavigation({section = 'chat', actions = [], onSel
     {id: 'workspaces', title: 'Workspaces', icon: 'lucide:layout-panel-left'},
     ...actions.map(action => ({...action, id: `action:${action.id}`})),
   ];
-  return <div className={`app-section-navigation${fixedRail && section === 'workspaces' && !drawerOpen ? ' has-fixed-secondary' : ''}`} ref={rootRef} role={drawerOpen ? 'dialog' : undefined} aria-modal={drawerOpen ? true : undefined} aria-label={drawerOpen ? 'Navigation' : undefined}>
+  return <div className={`app-section-navigation${fixedRail && section === 'workspaces' ? ' has-fixed-secondary' : ''}`} ref={rootRef} role={drawerOpen ? 'dialog' : undefined} aria-modal={drawerOpen ? true : undefined} aria-label={drawerOpen ? 'Navigation' : undefined}>
     <nav className="app-section-rail" aria-label="App sections">
       {drawerOpen ? <button type="button" className="app-section-rail-button" aria-label="Close navigation" onClick={onDismiss}><Icon name="lucide:x"/></button> : null}
       {destinations.map(destination => <button key={destination.id} type="button"

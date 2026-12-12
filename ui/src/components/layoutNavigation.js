@@ -1,6 +1,36 @@
 export const workspaceApplicationKey = app => JSON.stringify([app.providerIdentity || '', app.id]);
 export const workspaceMenuKey = (app, path) => JSON.stringify([app.providerIdentity || '', app.id, ...path]);
 
+// Group the visible projection only. Executable destinations and application
+// context remain in the original admitted layout; references grant no access.
+export function layoutNavigationGroups(layout, applications = [], preferences = {}) {
+  const definitions = layout?.left?.navigation?.groups;
+  if (!Array.isArray(definitions) || !definitions.length) return null;
+  return definitions.flatMap(group => {
+    const entries = [];
+    const seen = new Set();
+    for (const reference of group.items || []) {
+      const application = applications.find(app => app.id === reference.applicationId
+        && (app.providerIdentity || '') === (reference.providerIdentity || ''));
+      if (!application || !reference.menuPath?.length) continue;
+      let menus = application.menus;
+      let menu;
+      for (const id of reference.menuPath) {
+        menu = menus?.find(item => item.id === id);
+        if (!menu) break;
+        menus = menu.children;
+      }
+      if (!menu) continue;
+      const key = workspaceMenuKey(application, reference.menuPath);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      entries.push({key, application, menu, parentPath: reference.menuPath.slice(0, -1),
+        title: preferences.menuLabels?.[key] || reference.title || menu.title});
+    }
+    return entries.length ? [{...group, entries}] : [];
+  });
+}
+
 // Display names are a projection of the authorized layout. Theme defaults are
 // workspace-owned metadata; an explicit personal name has the final say.
 export function resolveLayoutLabels(layout, themeId = '', preferences = {}) {

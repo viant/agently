@@ -15,7 +15,7 @@ import {Button as SharedButton, Icon as SharedIcon, Typography, typographyProps}
 import { openWindow } from './menuBarHelpers';
 import { MAIN_CHAT_WINDOW_ID } from '../services/conversationWindow';
 
-import { openLayoutURL, layoutWindowDestinations } from './layoutNavigation';
+import { openLayoutURL, layoutWindowDestinations, layoutNavigationGroups, workspaceApplicationKey } from './layoutNavigation';
 import { workspaceResources } from '../services/workspaceResources';
 import { getWorkspaceStyleManager,workspaceStyleAccountKey } from '../services/workspaceStyles';
 import { request } from '../services/httpClient';
@@ -356,9 +356,15 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
   const personalTiles = active?.id === PERSONAL_WORKSPACE_ID && workspaceShowsTiles(personalPreferences);
   const personalMenu = active?.id !== PERSONAL_WORKSPACE_ID || workspaceShowsMenu(personalPreferences);
   const displayedMenus = useMemo(() => visibleWorkspaceMenus(navigationApp, personalPreferences), [navigationApp, personalPreferences]);
-  const applicationLinks = fixedRail
+  const navigationGroups = layoutNavigationGroups(presentedLayout,
+    displayedApplications.map(app => ({...app, menus: visibleWorkspaceMenus(app, personalPreferences)})), personalPreferences);
+  const hasNavigationGroups = navigationGroups !== null;
+  const groupedApplications = new Set((presentedLayout?.left?.navigation?.groups || [])
+    .flatMap(group => group.items || []).map(item => JSON.stringify([item.providerIdentity || '', item.applicationId])));
+  const applicationLinks = fixedRail || hasNavigationGroups
     ? displayedApplications.flatMap(app => {
-      if (app.id === navigationApp?.id || app.id === PERSONAL_WORKSPACE_ID) return [];
+      if (app.id === PERSONAL_WORKSPACE_ID || (hasNavigationGroups
+        ? groupedApplications.has(workspaceApplicationKey(app)) : app.id === navigationApp?.id)) return [];
       const menus = visibleWorkspaceMenus(app, personalPreferences);
       if (!menus.length) return [];
       return [{application: app, menus}];
@@ -481,21 +487,21 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
     setCollapsedGroups(update);
   };
 
-  const renderMenu = (menu, parentPath = [], inFlyout = false, application = active) => {
+  const containsDestination = (entry, ids, application) => entry.children?.length
+    ? entry.children.some(child => containsDestination(child, [...ids, child.id], application))
+    : section === 'workspaces' && destination === JSON.stringify([application?.id, ...ids]);
+  const renderMenu = (menu, parentPath = [], inFlyout = false, application = active, displayTitle = menu.title) => {
     const groupKey = JSON.stringify([application?.id, parentPath, menu.id]);
     if (Array.isArray(menu.children) && menu.children.length) {
       if (sections && fixedRail) {
         const path = [...parentPath, menu.id];
-        const containsDestination = (entry, ids) => entry.children?.length
-          ? entry.children.some(child => containsDestination(child, [...ids, child.id]))
-          : section === 'workspaces' && destination === JSON.stringify([application?.id, ...ids]);
-        const current = containsDestination(menu, path);
+        const current = containsDestination(menu, path, application);
         const children = menu.children.map(child => renderMenu(child, path, true, application));
-        if (inFlyout) return <NavigationSubmenu key={menu.id} text={menu.title} active={current}
+        if (inFlyout) return <NavigationSubmenu key={menu.id} text={displayTitle} active={current}
           disabled={menu.disabled || application?.disabled}>
           {children}
         </NavigationSubmenu>;
-        return <NavigationFlyout key={menu.id} title={menu.title} icon={navigationIcon(menu.icon)}
+        return <NavigationFlyout key={menu.id} title={displayTitle} icon={navigationIcon(menu.icon)}
           current={current} disabled={menu.disabled || application?.disabled} className={`app-secondary-rail-button ${menu.className || ''}`} >
           <Menu aria-label={menu.title}>{children}</Menu>
         </NavigationFlyout>;
@@ -513,7 +519,7 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
     const destinationId = JSON.stringify([application?.id, ...parentPath, menu.id]);
     const unavailable = sections && layoutWindowDestinations(presentedLayout).find(entry => entry.destination === destinationId)?.disabled;
     const MenuButton = sections ? SectionDestinationButton : Button;
-    const title = `${menu.title}${menu.scopeLabelKey && applicationScope.inputs(application)[menu.scopeLabelKey] ? `: ${applicationScope.inputs(application)[menu.scopeLabelKey]}` : ''}`;
+    const title = `${displayTitle}${menu.scopeLabelKey && applicationScope.inputs(application)[menu.scopeLabelKey] ? `: ${applicationScope.inputs(application)[menu.scopeLabelKey]}` : ''}`;
     const disabled = menu.disabled || application?.disabled || unavailable || missingInputs;
     if (inFlyout) return <MenuItem key={menu.id} text={title} disabled={disabled}
       active={section === 'workspaces' && destination === destinationId}
@@ -528,6 +534,24 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
     </Button>;
     return <MenuButton key={menu.id} minimal fill alignText="left" className={`app-layout-menu ${menu.className || ''}`} {...(sections ? {selected: section === 'workspaces' && destination === destinationId} : {})} icon={menu.icon || menu.iconSvg ? sections || menu.iconSvg ? <SharedIcon name={menu.icon} iconSvg={menu.iconSvg} className="app-layout-menu-icon"/> : <UnifiedIcon name={menu.icon}  className="app-layout-menu-icon" /> : undefined} disabled={menu.disabled || application?.disabled || unavailable || missingInputs}
       onClick={() => activateMenu(menu, parentPath, application)}>{menu.title}{menu.scopeLabelKey && applicationScope.inputs(application)[menu.scopeLabelKey] ? `: ${applicationScope.inputs(application)[menu.scopeLabelKey]}` : ''}</MenuButton>;
+  };
+
+  const renderNavigationGroup = group => {
+    const current = group.entries.some(({application, menu, parentPath}) =>
+      containsDestination(menu, [...parentPath, menu.id], application));
+    return <NavigationFlyout key={group.id} title={group.title} icon={navigationIcon(group.icon)}
+      current={current} disabled={group.entries.every(({application, menu}) => application.disabled || menu.disabled)}
+      className="app-secondary-rail-button">
+      <Menu aria-label={group.title}>{group.entries.map(({key, application, menu, parentPath, title}) =>
+        <React.Fragment key={key}>{renderMenu(menu, parentPath, true, application, title)}</React.Fragment>)}</Menu>
+    </NavigationFlyout>;
+  };
+  const renderApplicationLink = ({application, menus}) => {
+    const current = section === 'workspaces' && layoutWindowDestinations({applications:[application]}).some(entry => entry.destination === destination);
+    return <NavigationFlyout key={workspaceApplicationKey(application)} title={application.title}
+      icon={applicationIcon(application)} current={current} disabled={application.disabled} className="app-secondary-rail-button">
+      <Menu aria-label={application.title}>{menus.map(entry => renderMenu(entry, [], true, application))}</Menu>
+    </NavigationFlyout>;
   };
 
   function activateMenu(menu, parentPath = [], application = active) {
@@ -607,25 +631,19 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
             <SharedIcon name="lucide:refresh-cw"/>
           </button>
         </>}
-        workspaceNavigation={<>
+        workspaceNavigation={fixedSecondary || !drawerHidden ? <>
           <div className="app-secondary-rail-items" aria-label={`${navigationApp?.title || 'Application'} navigation`}>
             <Button minimal className="forge-navigation-trigger app-secondary-rail-button" {...typographyProps('metadata')}
               aria-current={section === 'workspaces' && !destination ? 'page' : undefined}
               onClick={() => {onSectionChange?.('workspaces'); onNavigate?.();}}>
               <SharedIcon name="lucide:layout-grid"/><span className="forge-navigation-label">Overview</span>
             </Button>
-            {displayedMenus.map(menu => renderMenu(menu, [], false, navigationApp))}
-            {applicationLinks.map(({application, menus}) => {
-              const current = section === 'workspaces' && layoutWindowDestinations({applications:[application]}).some(entry => entry.destination === destination);
-              return <NavigationFlyout key={application.id} title={application.title}
-                icon={applicationIcon(application)} current={current} disabled={application.disabled} className="app-secondary-rail-button">
-                <Menu aria-label={application.title}>{menus.map(entry => renderMenu(entry, [], true, application))}</Menu>
-              </NavigationFlyout>;
-            })}
-            {!displayedMenus.length && !applicationLinks.length ? <Typography typeRole="small" role="status">No navigation is available.</Typography> : null}
+            {hasNavigationGroups ? navigationGroups.map(renderNavigationGroup) : displayedMenus.map(menu => renderMenu(menu, [], false, navigationApp))}
+            {applicationLinks.map(renderApplicationLink)}
+            {!(hasNavigationGroups ? navigationGroups.length : displayedMenus.length) && !applicationLinks.length ? <Typography typeRole="small" role="status">No navigation is available.</Typography> : null}
           </div>
           {error ? <div role="alert">{error}</div> : null}
-        </>}>
+        </> : null}>
         <div className="app-section-history" hidden={section !== 'chat'} data-section-hidden={section !== 'chat' ? '' : undefined}>
           {historyEnabled ? <Sidebar appearance="document" hidden={drawerHidden || collapsed || section !== 'chat'} searchMount={searchMount} history={history} onNavigate={onNavigate} showNewConversation={history.newConversation !== false}/> : null}
         </div>
@@ -635,7 +653,7 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
           {section === 'workspaces' ? <>
             <SectionDestinationButton icon={<SharedIcon name="lucide:layout-grid"/>} selected={!destination}
               onClick={() => {onSectionChange?.('workspaces'); onNavigate?.();}}>Overview</SectionDestinationButton>
-            {displayedApplications.length > 0 ? <div className="app-layout-tabbar app-section-application-bar">
+            {!hasNavigationGroups && displayedApplications.length > 0 ? <div className="app-layout-tabbar app-section-application-bar">
               {tabScroll.left || tabScroll.right ? <Button minimal small icon={<SharedIcon name="step-backward"/>} aria-label="Scroll applications left" disabled={!tabScroll.left} onClick={() => scrollTabs(-1)}/> : null}
               <div className="app-layout-tabs app-section-applications" role="tablist" aria-label="Applications" ref={tabsRef} onScroll={updateTabScroll}>
               {displayedApplications.map(app => <Button key={app.id} minimal role="tab" active={app.id === active?.id}
@@ -656,11 +674,13 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
               {tabScroll.left || tabScroll.right ? <Button minimal small icon={<SharedIcon name="step-forward"/>} aria-label="Scroll applications right" disabled={!tabScroll.right} onClick={() => scrollTabs(1)}/> : null}
             </div> : null}
             <div className="app-layout-menus" aria-label={`${active?.title || 'Application'} navigation`}>
+              {hasNavigationGroups ? <>{navigationGroups.map(renderNavigationGroup)}{applicationLinks.map(renderApplicationLink)}</> : <>
               {personalTiles && <Button minimal fill alignText="left" icon={<SharedIcon name="lucide:layout-grid"/>} onClick={() => {onSectionChange?.('workspaces', '');onNavigate?.();}}>Open My workspace tiles</Button>}
               {personalMenu && (displayedMenus.length ? displayedMenus.map(menu => renderMenu(menu)) : <div role="status" className="app-section-menu-empty">
                 <Typography typeRole="body">{active?.id === PERSONAL_WORKSPACE_ID ? 'Ask the assistant to pin a window or report here.' : `No navigation is available for ${active?.title || 'this workspace'}.`}</Typography>
                 <Button minimal small icon={<SharedIcon name="lucide:refresh-cw"/>} onClick={() => setReloadVersion(value => value + 1)}>Reload menu</Button>
               </div>)}
+              </>}
             </div>
           </> : null}
         </> : null}

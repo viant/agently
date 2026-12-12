@@ -1,5 +1,60 @@
 import { describe, it, expect, vi } from 'vitest';
-import { resolveLayoutURL, openLayoutURL, resolveLayoutLabels, workspaceMenuKey } from './layoutNavigation';
+import { resolveLayoutURL, openLayoutURL, resolveLayoutLabels, workspaceMenuKey, layoutNavigationGroups, layoutWindowDestinations } from './layoutNavigation';
+import {visibleWorkspaceApplications, visibleWorkspaceMenus, workspaceApplicationKey} from '../services/personalWorkspace';
+
+describe('workspace-owned navigation groups', () => {
+ const first={id:'library',providerIdentity:'publisher-a',title:'Library',scope:{keys:['recordId']},menus:[{id:'records',title:'Records',children:[{id:'list',title:'Original list',action:{type:'window',resourceUri:'window://example/list',parameterBindings:{RecordId:{from:'recordId',optional:true}}}}]}]};
+ const second={id:'reports',providerIdentity:'publisher-b',title:'Reports',menus:[{id:'overview',title:'Overview',action:{type:'report',resourceUri:'report://example/overview'}}]};
+ const reference=(app,menuPath,title)=>({providerIdentity:app.providerIdentity,applicationId:app.id,menuPath,...(title?{title}:{})});
+ const source={left:{navigation:{groups:[
+  {id:'review',title:'Review',items:[reference(second,['overview']),reference(first,['records','list'],'All records')]},
+  {id:'unavailable',title:'Unavailable',items:[reference(first,['not-admitted'])]},
+ ]}},applications:[first,second]};
+
+ it('keeps explicit order, original owners, action identity, scope and route paths',()=>{
+  const original=JSON.stringify(source),routes=layoutWindowDestinations(source);
+  const [group]=layoutNavigationGroups(source,source.applications);
+  expect(group.entries.map(entry=>entry.application.id)).toEqual(['reports','library']);
+  expect(group.entries[1].parentPath).toEqual(['records']);
+  expect(group.entries[1].menu.action).toBe(first.menus[0].children[0].action);
+  expect(group.entries[1].application.scope).toBe(first.scope);
+  expect(group.entries[1].title).toBe('All records');
+  expect(layoutWindowDestinations(source)).toEqual(routes);
+  expect(JSON.stringify(source)).toBe(original);
+ });
+ it('uses only the visible admitted tree, omits empty groups and keeps surviving order',()=>{
+  const prefs={hiddenMenus:[workspaceMenuKey(second,['overview'])]};
+  const visible=visibleWorkspaceApplications(source,prefs).map(app=>({...app,menus:visibleWorkspaceMenus(app,prefs)}));
+  const groups=layoutNavigationGroups(source,visible,prefs);
+  expect(groups.map(group=>group.id)).toEqual(['review']);
+  expect(groups[0].entries.map(entry=>entry.application.id)).toEqual(['library']);
+  expect(layoutNavigationGroups(source,[])).toEqual([]);
+  const hidden={hiddenApplications:[workspaceApplicationKey(first),workspaceApplicationKey(second)]};
+  expect(layoutNavigationGroups(source,visibleWorkspaceApplications(source,hidden),hidden)).toEqual([]);
+ });
+ it('requires the exact provider and complete original menu path',()=>{
+  const layout={left:{navigation:{groups:[{id:'review',title:'Review',items:[
+   {...reference(first,['records','list']),providerIdentity:'another-publisher'},
+   reference(first,['list']),reference(first,['records','not-admitted']),reference(first,['records','list']),
+  ]}]}},applications:source.applications};
+  expect(layoutNavigationGroups(layout,layout.applications)[0].entries).toHaveLength(1);
+  expect(layoutNavigationGroups(layout,layout.applications)[0].entries[0].menu).toBe(first.menus[0].children[0]);
+ });
+ it('keeps native disabled state and lets a personal label override only the display alias',()=>{
+  const app={...first,disabled:true};
+  const key=workspaceMenuKey(app,['records','list']);
+  const prefs={menuLabels:{[key]:'My records'}};
+  const entries=layoutNavigationGroups(source,[app,second],prefs)[0].entries;
+  expect(entries[1].application.disabled).toBe(true);
+  expect(entries[1].title).toBe('My records');
+  expect(entries[0].application.disabled).toBeUndefined();
+  expect(entries[1].menu.title).toBe('Original list');
+ });
+ it('keeps the old presentation when the optional configuration is omitted',()=>{
+  expect(layoutNavigationGroups({applications:source.applications},source.applications)).toBeNull();
+  expect(layoutNavigationGroups({left:{navigation:{groups:[]}}},source.applications)).toBeNull();
+ });
+});
 
 describe('workspace-owned theme navigation labels', () => {
  const first = {id:'example',providerIdentity:'first',title:'Example',menus:[{id:'group',title:'Original group',children:[{id:'records',title:'Original records',action:{type:'window',windowKey:'recordList'}}]}]};
