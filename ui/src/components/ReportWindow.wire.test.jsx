@@ -11,7 +11,10 @@ vi.mock('../services/agentlyClient', async () => {
 
 
 vi.mock('forge/components', async () => {const Filters=(await import('forge/components/dashboard/ReportFilterBar.jsx')).default;return {ReportFilterBar:props=><Filters {...props} placement="top"/>,ReportResourceRuntime:(await import('forge/components/dashboard/ReportResourceRuntime.jsx')).default,SoftSkeleton:(await import('forge/components/SoftSkeleton.jsx')).default,SoftBlock:(await import('forge/components/SoftSkeleton.jsx')).SoftBlock};});
-vi.mock('forge/components/dashboard/ReportRuntime.jsx', () => ({default: ({reportSpec}) => <output>{reportSpec.title}</output>}));
+vi.mock('forge/components/dashboard/ReportRuntime.jsx', () => ({default: ({reportSpec,sectionNavigation,onSectionChange}) => <>
+  <output>{reportSpec.title}</output>
+  {sectionNavigation?.map(section=><button key={section.id} onClick={()=>onSectionChange(section.id)}>{section.label}</button>)}
+</>}));
 vi.mock('forge/core', async (importOriginal) => ({...(await importOriginal()),useSetting: () => ({services: hostServices}),
   waitForUIBridgeReady:async()=>true,
   getActiveUIBridgeTransportContext:()=>({clientId:'owned-client',sessionId:'negotiated-session'}),
@@ -22,6 +25,42 @@ import {getReport, runReport} from '../services/reportStoreService';
 import {submitReportExportResource, getReportExportStatus, getReportExportArtifact} from '../services/reportExportService';
 import ReportWindow from './ReportWindow.jsx';
 afterEach(() => {cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks();});
+
+it('opens the overview separately and requests only the current evidence page', async () => {
+  const pin={providerIdentity:'native-producer',uri:'report://example/sections',kind:'stamped',revision:2,contentFingerprint:'exact',authorityBinding:'owned',validUntil:'2030-01-01T00:00:00Z'};
+  const blocks=[
+    {id:'tabs',kind:'tabGroupBlock',sectionIds:['overview','evidence'],defaultSectionId:'overview',includeUnlistedSections:false},
+    {id:'overview',kind:'sectionBlock',title:'Overview',blockIds:['total']},
+    {id:'total',kind:'kpiBlock',datasetRef:'summary'},
+    {id:'evidence',kind:'sectionBlock',title:'Evidence',blockIds:['details']},
+    {id:'details',kind:'tableBlock',datasetRef:'primary'},
+  ];
+  const definition={reportDocument:{blocks},builderDefinition:{dataSourceRef:'rows',reportBuilder:{predicates:[],dataSources:[{id:'summary',dataSourceRef:'rows'}]}},
+    dataSources:{rows:{paging:{enabled:true,mode:'offset',size:25}}}};
+  const sections=[{id:'overview',label:'Overview'},{id:'evidence',label:'Evidence'}];
+  const runs=[];
+  vi.stubGlobal('fetch',async(url,init)=>{
+    const request=new URL(url);
+    if(request.searchParams.get('applyPermission')==='true'){
+      return new Response(JSON.stringify({data:{bound:true}}),{headers:{'content-type':'application/json'}});
+    }
+    const args=JSON.parse(init.body);
+    const getting=url.includes('get_report');
+    if(!getting) runs.push(args);
+    const payload=getting ? {resource:pin,resourceDefinition:definition}
+      : {resource:pin,sections,reportSpec:{title:args.sectionId==='evidence'?'Paged evidence':'Summary totals',blocks},reportFill:{}};
+    return new Response(JSON.stringify({result:JSON.stringify(payload)}),{headers:{'content-type':'application/json'}});
+  });
+  hostServices={reportStore:{getReport,runReport}};
+  render(<ReportWindow window={{windowKey:pin.uri,resourceRef:{uri:pin.uri},parameters:{executeOnOpen:true}}}/>);
+  await screen.findByText('Summary totals',{selector:'output'});
+  expect(runs).toHaveLength(1);
+  expect(runs[0]).toMatchObject({sectionId:'overview',fillOnly:true,datasetPageOffsets:{primary:0},resolvedResource:pin});
+  fireEvent.click(screen.getByRole('button',{name:'Evidence'}));
+  await screen.findByText('Paged evidence',{selector:'output'});
+  expect(runs).toHaveLength(2);
+  expect(runs[1]).toMatchObject({sectionId:'evidence',fillOnly:true,datasetPageOffsets:{primary:0},resolvedResource:pin});
+});
 
 it('submits declared predicate IDs and date aliases rather than destination path suffixes', async () => {
   const pin = {providerIdentity:'example',uri:'report://example/summary',kind:'working',contentFingerprint:'exact',authorityBinding:'owner',validUntil:'2030-01-01T00:00:00Z'};
