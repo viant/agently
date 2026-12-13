@@ -24,12 +24,12 @@ jobs:
         with:
           # checkout requires a full commit SHA; abbreviated IDs are treated as refs.
           repository: viant/agently-core
-          ref: 6444f5190935d0a9e0f39b65259feb194dc21a21
+          ref: 6c20de4418d24f64b851d36f1ece29f6bdfe58c5
           path: agently-core
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: viant/forge
-          ref: 925ebf69ce24213c3799fd28c3ab7b51fa844be6
+          ref: 38bb53367737af80e2ddf83babd4b53c902f857e
           path: forge
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
