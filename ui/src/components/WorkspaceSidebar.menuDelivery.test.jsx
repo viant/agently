@@ -784,6 +784,36 @@ it('keeps unrelated window navigation enabled while an earlier open is pending',
   expect(openWindow.mock.calls[1][0]).toBe('window://studio/connectors');
 });
 
+it('opens a published search window from the workspace section rail', async () => {
+  const uri = 'window://example/search';
+  const payload = layoutPayload({
+    applications: [],
+    topbarActions: [{
+      id: 'search', title: 'Search workspace', icon: 'lucide:search',
+      action: {type: 'window', resourceUri: uri},
+    }],
+  });
+  payload.layout.left.navigation = {presentation: 'sections'};
+  fetch.mockResolvedValue(response(payload));
+  openWindow.mockReturnValue({windowId: 'published-search', windowKey: uri});
+  const onSectionWindow = vi.fn();
+  function Shell() {
+    const [section, setSection] = useState('workspaces');
+    return <WorkspaceSidebar section={section} conversationId="existing-chat"
+      onSectionChange={setSection} onSectionWindow={onSectionWindow}/>;
+  }
+  render(<Shell/>);
+  const entry = await screen.findByRole('button', {name: 'Search workspace'});
+  expect(openWindow).not.toHaveBeenCalled();
+  fireEvent.click(entry);
+  await waitFor(() => expect(onSectionWindow).toHaveBeenCalledWith(
+    expect.objectContaining({windowKey: uri}), 'Search workspace', 'action:search', '', ''));
+  expect(openWindow).toHaveBeenCalledTimes(1);
+  expect(openWindow).toHaveBeenCalledWith(uri, 'Search workspace', [],
+    expect.objectContaining({region: 'app.section', parentKey: null}));
+  expect(entry.getAttribute('aria-current')).toBe('page');
+});
+
 it('keeps conversation history mounted while sections replace its visible menu', async () => {
   const payload = layoutPayload({applications: [{id: 'business', title: 'Business', menus: [
     {id: 'accounts', title: 'Accounts', action: {type: 'window', windowKey: 'accounts', parameters: {scope: 'allowed'}}},
