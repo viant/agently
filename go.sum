@@ -1231,6 +1231,8 @@ github.com/viant/agently-core v0.1.60-0.20261211200326-4d47737b740f h1:7PIveTtvD
 github.com/viant/agently-core v0.1.60-0.20261211200326-4d47737b740f/go.mod h1:jXaseWEB+IUSiFVhrZo9OILhoKPQXtK+cKoqp3JR1T4=
 github.com/viant/agently-core v0.1.60-0.20261212025728-6c20de4418d2 h1:5ms+FDXvPoFI3bP0KuhXbIyvEeyT2sWZEYjKuDQrsA8=
 github.com/viant/agently-core v0.1.60-0.20261212025728-6c20de4418d2/go.mod h1:jXaseWEB+IUSiFVhrZo9OILhoKPQXtK+cKoqp3JR1T4=
+github.com/viant/agently-core v0.1.60-0.20261216172529-5ae50035774c h1:Zira3khZ440+IXTVyOVQXI9Tcm49V3mTLNQuZloXLuU=
+github.com/viant/agently-core v0.1.60-0.20261216172529-5ae50035774c/go.mod h1:jXaseWEB+IUSiFVhrZo9OILhoKPQXtK+cKoqp3JR1T4=
 github.com/viant/agently-core/integration/fluxor v0.0.0-20261208153252-5abd894937aa h1:cQ8TeDnLSSDJD8othp5cuVkVnsea26EUuF6AU3Ziv0I=
 github.com/viant/agently-core/integration/fluxor v0.0.0-20261208153252-5abd894937aa/go.mod h1:2V6uKSidCgYS+mQ09ck2LIHc4XMTDRfP2rOW2KdffgM=
 github.com/viant/agently-core/protocol/primitive v0.1.1-0.20261116175539-0774cb0aa2b2 h1:BAz2DgZmV7OPOOl3W3LGRdHQw2pmqOOBk0TiIqV2lEY=
@@ -1349,6 +1351,8 @@ github.com/viant/forge v0.3.47-0.20261214225858-c42d791c71d4 h1:5fUh8fyNylBUnXa4
 github.com/viant/forge v0.3.47-0.20261214225858-c42d791c71d4/go.mod h1:i9dXOfxy/xXnWaTub7fLVG5RxMCiEt7j/SUy2DLR8pU=
 github.com/viant/forge v0.3.47-0.20261215171751-7416bb9c6eed h1:juGIJG8kfPUV9L6JiBPVX4MqTQhVPkAcg7a7OxE+za0=
 github.com/viant/forge v0.3.47-0.20261215171751-7416bb9c6eed/go.mod h1:i9dXOfxy/xXnWaTub7fLVG5RxMCiEt7j/SUy2DLR8pU=
+github.com/viant/forge v0.3.47-0.20261216172420-130e42da756d h1:k6CSU6SKSIsYlZhRluQ511FwWCyEF6gNKKBEweEnc0w=
+github.com/viant/forge v0.3.47-0.20261216172420-130e42da756d/go.mod h1:i9dXOfxy/xXnWaTub7fLVG5RxMCiEt7j/SUy2DLR8pU=
 github.com/viant/gds v0.6.0 h1:HdjogZeJrs5X0aR8yNCep7TxlhkhrH/lrSFW02RZzOI=
 github.com/viant/gds v0.6.0/go.mod h1:oLW99/zRR67jOhDj4qnVoquDMtQd1z2mWxVc9KRvOs4=
 github.com/viant/gmetric v0.3.2 h1:zTdW9QrPk2P0i/do9fokxtHesFQCvYqIc5Yktzmyxtg=
