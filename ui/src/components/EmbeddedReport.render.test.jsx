@@ -5,11 +5,16 @@ import React, {StrictMode, useState} from 'react';
 import {afterEach, expect, it, vi} from 'vitest';
 import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {signal} from '@preact/signals-react';
-import {activeWindows, addWindow, selectedTabId, selectedWindowId} from 'forge/core';
+import {activeWindows, addWindow, registerContainerRenderer, selectedTabId, selectedWindowId} from 'forge/core';
+import WindowContent from 'forge/window';
+import {SettingProvider} from 'forge/settings';
 import {createApplicationScope} from 'forge/utils/applicationScope';
 
 const {services, runtime} = vi.hoisted(() => ({services: {reportStore: {getReport: vi.fn()}}, runtime: vi.fn()}));
-vi.mock('forge/core', async original => ({...await original(), useSetting: () => ({services}), getActiveUIBridgeTransportContext: () => null}));
+vi.mock('forge/core', async original => {
+  const core = await original();
+  return {...core, useSetting: () => ({...core.useSetting(), services}), getActiveUIBridgeTransportContext: () => null};
+});
 // Real native WindowManager, ReportWindow and filter controls; execution and
 // export wire behavior is exercised by ReportWindow.wire.test.jsx unchanged.
 vi.mock('forge/components', async original => {
@@ -129,4 +134,46 @@ it('reopens the changed native revision in its own selected panel without changi
   expect(view.container.querySelector('[role=tablist]')).toBeNull();
   view.unmount();
   expect(activeWindows.peek().some(entry => entry.windowScopeId)).toBe(false);
+});
+
+registerContainerRenderer('fixture.report-chooser', ({context}) => <>
+  <button onClick={() => {
+    context.resources.selected = launch('Overview', {EntityId: [17], executeOnOpen: true});
+    context.handlers.applicationScope.set(context, {entityId: 17});
+  }}>Select entity</button>
+  <button onClick={() => {
+    if (context.resources.selected) {
+      context.signals.windowForm.value = {...context.signals.windowForm.peek(), launch: context.resources.selected};
+    }
+  }}>View summary</button>
+</>);
+
+it('opens a report after the host rebinds the chooser to a selected entity', async () => {
+  services.reportStore.getReport.mockImplementation(async ({resource}) => report(resource.uri));
+  const {parent} = setup(null);
+  const scope = createApplicationScope({windows: () => activeWindows.peek(), closeWindow: () => {}});
+  services.applicationScope = scope;
+  const app = {id: 'example', scope: {keys: ['entityId']}};
+  scope.configure('fixture', [app]);
+  scope.register(parent, app, {});
+  const metadata = {
+    windowKey: 'reports',
+    dataSource: {choices: {id: 'choices', autoFetch: false}},
+    view: {content: {id: 'page', dataSourceRef: 'choices', containers: [
+      {id: 'choose', kind: 'fixture.report-chooser'}, {...container, kind: 'host.report'},
+    ]}},
+  };
+  const show = entry => <SettingProvider connectorConfig={{window: {service: {uri: '/window'}}}} services={services}>
+    <WindowContent window={entry} selectedMetadata={metadata}/>
+  </SettingProvider>;
+  const view = render(show(parent));
+  fireEvent.click(await screen.findByRole('button', {name: 'Select entity'}));
+  expect(scope.inputs(app).entityId).toBe(17);
+  view.rerender(show({...parent, parameters: {EntityId: [17]}}));
+  fireEvent.click(await screen.findByRole('button', {name: 'View summary'}));
+  await screen.findByRole('heading', {name: 'Overview'});
+  const opened = activeWindows.peek().filter(entry => entry.parentKey === parent.windowId);
+  expect(opened).toHaveLength(1);
+  expect(opened[0].parameters).toMatchObject({EntityId: [17], executeOnOpen: true});
+  expect(services.reportStore.getReport).toHaveBeenCalledTimes(1);
 });
