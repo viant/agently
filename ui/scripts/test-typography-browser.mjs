@@ -293,7 +293,11 @@ try {
     const close = viewer.getByRole('button', {name: 'Close Example output', exact: true});
     if (viewport.width > 500) {
       const readHeaderLayout = () => viewer.locator('header.app-topbar').evaluate(header => {
-        const bounds = node => {const {x, y, width, height} = node.getBoundingClientRect(); return {x, y, width, height};};
+        const headerTop = header.getBoundingClientRect().top;
+        const bounds = node => {
+          const {x, y, width, height} = node.getBoundingClientRect();
+          return {x, y: y - headerTop, width, height};
+        };
         return [header, header.querySelector('.app-topbar-left'), header.querySelector('.app-shell-viewer-header'), header.querySelector('[role="tablist"]')].map(bounds);
       });
       const splitHeaderLayout = await readHeaderLayout();
