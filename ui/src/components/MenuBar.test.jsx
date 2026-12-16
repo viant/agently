@@ -30,9 +30,14 @@ vi.mock('forge/core', () => ({
 vi.mock('@blueprintjs/core', () => ({
   Button: (props) => {renderedHeaderButtons.push(props);return null;},
   Dialog: () => null,
+  Drawer: () => null,
   Spinner: () => null,
   Switch: () => null,
-  Tooltip: ({ children }) => children
+  Tooltip: ({ children }) => children,
+  Popover: ({ renderTarget, content, isOpen }) => <>
+    {renderTarget({className:'', onClick:() => {}})}
+    {isOpen ? content : null}
+  </>
 }));
 
 vi.mock('forge/widgets/SchemaBasedForm.jsx', () => ({

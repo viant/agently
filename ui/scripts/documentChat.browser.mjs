@@ -309,10 +309,8 @@ export async function verifyDocumentChat(page, {touch = false} = {}) {
       await output.evaluate((node, style) => {if (style === null) node.removeAttribute('style'); else node.setAttribute('style', style);}, style);
     }
   }
-  await output.getByRole('button', {name:'Hide workspace', exact:true}).click();
-  assert.equal(await output.locator('.app-summary-workspace').isVisible(), false);
-  await output.getByRole('button', {name:'Show workspace', exact:true}).click();
   await output.getByRole('button', {name:'Close Delivery overview', exact:true}).click();
+  assert.equal(await output.locator('.app-summary-workspace').isVisible(), false);
   assert.equal(await output.getByRole('tab', {name:'Delivery overview', exact:true}).count(), 0);
   await output.getByRole('button', {name:'Saved outputs (1)', exact:true}).click();
   await output.getByRole('button', {name:'Open Delivery overview', exact:true}).click();

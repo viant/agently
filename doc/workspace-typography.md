@@ -11,11 +11,19 @@ branch on the selected brand. The published catalog currently offers Design
 System 2.0 in Light/Dark mode. Unmarked legacy packages retain their prior
 compatibility behavior.
 
-In document split view, the conversation owns the inline-end divider in both
-the header and body. Keep its 380px border-box width unchanged so the painted
-lines meet without a one-pixel step. Focus and compact layouts have no body
-split divider. The existing navigation specimen and typography browser check
-cover this shared geometry.
+The document header holds a steady 54px height on desktop and 56px at the
+compact breakpoint. The viewer uses the same inset 1px divider in workspace,
+split and full-screen layouts. Keep the conversation header’s 380px desktop
+width and Chat options position while switching between split and full-screen
+views. Preserve the chosen Chat side in the header so returning to either split
+layout keeps navigation and tabs stationary. The inset divider owns the header
+seam, including with older managed styles. Only the
+tab strip scrolls horizontally, so the saved-output menu can open below it.
+
+Window and output tabs place Expand before Close. In full screen the same
+button restores the split view. Closing the active output restores full-width
+Chat, where Saved outputs reopens earlier results.
+The existing navigation specimen and typography browser check cover this behavior.
 The standalone specimen maps Forge's border role to the host border role because
 it does not load the full application stylesheet.
 
@@ -719,15 +727,23 @@ a recoverable local failure. A new turn clears the previous stopping state.
 RunNotice uses the same body/label grammar for failed/canceled requests. Review
 and retry preserves the existing composer-prefill action; it never submits.
 
-RequestReviewDialog composes Blueprint's existing dialog lifecycle, the Forge
-theme boundary and shared action controls. MenuBar queue decisions and the
-ElicitationOverlay retain their original target/payload/close/permission paths.
-Document review selects SchemaBasedForm field-tracks and the existing ReviewTable.
-Optional planner column flex/width/minWidth metadata reaches the shared layout.
-Resolved or submitting tables disable native selection; review dialogs can omit
-the CSV action. Decision failures retain edited fields and choices and explain
-that an unconfirmed outcome must be checked before retrying. Legacy appearance
-is retained when document selection is absent.
+Queued approvals open the shared Forge right-side drawer at the wide size
+(560px, bounded by the viewport) whether the request contains a review table,
+schema fields or arguments only. The bell lists one row per request and opens
+one drawer at a time. Closing it leaves the request in the queue. A confirmed
+decision removes that request and updates the pending count. The native
+scrollable body holds the review and the footer holds Reject and Accept. The drawer owns the themed portal and
+keyboard dismissal. MenuBar retains the existing decision target, payload,
+permissions and focus return. Inline elicitation still uses RequestReviewDialog.
+Document review selects SchemaBasedForm field-tracks. Bell approvals with one
+to three planner rows show stacked summaries using the declared field labels
+and order. Each row retains its inclusion checkbox. Four or more rows use the
+existing review table with its authored column dimensions. Inline elicitation
+keeps its existing review layout.
+Resolved or submitting tables disable native selection; reviews can omit the
+CSV action. Decision failures retain edited fields and choices and explain
+that an unconfirmed outcome must be checked before retrying. Legacy review
+content retains its existing presentation when document selection is absent.
 
 RequestLifecycleSpecimen demonstrates the actual neutral progress, notice,
 dialog, editable and locked review table. Existing required Root/typography tests

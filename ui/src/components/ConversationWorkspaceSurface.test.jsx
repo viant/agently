@@ -274,7 +274,7 @@ it('keeps document chat beside an opened workspace whenever the available surfac
     const [mount, setMount] = React.useState(null);
     return <><header className="app-topbar is-document" ref={setMount}/><ConversationWorkspaceSurface
       presentation="document" headerMount={mount} activeSurface={active ? 'workspace' : 'conversation'}
-      workspaceMode={mode} workspaceWindow={active ? workspace : null}
+      workspaceMode={mode} workspaceWindow={active ? workspace : null} onChangeWorkspaceMode={() => {}}
       renderConversation={() => <textarea defaultValue="Keep draft"/>} renderWorkspace={() => <div>Report details</div>}/></>;
   }
   try {
@@ -284,12 +284,12 @@ it('keeps document chat beside an opened workspace whenever the available surfac
     // Opening the report must split immediately, without a viewport resize.
     await act(async () => root.render(<App active/>));
     expect(surface.classList.contains('is-split')).toBe(true);
-    expect(host.querySelector('[aria-label="Show chat as overlay"]').disabled).toBe(false);
+    expect(host.querySelector('[aria-label="Enter full screen"]').disabled).toBe(false);
     availableWidth = 759;
     await act(async () => notifyResize());
     expect(surface.classList.contains('is-split')).toBe(false);
     expect(host.querySelector('.app-shell-viewer-controls').classList.contains('is-compact')).toBe(true);
-    expect(host.querySelector('[aria-label="Show chat on the left"]').disabled).toBe(true);
+    expect(host.querySelector('[aria-label="Exit full screen"]').disabled).toBe(true);
     const showComposer=host.querySelector('[aria-label="Show composer"]');
     expect(showComposer).not.toBeNull();
     await act(async()=>showComposer.click());
@@ -310,7 +310,7 @@ it('keeps document chat beside an opened workspace whenever the available surfac
   }
 });
 
-it('uses the same retained viewer with separate hide, expand and tab-close actions in document headers', async () => {
+it('keeps the output and Chat draft through full screen and returns to Chat after closing the active output', async () => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   window.matchMedia = () => ({matches: false, addEventListener(){}, removeEventListener(){}});
   const host = document.createElement('div'); document.body.append(host);
@@ -318,9 +318,12 @@ it('uses the same retained viewer with separate hide, expand and tab-close actio
   function App() {
     const [mount, setMount] = React.useState(null);
     const [surface, setSurface] = React.useState('workspace');
-    return <><header ref={setMount}/><ConversationWorkspaceSurface presentation="document" headerMount={mount} activeSurface={surface} workspaceMode="split" unreadCount={2}
-      workspaceWindow={{windowId: 'doc-output', windowTitle: 'Output'}} workspaceWindows={[{windowId: 'doc-output', windowTitle: 'Output'}]}
-      onOpenWorkspace={() => setSurface('workspace')} onBackToConversation={() => setSurface('conversation')} onChangeWorkspaceMode={split} onCloseWorkspaceTab={close}
+    const [mode, setMode] = React.useState('split');
+    const entry = surface === 'workspace' ? {windowId: 'doc-output', windowTitle: 'Output'} : null;
+    return <><header ref={setMount}/><ConversationWorkspaceSurface presentation="document" headerMount={mount} activeSurface={surface} workspaceMode={mode} unreadCount={2}
+      workspaceWindow={entry} workspaceWindows={entry ? [entry] : []}
+      onChangeWorkspaceMode={next => {split(next); setMode(next);}}
+      onCloseWorkspaceTab={(id, options) => {close(id, options); setSurface('conversation');}}
       renderConversation={() => <textarea aria-label="Draft" defaultValue="Keep draft"/>} renderWorkspace={() => <input aria-label="Local edit" defaultValue="Keep edit"/>}/></>;
   }
   try {
@@ -331,21 +334,25 @@ it('uses the same retained viewer with separate hide, expand and tab-close actio
     const header = host.querySelector('header');
     expect(header.querySelector('.app-shell-viewer-tabs').compareDocumentPosition(header.querySelector('.app-shell-viewer-controls')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(host.querySelector('[role="status"]').textContent).toBe('2 new');
-    expect(host.querySelector('header [data-shared-icon="lucide:panel-right"]')).not.toBeNull();
-    await act(async () => host.querySelector('[aria-label="Show chat as overlay"]').click());
+    const outputTab = header.querySelector('[data-workspace-tab-id="doc-output"]');
+    const actions = [...outputTab.querySelectorAll('.forge-window-tab-action')];
+    expect(actions.map(button => button.getAttribute('aria-label'))).toEqual(['Enter full screen', 'Close Output']);
+    expect(actions[1].querySelector('[data-shared-icon="lucide:x"]')).not.toBeNull();
+    await act(async () => header.querySelector('[aria-label="Enter full screen"]').click());
     expect(split).toHaveBeenCalledWith('focus');
-    expect(close).not.toHaveBeenCalled();
-    await act(async () => host.querySelector('[aria-label="Hide workspace"]').click());
-    expect(input.closest('[role="tabpanel"]').hidden).toBe(true);
-    expect(input.closest('[role="tabpanel"]').hasAttribute('inert')).toBe(true);
-    expect(host.querySelectorAll('[role="tab"]')).toHaveLength(0);
-    expect(close).not.toHaveBeenCalled();
-    await act(async () => host.querySelector('[aria-label="Show workspace"]').click());
+    expect(host.querySelector('.app-summary-surface-shell').classList.contains('is-split')).toBe(false);
+    await act(async () => header.querySelector('[aria-label="Exit full screen"]').click());
+    expect(split).toHaveBeenLastCalledWith('split');
+    expect(host.querySelector('.app-summary-surface-shell').classList.contains('is-split')).toBe(true);
     expect(host.querySelector('input')).toBe(input);
     expect(input.value).toBe('Changed edit');
     expect(host.querySelector('textarea')).toBe(draft);
-    await act(async () => host.querySelector('[aria-label="Close Output"]').click());
-    expect(close).toHaveBeenCalledWith('doc-output', expect.anything());
+    expect(close).not.toHaveBeenCalled();
+    await act(async () => header.querySelector('[aria-label="Close Output"]').click());
+    expect(close).toHaveBeenCalledWith('doc-output', {returnToChat: true});
+    expect(host.querySelector('[data-active-surface]').dataset.activeSurface).toBe('conversation');
+    expect(host.querySelector('[role="tab"]')).toBeNull();
+    expect(host.querySelector('textarea')).toBe(draft);
   } finally {await act(async () => root.unmount()); host.remove();}
 });
 

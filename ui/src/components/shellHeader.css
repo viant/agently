@@ -1,11 +1,14 @@
 /* Geometry traced from the approved shell reference. No workspace brand values. */
 .app-topbar.is-document {
-  display: flex; box-sizing: border-box; position: relative; min-width: 0; min-height: 54px; padding: 0; align-items: stretch;
+  --app-shell-header-height: 54px;
+  display: flex; box-sizing: border-box; position: relative; min-width: 0; flex-shrink: 0;
+  block-size: var(--app-shell-header-height); min-block-size: var(--app-shell-header-height);
+  padding: 0; align-items: stretch;
   border-bottom: 1px solid var(--app-border, var(--forge-border-color));
   background: var(--app-surface); backdrop-filter: none;
 }
 .app-topbar.is-document .app-topbar-left {
-  display: flex; align-items: center; flex: 1; min-width: 0; gap: 10px; padding: 8px 16px;
+  display: flex; align-items: center; flex: 1; min-width: 0; gap: 10px; padding: 4px 16px;
 }
 .app-shell-icon-button {
   --forge-icon-size: var(--app-shell-icon-size, 18px);
@@ -35,24 +38,42 @@
 .app-topbar.is-document .app-topbar-actions { margin-inline-start: auto; gap: 2px; }
 .app-topbar.is-document .app-topbar-actions .app-shell-icon-button { width: 32px; height: 32px; }
 .app-shell-approvals.is-pending { color: var(--app-status-warning-foreground); background: var(--app-status-warning-background); }
-.app-shell-viewer-header { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 12px; }
+.app-shell-viewer-header { display: flex; align-items: center; gap: 8px; min-width: 0; padding-inline: 12px; position: relative; }
 .app-shell-viewer-header:empty { display: none; }
-.app-topbar.is-document.has-viewer .app-topbar-left { flex: 0 0 380px; border-inline-end: 1px solid var(--app-border); box-sizing: border-box; }
+.app-topbar.is-document > .app-shell-viewer-header:not(:empty) { overflow: visible; }
+.app-topbar.is-document .app-shell-viewer-header:not(:empty)::before {
+  content: ""; position: absolute; inset-inline-start: 0; inset-block: var(--agently-theme-spacing-2, 8px);
+  inline-size: 1px; background: var(--app-border, var(--forge-border-color)); pointer-events: none;
+}
+.app-topbar.is-document:not(.has-viewer):has(> .app-shell-viewer-header [role="tablist"]) .app-topbar-left { flex: 0 1 auto; }
+.app-topbar.is-document > .app-shell-viewer-header:has([role="tablist"]) { flex: 1 1 0; max-width: none; }
+/* The inset divider owns the header seam, including with older managed split styles. */
+.app-topbar.is-document.has-viewer .app-topbar-left { flex: 0 0 var(--app-summary-chat-width, 380px); box-sizing: border-box; border-inline-width: 0 !important; }
 .app-topbar.is-document.has-viewer .app-shell-viewer-header { flex: 1; }
-.app-topbar.is-document.viewer-expanded .app-topbar-left { flex: 0 1 280px; }
-.app-shell-viewer-controls { display: flex; gap: 2px; margin-inline-start: auto; }
+.app-topbar.is-document.has-viewer .app-shell-viewer-header:not(:has(.app-shell-viewer-controls.is-compact))::before { inset-inline-start: -1px; }
+.app-topbar.is-document.has-viewer:has(.app-shell-viewer-controls[data-chat-side="right"]) > .app-topbar-left { order: 1; }
+.app-topbar.is-document.has-viewer .app-shell-viewer-header:has(.app-shell-viewer-controls[data-chat-side="right"])::before { inset-inline-start: auto; inset-inline-end: -1px; }
+.app-shell-viewer-controls { display: flex; flex: none; gap: 2px; margin-inline-start: auto; }
 .app-shell-viewer-status { align-self: center; color: var(--app-muted); white-space: nowrap; }
-.app-shell-viewer-status:empty { display: none; }
+.app-shell-viewer-status:empty, .app-shell-viewer-controls:has(.app-shell-viewer-status:empty):not(:has(button)) { display: none; }
 .app-shell-viewer-controls .app-shell-icon-button { width: 36px; height: 36px; }
 .app-shell-viewer-tabs { display: flex; flex: 1; min-width: 0; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
+.app-shell-viewer-header > .app-shell-viewer-tabs {
+  align-items: safe center; align-self: stretch; padding: 0; border: 0; overflow-y: hidden;
+}
 .app-shell-viewer-tab { display: inline-flex; align-items: center; flex-shrink: 0; max-width: min(260px, 100%); border-radius: var(--app-shell-control-radius, 8px) var(--app-shell-control-radius, 8px) 0 0; }
 .app-shell-viewer-tab:has([aria-selected="true"]) { background: var(--forge-surface-subtle, var(--app-surface-soft)); }
 .app-shell-viewer-tab > button { display: inline-flex; align-items: center; gap: 7px; min-width: 0; min-height: 44px; padding: 8px 10px; border: 0; border-radius: var(--app-shell-control-radius, 8px) var(--app-shell-control-radius, 8px) 0 0; background: transparent; color: var(--app-text-secondary); cursor: pointer; }
 .app-shell-viewer-tab > button:hover:not(:disabled) { background: var(--forge-surface-subtle, var(--app-surface-soft)); }
 .app-shell-viewer-tab > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.app-shell-viewer-tab > .app-shell-tab-close { display: grid; place-items: center; width: 44px; padding: 0; flex-shrink: 0; border-radius: var(--app-shell-control-radius, 8px); }
-.app-shell-tab-close:hover:not(:disabled) { background: var(--forge-surface-subtle, var(--app-surface-soft)); }
-.app-shell-tab-close:disabled { opacity: .35; cursor: default; }
+.app-shell-viewer-tab > .forge-window-tab-action {
+  display: grid; place-items: center; flex: 0 0 36px; width: 36px; height: 36px; min-height: 0;
+  padding: 0; border-radius: var(--app-shell-control-radius, 8px);
+}
+.app-shell-viewer-tab > .forge-window-tab-action[hidden] { display: none; }
+.app-shell-viewer-tab > .forge-window-tab-action:disabled { opacity: .35; cursor: default; }
+.app-topbar.is-document .app-shell-viewer-tab > button:focus:not(:focus-visible) { outline: 0; }
+.app-topbar.is-document .app-shell-viewer-tab > button:focus-visible { outline-offset: calc(-1 * var(--agently-theme-focus-width, 2px)); }
 .app-summary-surface-shell.is-document:is(.is-conversation, .is-workspace) { display: flex; flex: 1; min-width: 0; min-height: 0; flex-direction: row; position: relative; inset: auto; z-index: auto; background: var(--app-surface); }
 .app-chat-pane.is-chat-main-window, .app-summary-surface-shell.is-document.is-conversation { background: var(--forge-canvas, var(--app-bg)); }
 .app-summary-surface-shell.is-document.is-workspace:not(.is-split) { position: relative; inset: auto; z-index: auto; background: var(--app-surface); flex-direction: column; }
@@ -98,16 +119,18 @@
 .app-shell-conversation-host { display: flex; flex: 1; min-width: 0; min-height: 0; }
 .app-chat-pane > .app-shell-conversation-host[hidden], .app-section-empty[hidden] { display: none; }
 .app-topbar.is-document.has-viewer:where(:has(.app-shell-viewer-controls.is-compact)) .app-topbar-left { flex: 0 1 200px; border: 0; }
-.app-shell-viewer-controls.is-compact .app-shell-viewer-expand { display: none; }
 @media (max-width: 760px) {
-  .app-topbar.is-document { min-height: 56px; }
-  .app-topbar.is-document .app-topbar-left { padding: 7px 12px; gap: 7px; }
+  .app-topbar.is-document { --app-shell-header-height: 56px; }
+  .app-topbar.is-document .app-topbar-left { padding: 4px 12px; gap: 7px; }
   .app-shell-menu-toggle { display: inline-grid; }
-  .app-shell-viewer-header { padding: 4px 8px; gap: 4px; }
+  .app-shell-viewer-header { padding-inline: 8px; gap: 4px; }
   .app-topbar.is-document.has-viewer .app-topbar-left { flex: 0 0 auto; }
   .app-topbar.is-document.has-viewer .app-shell-location { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .app-shell-viewer-controls .app-shell-icon-button { width: 44px; height: 44px; }
   .app-shell-viewer-tab > [role="tab"] > .forge-icon { display: none; }
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .app-shell-viewer-tab > .forge-window-tab-action { flex-basis: 44px; width: 44px; height: 44px; }
 }
 @media (pointer: coarse) {
   .app-shell-icon-button, .app-shell-history .app-shell-icon-button { min-width: 44px; min-height: 44px; }

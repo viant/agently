@@ -248,13 +248,16 @@ try {
       const header = node.querySelector('header');
       const panel = node.querySelector('.app-summary-workspace');
       const chat = node.querySelector('.app-summary-conversation');
-      const headerChat = header.querySelector('.app-topbar-left');
+      const viewerHeader = header.querySelector('.app-shell-viewer-header');
+      const divider = getComputedStyle(viewerHeader, '::before');
       const glyph = header.querySelector(innerWidth < 761 ? '.app-shell-menu-toggle svg' : '.app-shell-history svg');
       const headerBox = header.getBoundingClientRect();
       const controlsContained = [...header.querySelectorAll('button, [role=tab]')].every(control => {const box = control.getBoundingClientRect(); return box.height === 0 || (box.top >= headerBox.top && box.bottom <= headerBox.bottom);});
       return {direction: getComputedStyle(surface).flexDirection, headerHeight: headerBox.height, headerMinHeight: parseFloat(getComputedStyle(header).minHeight), controlsContained,
         headerBasis: getComputedStyle(header.querySelector('.app-topbar-left')).flexBasis,
-        headerDividerX: headerChat.getBoundingClientRect().right - parseFloat(getComputedStyle(headerChat).borderInlineEndWidth),
+        headerDividerX: viewerHeader.getBoundingClientRect().left + parseFloat(divider.insetInlineStart),
+        headerDividerWidth: parseFloat(divider.inlineSize),
+        insetDivider: divider.content !== 'none' && parseFloat(divider.insetBlockStart) > 0,
         chatDividerX: chat.getBoundingClientRect().right - parseFloat(getComputedStyle(chat).borderInlineEndWidth),
         chatDividerWidth: parseFloat(getComputedStyle(chat).borderInlineEndWidth),
         panelDividerWidth: parseFloat(getComputedStyle(panel).borderInlineStartWidth),
@@ -265,8 +268,11 @@ try {
     assert.equal(viewerGeometry.direction, viewport.width > 500 ? 'row' : 'column');
     assert.equal(viewerGeometry.role, 'label');
     assert.equal(viewerGeometry.glyph, 18);
-    if (viewport.width > 500) {assert.equal(viewerGeometry.headerMinHeight, 54); assert.ok(viewerGeometry.headerHeight >= viewerGeometry.headerMinHeight); assert.equal(viewerGeometry.controlsContained, true); assert.equal(viewerGeometry.sideBySide, true); assert.equal(viewerGeometry.chatVisible, true);}
-    else {assert.equal(viewerGeometry.headerMinHeight, 56); assert.ok(viewerGeometry.headerHeight >= viewerGeometry.headerMinHeight); assert.equal(viewerGeometry.controlsContained, true); assert.equal(viewerGeometry.chatVisible, true); assert.equal(await viewer.getByRole('button', {name: 'Show composer', exact: true}).isVisible(), true); assert.equal(viewerGeometry.headerBasis, 'auto');}
+    if (viewport.width > 500) {assert.equal(viewerGeometry.headerMinHeight, 54); assert.equal(viewerGeometry.headerHeight, viewerGeometry.headerMinHeight); assert.equal(viewerGeometry.controlsContained, true); assert.equal(viewerGeometry.sideBySide, true); assert.equal(viewerGeometry.chatVisible, true);}
+    else {assert.equal(viewerGeometry.headerMinHeight, 56); assert.equal(viewerGeometry.headerHeight, viewerGeometry.headerMinHeight); assert.equal(viewerGeometry.controlsContained, true); assert.equal(viewerGeometry.chatVisible, true); assert.equal(await viewer.getByRole('button', {name: 'Show composer', exact: true}).isVisible(), true); assert.equal(viewerGeometry.headerBasis, 'auto');}
+    assert.equal(viewerGeometry.headerDividerWidth, 1);
+    assert.equal(viewerGeometry.insetDivider, true);
+    assert.equal(await viewer.getByRole('button', {name:'Saved outputs (1)', exact:true}).count(), 0);
     if (viewport.width > 500) {
       assert.equal(viewerGeometry.chatDividerX, viewerGeometry.headerDividerX, 'The split divider must meet the header without a one-pixel step');
       assert.equal(viewerGeometry.chatDividerWidth, 1);
@@ -284,47 +290,56 @@ try {
     for (const name of ['Go back', 'Go forward']) assert.equal(await viewer.getByRole('button', {name, exact: true}).isVisible(), true);
     const closeGlyph = viewer.getByRole('button', {name: 'Close Example output', exact: true}).locator('svg');
     assert.equal(await closeGlyph.isVisible(), true, 'the tab-close glyph remains visible on phones');
-    const hide = viewer.getByRole('button', {name: 'Hide workspace', exact: true});
+    const close = viewer.getByRole('button', {name: 'Close Example output', exact: true});
     if (viewport.width > 500) {
-      await activate(viewer.getByRole('button', {name: 'Show chat as overlay', exact: true}));
-      const restore = viewer.getByRole('button', {name: 'Show chat on the left', exact: true});
+      const readHeaderLayout = () => viewer.locator('header.app-topbar').evaluate(header => {
+        const bounds = node => {const {x, y, width, height} = node.getBoundingClientRect(); return {x, y, width, height};};
+        return [header, header.querySelector('.app-topbar-left'), header.querySelector('.app-shell-viewer-header'), header.querySelector('[role="tablist"]')].map(bounds);
+      });
+      const splitHeaderLayout = await readHeaderLayout();
+      await activate(viewer.getByRole('button', {name: 'Enter full screen', exact: true}));
+      assert.deepEqual(await readHeaderLayout(), splitHeaderLayout, 'Full screen keeps the header and divider in place');
+      const restore = viewer.getByRole('button', {name: 'Exit full screen', exact: true});
       const overlayContained = await viewer.locator('.app-summary-conversation.is-composer-only').evaluate(node => { const box = node.getBoundingClientRect(); const surface = node.parentElement.getBoundingClientRect(); return box.top >= surface.top && box.bottom <= surface.bottom; });
       assert.equal(overlayContained, true, 'Overlay composer stays inside the workspace and cannot cover header controls');
       assert.equal(await viewer.locator('.app-summary-surface-shell.is-split').count(), 0);
       assert.equal(await viewer.locator('.app-summary-conversation.is-composer-only').count(), 1);
       const pointer = await restore.evaluate(node => {
         const css = getComputedStyle(node), box = node.getBoundingClientRect();
-        const next = node.parentElement.querySelector('[aria-expanded]'), other = next.getBoundingClientRect();
+        const other = node.nextElementSibling.getBoundingClientRect();
         return {focusVisible: node.matches(':focus-visible'), outline: css.outlineWidth, border: css.borderWidth,
-          size: [box.width, box.height], nextSize: [other.width, other.height], gap: other.left - box.right,
-          inset: node.parentElement.parentElement.getBoundingClientRect().right - other.right};
+          size: [box.width, box.height], closeSize: [other.width, other.height],
+          sameTab: node.parentElement.firstElementChild.getAttribute('role') === 'tab',
+          expandBeforeClose: box.right <= other.left};
       });
       assert.equal(pointer.focusVisible, false);
       assert.equal(pointer.outline, '0px', 'Pointer focus must not inherit Blueprint’s global outline');
       assert.equal(pointer.border, '0px');
       assert.deepEqual(pointer.size, [36, 36]);
-      assert.deepEqual(pointer.nextSize, pointer.size);
-      assert.equal(pointer.gap, 2);
-      assert.equal(pointer.inset, 12);
+      assert.deepEqual(pointer.closeSize, pointer.size);
+      assert.equal(pointer.sameTab, true);
+      assert.equal(pointer.expandBeforeClose, true);
       await verifyOverlayComposer();
       await restore.press('Tab');
-      const keyboard = await hide.evaluate(node => ({focused: node === document.activeElement,
+      const keyboard = await close.evaluate(node => ({focused: node === document.activeElement,
         visible: node.matches(':focus-visible'), outline: getComputedStyle(node).outlineWidth,
         expectedOutline: getComputedStyle(node).getPropertyValue('--agently-theme-focus-width').trim() || '2px'}));
       assert.equal(keyboard.focused, true);
       assert.equal(keyboard.visible, true);
       assert.equal(keyboard.outline, keyboard.expectedOutline);
       await activate(restore);
+      assert.deepEqual(await readHeaderLayout(), splitHeaderLayout, 'Restoring split keeps the same header layout');
       assert.equal(await viewer.locator('.app-summary-surface-shell.is-split').count(), 1);
       assert.equal(await viewer.locator('.app-summary-conversation.is-composer-only').count(), 0);
       assert.equal(await viewer.getByTestId('chat-composer-input').inputValue(), 'Keep this draft across layout changes.');
       console.log(JSON.stringify({viewport, shellPointerFocus: pointer, shellKeyboardFocus: keyboard}));
     }
 
-    if (viewport.width < 500) assert.ok(await hide.evaluate(node => node.getBoundingClientRect().width >= 44 && node.getBoundingClientRect().height >= 44));
-    await activate(hide);
+    if (viewport.width < 500) assert.ok(await close.evaluate(node => node.getBoundingClientRect().width >= 44 && node.getBoundingClientRect().height >= 44));
+    await activate(close);
+    assert.equal(await viewer.locator('header.app-topbar').evaluate(node => node.getBoundingClientRect().height), viewerGeometry.headerHeight);
     assert.equal(await viewer.getByRole('tab', {name: 'Example output', exact: true}).count(), 0);
-    assert.equal(await viewer.locator('[role="tabpanel"]').getAttribute('inert'), '');
+    assert.equal(await viewer.locator('[role="tabpanel"]').count(), 0);
     const chatOnly = await viewer.evaluate(node => {
       const chat = node.querySelector('.forge-document-chat');
       const style = getComputedStyle(chat);
@@ -347,7 +362,8 @@ try {
       mkdirSync(process.env.AGENTLY_TYPOGRAPHY_SCREENSHOTS, {recursive:true});
       await viewer.screenshot({path:path.join(process.env.AGENTLY_TYPOGRAPHY_SCREENSHOTS,`chat-only-width-${viewport.width}.png`)});
     }
-    await activate(viewer.getByRole('button', {name: 'Show workspace', exact: true}));
+    await activate(viewer.getByRole('button', {name: 'Saved outputs (1)', exact: true}));
+    await activate(viewer.getByRole('button', {name: 'Open Example output', exact: true}));
     await viewer.getByRole('tab', {name: 'Example output', exact: true}).waitFor();
     console.log(JSON.stringify({viewport, shell: viewerGeometry}));
     console.log(JSON.stringify({viewport,charts:await verifyChartFoundation(page,{expectedFont:pilot?.expectedFont})}));

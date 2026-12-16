@@ -36,18 +36,17 @@ function choose(name) {
   fireEvent.click(screen.getByRole('menuitem', {name}));
 }
 
-it('owns the split menu in the shell header and the overlay menu in its floating panel', () => {
+it('keeps the desktop Chat options button in the same header across split and overlay', () => {
   const view = render(<Review/>);
   const header = screen.getByTestId('chat-header');
-  expect(header.contains(screen.getByRole('button', {name: 'Chat options'}))).toBe(true);
-  expect(view.container.querySelector('.app-report-chat-controls')).toBeNull();
-  choose('Split on right');
-  expect(header.contains(screen.getByRole('button', {name: 'Chat options'}))).toBe(true);
-  choose('Overlay');
-  expect(header.querySelector('button')).toBeNull();
-  expect(view.container.querySelector('.app-report-chat-controls').contains(screen.getByRole('button', {name: 'Chat options'}))).toBe(true);
-  choose('Split on left');
-  expect(header.contains(screen.getByRole('button', {name: 'Chat options'}))).toBe(true);
+  const options = screen.getByRole('button', {name: 'Chat options'});
+  expect(header.contains(options)).toBe(true);
+  for (const placement of ['Split on right', 'Overlay', 'Split on left']) {
+    choose(placement);
+    expect(screen.getByRole('button', {name: 'Chat options'})).toBe(options);
+    expect(header.contains(options)).toBe(true);
+    expect(view.container.querySelector('.app-report-chat-controls')).toBeNull();
+  }
   expect(view.container.querySelector('.app-report-chat-controls')).toBeNull();
 });
 
@@ -78,6 +77,7 @@ it('uses the existing menu to switch left, right and overlay without remounting 
 it('keeps split choices unavailable when the existing report capability prohibits splitting', () => {
   const view = render(<Review entry={{...report, workspaceObject: {capabilities: {split: false}}}}/>);
   expect(view.container.querySelector('.app-summary-surface-shell').dataset.chatPlacement).toBe('overlay');
+  expect(screen.getByRole('button', {name:'Exit full screen'}).disabled).toBe(true);
   fireEvent.click(screen.getByRole('button', {name: 'Chat options'}));
   expect(screen.getByRole('menuitem', {name: 'Split on left'}).getAttribute('aria-disabled')).toBe('true');
   expect(screen.getByRole('menuitem', {name: 'Split on right'}).getAttribute('aria-disabled')).toBe('true');
@@ -90,22 +90,22 @@ it('defaults an unspecified DS2 report layout to split on the left', () => {
   expect(view.container.querySelector('.app-summary-surface-shell').dataset.chatPlacement).toBe('left');
 });
 
-it.each(['baseline', 'legacy'])('preserves the existing report controls outside DS2 (%s)', id => {
+it.each(['baseline', 'legacy'])('shows the same full-screen control outside DS2 (%s)', id => {
   theme.id = id;
   const view = render(<Review/>);
   expect(view.container.querySelector('.app-summary-surface-shell').hasAttribute('data-chat-placement')).toBe(false);
   expect(screen.queryByRole('button', {name: 'Chat options'})).toBeNull();
-  expect(screen.getByRole('button', {name: 'Show chat as overlay'})).toBeTruthy();
+  expect(screen.getByRole('button', {name: 'Enter full screen'})).toBeTruthy();
 });
 
-it('restores the existing controls and keeps the draft when switching away from DS2', () => {
+it('keeps the full-screen control and draft when switching away from DS2', () => {
   const view = render(<Review/>);
   const draft = screen.getByLabelText('Message');
   choose('Overlay');
   theme.id = 'baseline';
   view.rerender(<Review/>);
   expect(screen.queryByRole('button', {name: 'Chat options'})).toBeNull();
-  expect(screen.getByRole('button', {name: 'Show chat on the left'})).toBeTruthy();
+  expect(screen.getByRole('button', {name: 'Exit full screen'})).toBeTruthy();
   expect(screen.getByLabelText('Message')).toBe(draft);
 });
 
