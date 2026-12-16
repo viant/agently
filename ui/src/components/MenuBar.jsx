@@ -517,7 +517,7 @@ export default function MenuBar({
 
   return (
     <header className={`app-topbar${sectionNavigation ? ' is-document' : ''}${viewerVisible ? ' has-viewer' : ''}`} inert={inert ? '' : undefined}>
-      <div className="app-topbar-left">
+      <div className={sectionNavigation ? "app-shell-navigation" : "app-topbar-left"}>
         {brandMount ? createPortal(<div className="app-brand" title={appName}>
           {appIconSrc ? <img src={appIconSrc} alt={`${appName} logo`} className="app-brand-logo"/> : <span className="app-brand-mark">{appIconMonogram}</span>}
           <Typography as="span" typeRole="section" className="app-brand-name">{appName}</Typography>

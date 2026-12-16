@@ -7,8 +7,8 @@
   border-bottom: 1px solid var(--app-border, var(--forge-border-color));
   background: var(--app-surface); backdrop-filter: none;
 }
-.app-topbar.is-document .app-topbar-left {
-  display: flex; align-items: center; flex: 1; min-width: 0; gap: 10px; padding: 4px 16px;
+.app-topbar.is-document .app-shell-navigation {
+  display: flex; align-items: center; flex: 0 1 auto; min-width: 0; gap: 10px; padding: 4px 16px;
 }
 .app-shell-icon-button {
   --forge-icon-size: var(--app-shell-icon-size, 18px);
@@ -45,13 +45,12 @@
   content: ""; position: absolute; inset-inline-start: 0; inset-block: var(--agently-theme-spacing-2, 8px);
   inline-size: 1px; background: var(--app-border, var(--forge-border-color)); pointer-events: none;
 }
-.app-topbar.is-document:not(.has-viewer):has(> .app-shell-viewer-header [role="tablist"]) .app-topbar-left { flex: 0 1 auto; }
 .app-topbar.is-document > .app-shell-viewer-header:has([role="tablist"]) { flex: 1 1 0; max-width: none; }
-/* The inset divider owns the header seam, including with older managed split styles. */
-.app-topbar.is-document.has-viewer .app-topbar-left { flex: 0 0 var(--app-summary-chat-width, 380px); box-sizing: border-box; border-inline-width: 0 !important; }
+/* Document navigation owns its geometry and shares one divider with the viewer strip. */
+.app-topbar.is-document.has-viewer .app-shell-navigation { flex: 0 0 var(--app-summary-chat-width, 380px); box-sizing: border-box; }
 .app-topbar.is-document.has-viewer .app-shell-viewer-header { flex: 1; }
 .app-topbar.is-document.has-viewer .app-shell-viewer-header:not(:has(.app-shell-viewer-controls.is-compact))::before { inset-inline-start: -1px; }
-.app-topbar.is-document.has-viewer:has(.app-shell-viewer-controls[data-chat-side="right"]) > .app-topbar-left { order: 1; }
+.app-topbar.is-document.has-viewer:has(.app-shell-viewer-controls[data-chat-side="right"]) > .app-shell-navigation { order: 1; }
 .app-topbar.is-document.has-viewer .app-shell-viewer-header:has(.app-shell-viewer-controls[data-chat-side="right"])::before { inset-inline-start: auto; inset-inline-end: -1px; }
 .app-shell-viewer-controls { display: flex; flex: none; gap: 2px; margin-inline-start: auto; }
 .app-shell-viewer-status { align-self: center; color: var(--app-muted); white-space: nowrap; }
@@ -118,13 +117,13 @@
 .app-header-specimen .app-summary-surface-shell p { padding: var(--agently-theme-spacing-4, 16px); }
 .app-shell-conversation-host { display: flex; flex: 1; min-width: 0; min-height: 0; }
 .app-chat-pane > .app-shell-conversation-host[hidden], .app-section-empty[hidden] { display: none; }
-.app-topbar.is-document.has-viewer:where(:has(.app-shell-viewer-controls.is-compact)) .app-topbar-left { flex: 0 1 200px; border: 0; }
+.app-topbar.is-document.has-viewer:where(:has(.app-shell-viewer-controls.is-compact)) .app-shell-navigation { flex: 0 1 200px; }
 @media (max-width: 760px) {
   .app-topbar.is-document { --app-shell-header-height: 56px; }
-  .app-topbar.is-document .app-topbar-left { padding: 4px 12px; gap: 7px; }
+  .app-topbar.is-document .app-shell-navigation { padding: 4px 12px; gap: 7px; }
   .app-shell-menu-toggle { display: inline-grid; }
   .app-shell-viewer-header { padding-inline: 8px; gap: 4px; }
-  .app-topbar.is-document.has-viewer .app-topbar-left { flex: 0 0 auto; }
+  .app-topbar.is-document.has-viewer .app-shell-navigation { flex: 0 0 auto; }
   .app-topbar.is-document.has-viewer .app-shell-location { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .app-shell-viewer-controls .app-shell-icon-button { width: 44px; height: 44px; }
   .app-shell-viewer-tab > [role="tab"] > .forge-icon { display: none; }

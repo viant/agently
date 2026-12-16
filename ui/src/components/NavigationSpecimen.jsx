@@ -40,7 +40,7 @@ export default function NavigationSpecimen() {
     <Typography as="h3" typeRole="section">Shell and viewer controls</Typography>
     <div className="app-header-specimen" style={{'--app-border': 'var(--forge-border-color)'}}>
       <header className={`app-topbar is-document${open && surface === 'workspace' ? ' has-viewer' : ''}`}>
-        <div className="app-topbar-left"><ShellLocation title="Example conversation"/></div>
+        <div className="app-shell-navigation"><ShellLocation title="Example conversation"/></div>
         <div className="app-shell-viewer-header" ref={setMount}/>
       </header>
       <ConversationWorkspaceSurface presentation="document" headerMount={mount} activeSurface={surface} workspaceMode={mode} onChangeWorkspaceMode={setMode}

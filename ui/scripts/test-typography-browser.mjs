@@ -254,7 +254,7 @@ try {
       const headerBox = header.getBoundingClientRect();
       const controlsContained = [...header.querySelectorAll('button, [role=tab]')].every(control => {const box = control.getBoundingClientRect(); return box.height === 0 || (box.top >= headerBox.top && box.bottom <= headerBox.bottom);});
       return {direction: getComputedStyle(surface).flexDirection, headerHeight: headerBox.height, headerMinHeight: parseFloat(getComputedStyle(header).minHeight), controlsContained,
-        headerBasis: getComputedStyle(header.querySelector('.app-topbar-left')).flexBasis,
+        headerBasis: getComputedStyle(header.querySelector('.app-shell-navigation')).flexBasis,
         headerDividerX: viewerHeader.getBoundingClientRect().left + parseFloat(divider.insetInlineStart),
         headerDividerWidth: parseFloat(divider.inlineSize),
         insetDivider: divider.content !== 'none' && parseFloat(divider.insetBlockStart) > 0,
@@ -298,7 +298,7 @@ try {
           const {x, y, width, height} = node.getBoundingClientRect();
           return {x, y: y - headerTop, width, height};
         };
-        return [header, header.querySelector('.app-topbar-left'), header.querySelector('.app-shell-viewer-header'), header.querySelector('[role="tablist"]')].map(bounds);
+        return [header, header.querySelector('.app-shell-navigation'), header.querySelector('.app-shell-viewer-header'), header.querySelector('[role="tablist"]')].map(bounds);
       });
       const splitHeaderLayout = await readHeaderLayout();
       await activate(viewer.getByRole('button', {name: 'Enter full screen', exact: true}));
