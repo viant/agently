@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import React, {act} from 'react';
 import {createRoot} from 'react-dom/client';
+import {MemoryRouter} from 'react-router-dom';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {client} from '../services/agentlyClient.js';
 import {onTranscript} from '../services/chatStore.js';
@@ -9,6 +10,7 @@ import RunProgressView, {workDurationLabel} from './RunProgressView.jsx';
 import StatusBar from './StatusBar.jsx';
 import {setStage} from '../services/stageBus.js';
 import {ElicitationDialog} from './ElicitationOverlay.jsx';
+import MenuBar from './MenuBar.jsx';
 import ChatFeed from './chat/ChatFeedFromChatStore.jsx';
 import {ConversationViewContext} from '../context/ConversationViewContext.js';
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -112,5 +114,44 @@ describe('document request lifecycle',()=>{
   expect([...dialog.querySelectorAll('tbody input')].every(input=>input.checked)).toBe(true);
   await mount(<ElicitationDialog appearance="document" pending={{...pending,status:'accepted'}}/>);
   expect([...document.querySelectorAll('.app-request-review-dialog input[type=checkbox]')].every(input=>input.disabled)).toBe(true);
+ });
+
+ it('uses compact approval summaries through three rows and retains the original decision payload',async()=>{
+  vi.spyOn(globalThis,'fetch').mockImplementation(async()=>new Response(JSON.stringify({subject:'sample-reviewer'}),{status:200}));
+  const decide=vi.fn().mockRejectedValue(new Error('Temporary decision failure'));
+  const subject = count => ({
+   id:`changes-${count}`, title:'Review limits', toolName:'Example review',
+   arguments:{scope:'test-scope',rows:Array.from({length:count},(_,index)=>({
+    id:index+1,label:`Limit ${index+1}`,before_value:5,after_value:3,include:true,
+   }))},
+   metadata:{review:{requestedSchema:{type:'object',properties:{
+    rows:{type:'array',title:'Proposed limits','x-ui-widget':'planner.table','x-ui-selection-field':'include',
+     'x-ui-columns':[{key:'label',label:'Change'},{key:'before_value',label:'Before'},{key:'after_value',label:'After'}],
+     items:{type:'object',properties:{label:{type:'string'},before_value:{type:'number'},after_value:{type:'number'},include:{type:'boolean'}}},
+    },
+   }}}},
+  });
+  const renderReview = selected => mount(<MemoryRouter><MenuBar sectionNavigation approvals={{selected,decide}}/></MemoryRouter>);
+  await renderReview(subject(1));
+  const drawer = document.querySelector('.forge-list-page-drawer');
+  expect(drawer.querySelectorAll('.app-approval-change')).toHaveLength(1);
+  expect(drawer.textContent).toContain('Before5After3');
+  expect(drawer.querySelector('table')).toBeNull();
+  const threeChanges = subject(3);
+  await renderReview(threeChanges);
+  const inputs = [...drawer.querySelectorAll('.app-approval-change input[type="checkbox"]')];
+  expect(inputs).toHaveLength(3);
+  await act(async()=>inputs[1].click());
+  const approve = [...drawer.querySelectorAll('button')].find(button=>button.textContent==='Approve');
+  await act(async()=>approve.click());
+  expect(decide).toHaveBeenCalledWith(threeChanges, 'approve', {
+   ...threeChanges.arguments,
+   rows:threeChanges.arguments.rows.map((row,index)=>({...row,include:index!==1})),
+  });
+  expect(inputs.map(input=>input.checked)).toEqual([true,false,true]);
+  expect(drawer.querySelector('[role="alert"]').textContent).toContain('Check its status');
+  await renderReview(subject(4));
+  expect(drawer.querySelectorAll('.app-approval-change')).toHaveLength(0);
+  expect(drawer.querySelectorAll('tbody tr')).toHaveLength(4);
  });
 });

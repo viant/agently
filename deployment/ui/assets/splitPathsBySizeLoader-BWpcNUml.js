@@ -1,0 +1,2 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/forge-reporting-BScQH_QQ.js","assets/forge-reporting-CaCHJVt0.css"])))=>i.map(i=>d[i]);
+import{$ as r,a0 as s,_ as a}from"./forge-reporting-BScQH_QQ.js";const p=async(o,_)=>{const i=r(o);let t;return _===s.STANDARD?t=await a(()=>import("./forge-reporting-BScQH_QQ.js").then(e=>e.h3),__vite__mapDeps([0,1])):t=await a(()=>import("./forge-reporting-BScQH_QQ.js").then(e=>e.h4),__vite__mapDeps([0,1])),t[i]};export{p as splitPathsBySizeLoader};

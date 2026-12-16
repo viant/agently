@@ -58,7 +58,7 @@ function NavigationReview() {
   }, []);
   return <div className={`app-shell has-section-navigation${compact ? ' is-compact-shell' : ''}`} style={{'--app-sidebar-width': collapsed && !compact ? '48px' : '244px'}}>
     <MenuBar sectionNavigation compactNavigation={compact} heading={section === 'chat' ? heading : destination[section] || (section === 'workspaces' ? 'Workspaces' : 'Scheduled tasks')} history={navigation}
-      viewerHeaderRef={setViewerHeader} viewerVisible={section === 'chat' && activeSurface === 'workspace' && !!selected} viewerExpanded={workspaceMode === 'focus'} sidebarCollapsed={collapsed} brandMount={brand} profileMount={profile} sidebarToggleRef={triggerRef} inert={compact && drawer} onToggleSidebar={() => compact ? setDrawer(value => !value) : setCollapsed(value => !value)}/>
+      viewerHeaderRef={setViewerHeader} viewerVisible={section === 'chat' && activeSurface === 'workspace' && !!selected} sidebarCollapsed={collapsed} brandMount={brand} profileMount={profile} sidebarToggleRef={triggerRef} inert={compact && drawer} onToggleSidebar={() => compact ? setDrawer(value => !value) : setCollapsed(value => !value)}/>
     <div className={`app-main${compact ? ' is-compact-shell' : ''}`}>
       {compact && drawer ? <button className="app-sidebar-scrim" aria-label="Close navigation" onClick={() => setDrawer(false)}/> : null}
       <WorkspaceSidebar collapsed={!compact && collapsed} onExpand={() => setCollapsed(false)} drawerMode={compact} drawerHidden={compact && !drawer} onDismiss={() => setDrawer(false)} returnFocusRef={triggerRef} section={section} onSectionChange={navigation.selectSection} brandRef={setBrand} profileRef={setProfile}

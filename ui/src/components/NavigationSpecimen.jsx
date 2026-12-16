@@ -13,7 +13,7 @@ export default function NavigationSpecimen() {
   const [mode, setMode] = React.useState('split');
   const [open, setOpen] = React.useState(true);
   const [destination, setDestination] = React.useState('overview');
-  const example = {windowId: 'specimen-output', windowTitle: 'Example output'};
+  const example = {windowId: 'specimen-output', windowTitle: 'Example output', workspaceObject: {objectId: 'specimen-output'}};
   const chatContext = React.useMemo(() => ({
     identity: {windowId: 'specimen-workspace-chat'},
     signals: {collection: signal([]), control: signal({}), selection: signal(null), message: signal('')},
@@ -39,16 +39,17 @@ export default function NavigationSpecimen() {
     </div>
     <Typography as="h3" typeRole="section">Shell and viewer controls</Typography>
     <div className="app-header-specimen" style={{'--app-border': 'var(--forge-border-color)'}}>
-      <header className={`app-topbar is-document${open && surface === 'workspace' ? ' has-viewer' : ''}${mode === 'focus' ? ' viewer-expanded' : ''}`}>
-        <div className="app-topbar-left"><ShellLocation title="Example conversation"/></div>
+      <header className={`app-topbar is-document${open && surface === 'workspace' ? ' has-viewer' : ''}`}>
+        <div className="app-shell-navigation"><ShellLocation title="Example conversation"/></div>
         <div className="app-shell-viewer-header" ref={setMount}/>
       </header>
       <ConversationWorkspaceSurface presentation="document" headerMount={mount} activeSurface={surface} workspaceMode={mode} onChangeWorkspaceMode={setMode}
-        workspaceWindow={open ? example : null} workspaceWindows={open ? [example] : []}
+        workspaceWindow={open ? example : null} workspaceWindows={open ? [example] : []} savedOutputs={[example]}
+        onOpenSavedOutput={() => {setOpen(true); setSurface('workspace');}}
         onOpenWorkspace={() => setSurface('workspace')} onBackToConversation={() => setSurface('conversation')}
         onCloseWorkspaceTab={() => {setOpen(false); setSurface('conversation');}}
         renderConversation={() => <div className="app-navigation-chat-fixture" style={{display: 'flex'}}><Chat context={chatContext} container={{chat:{appearance:'document',showUpload:true,showMic:true}}}/></div>}
-        renderWorkspace={() => <Typography as="p" typeRole="body">A named tab, separate hide and expand actions, and a retained content panel.</Typography>}/>
+        renderWorkspace={() => <Typography as="p" typeRole="body">An output tab with Expand and Close, and a retained content panel.</Typography>}/>
     </div>
   </section>;
 }

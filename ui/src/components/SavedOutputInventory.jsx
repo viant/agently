@@ -29,7 +29,7 @@ export default function SavedOutputInventory({entries = [], conversationId, onOp
     if (event.key !== 'Escape' || !ref.current?.open) return;
     event.preventDefault(); event.stopPropagation(); ref.current.open = false; ref.current.querySelector('summary')?.focus();
   }}>
-    <summary role="button" aria-label={`Saved outputs (${outputs.length})`} aria-expanded={open} {...typographyProps('label')}><Icon name="lucide:file-text"/><span>Outputs</span><span {...typographyProps('metadata')}>{outputs.length}</span></summary>
+    <summary role="button" aria-label={`Saved outputs (${outputs.length})`} aria-expanded={open} {...typographyProps('label')}><Icon name="lucide:file-text"/><span>Saved outputs</span></summary>
     <div className="app-saved-output-list" role="group" aria-label="Saved outputs">
       {outputs.map(entry => {
         const object = entry.workspaceObject;

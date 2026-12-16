@@ -933,7 +933,7 @@ export default function Root() {
     }
   };
 
-  const closeActiveWorkspaceWindow = (targetWindowId) => {
+  const closeActiveWorkspaceWindow = (targetWindowId, {returnToChat = false} = {}) => {
     const restoreConversationId = resolveMainWindowCloseConversationId(
       getScopedConversationSelection(MAIN_CHAT_WINDOW_ID)
     );
@@ -957,14 +957,22 @@ export default function Root() {
       const nextWindow = remaining[nextIndex] || remaining[0];
       setScopedWorkspaceSelection(restoreConversationId, nextWindow.windowId);
       setScopedWorkspaceState(restoreConversationId, remaining);
-      selectedWindowId.value = nextWindow.windowId;
-      selectedTabId.value = nextWindow.windowId;
+      if (returnToChat) {
+        returnToConversationSurface();
+      } else {
+        selectedWindowId.value = nextWindow.windowId;
+        selectedTabId.value = nextWindow.windowId;
+      }
       return;
     }
     setScopedWorkspaceSelection(restoreConversationId, '');
     setScopedWorkspaceState(restoreConversationId, null);
-    setActiveSurface('conversation');
-    openConversationInMainWindow(restoreConversationId);
+    if (returnToChat) {
+      returnToConversationSurface();
+    } else {
+      setActiveSurface('conversation');
+      openConversationInMainWindow(restoreConversationId);
+    }
   };
 
   const setMode = (mode) => {
@@ -1544,7 +1552,6 @@ export default function Root() {
             viewerHeaderRef={setViewerHeaderMount}
             chatHeaderRef={setChatHeaderMount}
             viewerVisible={!showAppSection && !backendSelection.isRemote && activeSurface === 'workspace' && showWorkspacePane}
-            viewerExpanded={workspacePresentationMode === 'full'}
             sidebarCollapsed={!isSidebarOpen}
             compactNavigation={isCompactShell && !fixedNavigation}
             inert={!fixedNavigation && sectionNavigation && isCompactShell && isSidebarOpen}

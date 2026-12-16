@@ -142,8 +142,10 @@ export default function ConversationWorkspaceSurface({
   const capabilities = workspaceWindow?.workspaceObject?.capabilities || {};
   const effectiveMode = compact || capabilities.split === false ? 'focus' : workspaceMode ?? (sharedDesignSystem ? 'split' : 'focus');
   const reportChat = sharedDesignSystem && workspaceActive;
-  const chatPlacement = effectiveMode === 'split' ? chatSide : 'overlay';
-  const menuInShellHeader = reportChat && documentPresentation && headerActive && effectiveMode === 'split' && chatHeaderMount;
+  const outputExpanded = effectiveMode === 'focus';
+  const chatPlacement = outputExpanded ? 'overlay' : chatSide;
+  const closeWorkspace = onCloseWorkspaceTab || onCloseWorkspace;
+  const menuInShellHeader = reportChat && documentPresentation && headerActive && !compact && chatHeaderMount;
   const changeChatPlacement = next => {
     if (next !== 'overlay') setChatSide(next);
     onChangeWorkspaceMode?.(next === 'overlay' ? 'focus' : 'split');
@@ -173,29 +175,56 @@ export default function ConversationWorkspaceSurface({
     if (workspaceActive && effectiveMode === 'focus') setComposerExpanded(documentPresentation && !compact);
   }, [workspaceActive, effectiveMode, workspaceWindow?.windowId, documentPresentation, compact]);
 
+  const outputTabs = workspaceActive
+    ? (workspaceTabs.length ? workspaceTabs : [{windowId: workspaceWindow.windowId, label: navigation.label}]).map(tab => {
+      const entry = workspaceWindows.find(window => window.windowId === tab.windowId) || workspaceWindow;
+      return {...tab, closable: entry.workspaceObject?.capabilities?.close !== false, splittable: entry.workspaceObject?.capabilities?.split !== false};
+    })
+    : [];
+  const closeOutputTab = windowId => closeWorkspace?.(windowId, {returnToChat: windowId === workspaceWindow.windowId});
+  const renderOutputClose = (tab, {close, disabled}) => (
+    <button type="button" className="forge-window-tab-action" aria-label={`Close ${tab.label}`}
+      title={`Close ${tab.label}`} disabled={disabled || !closeWorkspace} onClick={close}>
+      <SharedIcon name="lucide:x"/>
+    </button>
+  );
+  const renderOutputExpansion = (tab, {selected}) => {
+    const expanded = selected && outputExpanded;
+    const label = expanded ? 'Exit full screen' : selected ? 'Enter full screen' : `Enter full screen for ${tab.label}`;
+    return <button type="button" className="forge-window-tab-action forge-window-tab-undock" aria-label={label} title={label}
+      aria-controls="conversation-workspace-viewer" hidden={compact}
+      disabled={compact || !onChangeWorkspaceMode || !tab.splittable || (!selected && !onSelectWorkspaceTab)}
+      onClick={() => {
+        if (!selected) onSelectWorkspaceTab(tab.windowId);
+        onChangeWorkspaceMode(expanded ? 'split' : 'focus');
+      }}>
+      <SharedIcon name={expanded ? 'lucide:minimize-2' : 'lucide:maximize-2'}/>
+    </button>;
+  };
+  const activeOutputTab = outputTabs.find(tab => tab.windowId === workspaceWindow?.windowId);
+
   return (
     <div ref={surfaceRef} className={`app-summary-surface-shell${documentPresentation ? ' is-document' : ''}${workspaceActive ? ` is-workspace${effectiveMode === 'split' ? ' is-split' : ''}` : ' is-conversation'}`} data-active-surface={workspaceActive ? 'workspace' : 'conversation'} data-chat-placement={reportChat ? chatPlacement : undefined}>
       {documentPresentation && headerMount && headerActive && (hasWorkspace || savedOutputs.length > 0) ? createPortal(<>
-        {workspaceActive ? <WorkspaceRuntimeTabs id="conversation-workspace"
-          entries={(workspaceTabs.length ? workspaceTabs : [{windowId: workspaceWindow.windowId, label: navigation.label}]).map(tab => ({...tab, closable: (workspaceWindows.find(entry => entry.windowId === tab.windowId) || workspaceWindow)?.workspaceObject?.capabilities?.close !== false}))}
-          selectedId={workspaceWindow.windowId} onSelect={onSelectWorkspaceTab} onClose={onCloseWorkspaceTab || onCloseWorkspace}
-          visibility={workspaceTabsVisibility === 'never' ? 'never' : 'always'} ariaLabel="Open workspace tabs"
+        {workspaceActive && workspaceTabsVisibility !== 'never' ? <WorkspaceRuntimeTabs id="conversation-workspace"
+          entries={outputTabs} selectedId={workspaceWindow.windowId} onSelect={onSelectWorkspaceTab}
+          onClose={closeWorkspace ? closeOutputTab : undefined} ariaLabel="Open workspace tabs"
           className="app-shell-viewer-tabs" itemClassName="app-shell-viewer-tab"
           onKeyboardSelect={() => {keyboardNavigationRef.current = true;}}
           renderLabel={tab => <><SharedIcon name="lucide:file-text"/><span {...typographyProps('label')} title={tab.label}>{tab.label}</span></>}
-          renderClose={(tab, {close, disabled}) => <button type="button" className="app-shell-tab-close" aria-label={`Close ${tab.label}`} disabled={disabled} onClick={close}><SharedIcon name="lucide:x"/></button>}/> : null}
-        {workspaceActive && workspaceTabsVisibility === 'never' ? <SelectControl {...typographyProps('label')} aria-label="Choose workspace" value={workspaceWindow.windowId} onChange={event => onSelectWorkspaceTab?.(event.target.value)}>
-          {(workspaceTabs.length ? workspaceTabs : [{windowId: workspaceWindow.windowId, label: navigation.label}]).map(tab => <option key={tab.windowId} value={tab.windowId}>{tab.label}</option>)}
-        </SelectControl> : null}
-        <SavedOutputInventory entries={savedOutputs} conversationId={conversationId} onOpen={onOpenSavedOutput}/>
-        <div className={`app-shell-viewer-controls${compact ? ' is-compact' : ''}`}>
+          renderClose={renderOutputClose} renderTrailing={renderOutputExpansion}/> : null}
+        {activeOutputTab && workspaceTabsVisibility === 'never' ? <div className="app-shell-viewer-tab">
+          <SelectControl {...typographyProps('label')} aria-label="Choose workspace" value={activeOutputTab.windowId} onChange={event => onSelectWorkspaceTab?.(event.target.value)}>
+            {outputTabs.map(tab => <option key={tab.windowId} value={tab.windowId}>{tab.label}</option>)}
+          </SelectControl>
+          {renderOutputExpansion(activeOutputTab, {selected: true})}
+          {renderOutputClose(activeOutputTab, {close: () => closeOutputTab(activeOutputTab.windowId), disabled: !activeOutputTab.closable})}
+        </div> : null}
+        {!workspaceActive && <SavedOutputInventory entries={savedOutputs} conversationId={conversationId} onOpen={onOpenSavedOutput}/>}
+        <div className={`app-shell-viewer-controls${compact ? ' is-compact' : ''}`} data-chat-side={menuInShellHeader ? chatSide : undefined}>
           <span className="app-shell-viewer-status" {...typographyProps('metadata')} role="status" aria-live="polite">{chatRunning ? 'Working…' : unreadCount > 0 ? `${unreadCount} new` : ''}</span>
-          {workspaceActive && !sharedDesignSystem ? <ShellIconButton icon={effectiveMode === 'focus' ? 'lucide:minimize' : 'lucide:maximize'}
-            className="app-shell-viewer-expand" label={effectiveMode === 'focus' ? 'Show chat on the left' : 'Show chat as overlay'}
-            aria-pressed={effectiveMode === 'focus'} disabled={compact || capabilities.split === false}
-            onClick={() => onChangeWorkspaceMode?.(effectiveMode === 'focus' ? 'split' : 'focus')}/> : null}
-          {hasWorkspace ? <ShellIconButton icon="lucide:panel-right" label={workspaceActive ? 'Hide workspace' : 'Show workspace'}
-            aria-expanded={workspaceActive} aria-controls="conversation-workspace-viewer" onClick={workspaceActive ? onBackToConversation : onOpenWorkspace}/> : null}
+          {!workspaceActive && hasWorkspace ? <ShellIconButton icon="lucide:panel-right" label="Show workspace" aria-expanded={false}
+            aria-controls="conversation-workspace-viewer" onClick={onOpenWorkspace}/> : null}
         </div>
       </>, headerMount) : null}
       {menuInShellHeader ? createPortal(

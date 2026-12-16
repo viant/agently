@@ -1,14 +1,16 @@
 import {TaskGroups, TaskDialog} from './TaskGroups.jsx';
+import ApprovalChangeSummaries, {approvalSummaryRowLimit} from './ApprovalChangeSummaries.jsx';
 import {usesSharedDesignSystem} from 'forge/utils/componentSystem';
 import {Icon as UnifiedIcon} from 'forge/components';
-import RequestReviewDialog, {ReviewAction,reviewDecisionError} from './RequestReviewDialog.jsx';
-import {ReviewTable} from 'forge/components';
+import {ReviewAction,reviewDecisionError} from './RequestReviewDialog.jsx';
+import {ForgeThemeBoundary, ReviewTable} from 'forge/components';
+import ListPageDrawer, {ListPageDrawerBody, ListPageDrawerFooter, listPageDrawerSizes} from 'forge/components/table/ListPageDrawer.jsx';
 import { openLayoutURL } from './layoutNavigation';
 import { resolveBrandLogoSrc, resolveBrandMonogram, resolveStartupAuthAction, openWindow, APPROVALS_PAGE_SIZE, paginateApprovalItems, normalizeQueueApprovalDialog, extractSchemaDefaultValues, findApprovalItemById, resolveReturnFocusTarget, restoreReturnFocusTarget, nextApprovalDialogFocusReturn } from './menuBarHelpers';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {useNavigate} from 'react-router-dom';
 import {createPortal} from 'react-dom';
-import {Icon as SharedIcon, Typography, SelectControl, typographyProps} from 'forge/components';
+import {Icon as SharedIcon, Typography, Popover, SelectControl, typographyProps} from 'forge/components';
 import {ShellIconButton, ShellLocation} from './ShellHeader.jsx';
 import {useWorkspaceStyle} from './WorkspaceStyleProvider';
 import { Button, Dialog, Spinner, Tooltip } from '@blueprintjs/core';
@@ -58,7 +60,6 @@ export default function MenuBar({
   viewerHeaderRef,
   chatHeaderRef,
   viewerVisible = false,
-  viewerExpanded = false,
   sidebarCollapsed = false,
   compactNavigation = false,
 }) {
@@ -87,6 +88,10 @@ export default function MenuBar({
   const bellLabel = hasTasks
     ? (pendingCount ? `${pendingCount} pending tasks and approvals` : 'Tasks and approvals')
     : (pendingCount ? `${pendingCount} pending approvals` : 'Approvals');
+  const approvalQueueId = useId();
+  const approvalQueueRef = useRef(null);
+  const approvalBellRef = useRef(null);
+  const approvalQueueOpen = Boolean(open && !selected && !tasks?.selected);
   const [user, setUser] = useState(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef(null);
@@ -285,7 +290,14 @@ export default function MenuBar({
     }
   }, [decide, selectedQueueArguments, selectedQueuePlannerMeta, sectionNavigation]);
 
-  const toggleQueuePlannerRow = useCallback((rowIndex) => {
+  const updateQueuePlannerRows = nextRows => {
+    setQueuePlannerRows(nextRows);
+    queueFormValuesRef.current = {
+      ...(queueFormValuesRef.current || {}),
+      [selectedQueuePlannerMeta.field]: nextRows,
+    };
+  };
+  const toggleQueuePlannerRow = rowIndex => {
     if (!selectedQueuePlannerMeta?.field) return;
     const field = selectedQueuePlannerMeta.field;
     const selectionField = selectedQueuePlannerMeta.selectionField;
@@ -295,17 +307,100 @@ export default function MenuBar({
         ? { ...row, [selectionField]: !row?.[selectionField] }
         : row
     ));
-    setQueuePlannerRows(nextRows);
-    queueFormValuesRef.current = {
-      ...(queueFormValuesRef.current || {}),
-      [field]: nextRows,
-    };
-    setSelected?.((current) => current ? { ...current } : current);
-  }, [selectedQueuePlannerMeta, setSelected]);
+    updateQueuePlannerRows(nextRows);
+  };
+  const summarizeQueueChanges = selectedQueuePlannerMeta?.columns.length > 0
+    && queuePlannerRows.length > 0 && queuePlannerRows.length <= approvalSummaryRowLimit;
 
   const ActionButton = sectionNavigation ? ShellIconButton : Button;
   const initials = displayName.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase();
   const compactViewerUtilities = sectionNavigation && compactNavigation && viewerVisible;
+  const renderApprovalQueue = (anchored = false) => (
+    <div className={sectionNavigation ? "app-request-approval-list" : "app-approval-popover app-approval-popover-left"}
+      ref={anchored ? approvalQueueRef : undefined} id={anchored ? approvalQueueId : undefined}
+      role={anchored ? "dialog" : undefined} aria-label={anchored ? bellLabel : undefined}
+      tabIndex={anchored ? -1 : undefined}>
+      {hasTasks && <TaskGroups groups={tasks.groups} onChoose={() => setOpen?.(false)}/>}
+      {hasTasks && <strong className="app-approval-title">Approvals</strong>}
+      {items.length === 0 ? (
+        <div className="app-approval-empty">No pending approvals</div>
+      ) : (
+        <>
+          <div className="app-approval-list">
+            {approvalPageData.items.map((item) => (
+              <button
+                key={item.id}
+                className="app-approval-row"
+                onClick={() => {
+                  if (anchored) returnFocusRef.current = approvalBellRef.current;
+                  setSelected?.(item);
+                  setOpen?.(false);
+                }}
+              >
+                <div {...(sectionNavigation ? typographyProps('label') : {})} className="app-approval-title">{item.title || item.toolName || item.id}</div>
+                <div {...(sectionNavigation ? typographyProps('metadata') : {})} className="app-approval-subtitle">{item.status}</div>
+              </button>
+            ))}
+          </div>
+          {approvalPageData.total > APPROVALS_PAGE_SIZE ? (
+            <div className="app-approval-pagination">
+              <Button
+                small
+                minimal
+                disabled={!approvalPageData.hasPrevious}
+                onClick={() => {
+                  if (typeof setPage === 'function') {
+                    setPage(Math.max(0, approvalPageData.page - 1));
+                    return;
+                  }
+                  setApprovalPage((current) => Math.max(0, current - 1));
+                }}
+              >
+                Previous
+              </Button>
+              <div className="app-approval-pagination-status">
+                {approvalPageData.total > 0 ? `${approvalPageData.start + 1}-${approvalPageData.end} of ${approvalPageData.total}` : '0 of 0'}
+              </div>
+              <Button
+                small
+                minimal
+                disabled={!approvalPageData.hasNext}
+                onClick={() => {
+                  if (typeof setPage === 'function') {
+                    setPage(approvalPageData.page + 1);
+                    return;
+                  }
+                  setApprovalPage((current) => current + 1);
+                }}
+              >
+                Next
+              </Button>
+            </div>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+
+  const renderApprovalButton = (inMenu, handleClick, target) => (
+    <Tooltip content={bellLabel} placement="bottom">
+      <ActionButton
+        ref={target ? approvalBellRef : undefined}
+        minimal
+        icon={sectionNavigation ? "lucide:bell" : "notifications"}
+        aria-label={bellLabel}
+        aria-haspopup={target ? "dialog" : undefined}
+        aria-expanded={target ? approvalQueueOpen : undefined}
+        aria-controls={target && approvalQueueOpen ? approvalQueueId : undefined}
+        intent={pendingCount > 0 ? 'warning' : 'none'}
+        className={sectionNavigation ? `app-shell-approvals${pendingCount > 0 ? ' is-pending' : ''}` : pendingCount > 0 ? 'app-topbar-icon-btn app-approval-bell is-pending' : 'app-topbar-icon-btn app-approval-bell'}
+        role={inMenu ? "menuitem" : undefined}
+        data-testid="approval-bell"
+        onClick={handleClick}
+      >{inMenu ? bellLabel : null}</ActionButton>
+    </Tooltip>
+  );
+
   const renderUtilityActions = (inMenu = false) => (
         <div className={`app-topbar-actions${inMenu ? ' is-menu' : ''}`} onClick={event => {if (inMenu && event.target.closest('button')) setUserMenuOpen(false);}}>
           {!sectionNavigation ? <Tooltip content="Toggle conversations" placement="bottom">
@@ -340,18 +435,19 @@ export default function MenuBar({
               {backendConnections.map(connection => <option key={connection.id} value={connection.id}>{connection.label}</option>)}
             </select>
           ) : null}
-          <Tooltip content={bellLabel} placement="bottom">
-            <ActionButton
-              minimal
-              icon={sectionNavigation ? "lucide:bell" : "notifications"}
-              aria-label={bellLabel}
-              intent={pendingCount > 0 ? 'warning' : 'none'}
-              className={sectionNavigation ? `app-shell-approvals${pendingCount > 0 ? ' is-pending' : ''}` : pendingCount > 0 ? 'app-topbar-icon-btn app-approval-bell is-pending' : 'app-topbar-icon-btn app-approval-bell'}
-              role={inMenu ? "menuitem" : undefined}
-              data-testid="approval-bell"
-              onClick={() => {if(inMenu)onNativeAction?.();setOpen?.(!open);}}
-            >{inMenu ? bellLabel : null}</ActionButton>
-          </Tooltip>
+          {sectionNavigation && !inMenu ? (
+            <Popover placement="bottom-start" minimal isOpen={approvalQueueOpen}
+              onInteraction={setOpen} autoFocus={false} enforceFocus={false}
+              shouldReturnFocusOnClose={!selected && !tasks?.selected}
+              onOpened={() => approvalQueueRef.current?.focus()}
+              content={renderApprovalQueue(true)}
+              renderTarget={({ref, className, onClick}) => <span ref={ref} className={className}>
+                {renderApprovalButton(false, onClick, true)}
+              </span>}/>
+          ) : renderApprovalButton(inMenu, () => {
+            if (inMenu) onNativeAction?.();
+            setOpen?.(!open);
+          })}
           {shouldShowConversationUsage(conversationId) ? (
             <Tooltip content="Conversation usage" placement="bottom">
               <ActionButton
@@ -420,8 +516,8 @@ export default function MenuBar({
   );
 
   return (
-    <header className={`app-topbar${sectionNavigation ? ' is-document' : ''}${viewerVisible ? ' has-viewer' : ''}${viewerVisible && viewerExpanded ? ' viewer-expanded' : ''}`} inert={inert ? '' : undefined}>
-      <div className="app-topbar-left">
+    <header className={`app-topbar${sectionNavigation ? ' is-document' : ''}${viewerVisible ? ' has-viewer' : ''}`} inert={inert ? '' : undefined}>
+      <div className={sectionNavigation ? "app-shell-navigation" : "app-topbar-left"}>
         {brandMount ? createPortal(<div className="app-brand" title={appName}>
           {appIconSrc ? <img src={appIconSrc} alt={`${appName} logo`} className="app-brand-logo"/> : <span className="app-brand-mark">{appIconMonogram}</span>}
           <Typography as="span" typeRole="section" className="app-brand-name">{appName}</Typography>
@@ -441,181 +537,128 @@ export default function MenuBar({
       {sectionNavigation ? <div className="app-shell-viewer-header" ref={viewerHeaderRef}/> : null}
       {profileMount ? createPortal(renderProfile(), profileMount) : renderProfile()}
 
-      {open && !selected && !tasks?.selected ? (
-        <div className={sectionNavigation ? "app-request-approval-list" : "app-approval-popover app-approval-popover-left"}>
-          {hasTasks && <TaskGroups groups={tasks.groups} onChoose={() => setOpen?.(false)}/>}
-          {hasTasks && <strong className="app-approval-title">Approvals</strong>}
-          {items.length === 0 ? (
-            <div className="app-approval-empty">No pending approvals</div>
-          ) : (
-            <>
-              <div className="app-approval-list">
-                {approvalPageData.items.map((item) => (
-                  <button
-                    key={item.id}
-                    className="app-approval-row"
-                    onClick={() => {
-                      setSelected?.(item);
-                      setOpen?.(false);
-                    }}
-                  >
-                    <div {...(sectionNavigation ? typographyProps('label') : {})} className="app-approval-title">{item.title || item.toolName || item.id}</div>
-                    <div {...(sectionNavigation ? typographyProps('metadata') : {})} className="app-approval-subtitle">{item.status}</div>
-                  </button>
-                ))}
-              </div>
-              {approvalPageData.total > APPROVALS_PAGE_SIZE ? (
-                <div className="app-approval-pagination">
-                  <Button
-                    small
-                    minimal
-                    disabled={!approvalPageData.hasPrevious}
-                    onClick={() => {
-                      if (typeof setPage === 'function') {
-                        setPage(Math.max(0, approvalPageData.page - 1));
-                        return;
-                      }
-                      setApprovalPage((current) => Math.max(0, current - 1));
-                    }}
-                  >
-                    Previous
-                  </Button>
-                  <div className="app-approval-pagination-status">
-                    {approvalPageData.total > 0 ? `${approvalPageData.start + 1}-${approvalPageData.end} of ${approvalPageData.total}` : '0 of 0'}
-                  </div>
-                  <Button
-                    small
-                    minimal
-                    disabled={!approvalPageData.hasNext}
-                    onClick={() => {
-                      if (typeof setPage === 'function') {
-                        setPage(approvalPageData.page + 1);
-                        return;
-                      }
-                      setApprovalPage((current) => current + 1);
-                    }}
-                  >
-                    Next
-                  </Button>
-                </div>
-              ) : null}
-            </>
-          )}
-        </div>
-      ) : null}
+      {approvalQueueOpen && (!sectionNavigation || compactViewerUtilities) ? renderApprovalQueue() : null}
 
       {!selected && <TaskDialog tasks={tasks} appearance={sectionNavigation ? 'document' : undefined}/>}
-      <RequestReviewDialog appearance={sectionNavigation ? 'document' : undefined} busy={approvalSubmitting}
-        isOpen={!!selected}
-        onClose={() => {
-          if (approvalSubmitting) return;
-          setSelected?.(null);
-        }}
-        title={selected?.title || selected?.toolName || 'Approval detail'}
-        style={{ width: '70vw', minWidth: '70vw', maxWidth: '95vw' }}
-      >
-        <div className="app-approval-dialog">
-          <div {...(sectionNavigation ? typographyProps('metadata') : {})} className="app-request-review-tool"><strong>Action:</strong> {selected?.toolName}</div>
-          {canRenderQueueSchema ? (
-            <div className={sectionNavigation ? "app-request-review-body" : undefined} style={sectionNavigation ? undefined : { marginTop: 12 }}>
-              {selectedQueuePlannerMeta && sectionNavigation ? <ReviewTable id={`approval-${selected.id}`} title={selectedQueuePlannerMeta.title}
-                rows={queuePlannerRows} columns={selectedQueuePlannerMeta.columns} selectionField={selectedQueuePlannerMeta.selectionField}
-                selectionLabelFields={selectedQueuePlannerMeta.columns.slice(0,2).map(column=>column.key)} disabled={approvalSubmitting} showDownload={false}
-                onRowsChange={next=>{setQueuePlannerRows(next);queueFormValuesRef.current={...queueFormValuesRef.current,[selectedQueuePlannerMeta.field]:next};}}/> : selectedQueuePlannerMeta ? (
-                <div style={{
-                  display: 'grid',
-                  gap: 14,
-                  border: "1px solid var(--app-border, #d8e1ee)",
-                  borderRadius: 16,
-                  background: "var(--app-surface, #ffffff)",
-                  padding: '16px 18px',
-                  marginBottom: 12,
-                }}>
-                  <div style={{ fontSize: 16, fontWeight: 700 }}>{selectedQueuePlannerMeta.title}</div>
-                  <div style={{ overflowX: 'auto' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                      <thead>
-                        <tr>
-                          <th style={plannerHeaderStyle}>Review</th>
-                          {selectedQueuePlannerMeta.columns.map((column) => (
-                            <th key={column.key} style={plannerHeaderStyle}>{column.label}</th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {queuePlannerRows.map((row, rowIndex) => (
-                          <tr key={String(row?.id || row?.site_id || rowIndex)}>
-                            <td style={plannerCellStyle}>
-                              <button
-                                type="button"
-                                onClick={() => toggleQueuePlannerRow(rowIndex)}
-                                disabled={approvalSubmitting}
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: 8,
-                                  fontWeight: 600,
-                                  border: 'none',
-                                  background: 'transparent',
-                                  padding: 0,
-                                  cursor: approvalSubmitting ? 'default' : 'pointer',
-                                }}
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={Boolean(row?.[selectedQueuePlannerMeta.selectionField])}
-                                  onClick={(event) => event.stopPropagation()}
-                                  onChange={() => toggleQueuePlannerRow(rowIndex)}
-                                  disabled={approvalSubmitting}
-                                />
-                                <span>{row?.[selectedQueuePlannerMeta.selectionField] ? 'Keep' : 'Drop'}</span>
-                              </button>
-                            </td>
-                            {selectedQueuePlannerMeta.columns.map((column) => (
-                              <td key={`${column.key}-${rowIndex}`} style={plannerCellStyle}>
-                                {String(row?.[column.key] ?? '')}
-                              </td>
+      <div hidden>
+        <ForgeThemeBoundary presentation="document" windowKey="approval-review">
+          <ListPageDrawer isOpen={!!selected}
+            size={listPageDrawerSizes.wide}
+            isCloseButtonShown={!approvalSubmitting}
+            canEscapeKeyClose={!approvalSubmitting}
+            canOutsideClickClose={!approvalSubmitting}
+            onClose={() => {
+              if (approvalSubmitting) return;
+              setSelected?.(null);
+            }}
+            title={selected?.title || selected?.toolName || 'Approval detail'}>
+            <ListPageDrawerBody className="app-approval-dialog" aria-busy={approvalSubmitting || undefined}>
+              <div {...(sectionNavigation ? typographyProps('metadata') : {})} className="app-request-review-tool"><strong>Action:</strong> {selected?.toolName}</div>
+              {canRenderQueueSchema ? (
+                <div>
+                  {summarizeQueueChanges && <ApprovalChangeSummaries title={selectedQueuePlannerMeta.title}
+                    rows={queuePlannerRows} columns={selectedQueuePlannerMeta.columns} selectionField={selectedQueuePlannerMeta.selectionField}
+                    disabled={approvalSubmitting} onToggleRow={toggleQueuePlannerRow}/>}
+                  {!summarizeQueueChanges && selectedQueuePlannerMeta && (sectionNavigation ? <ReviewTable id={`approval-${selected.id}`} title={selectedQueuePlannerMeta.title}
+                    rows={queuePlannerRows} columns={selectedQueuePlannerMeta.columns} selectionField={selectedQueuePlannerMeta.selectionField}
+                    selectionLabelFields={selectedQueuePlannerMeta.columns.slice(0,2).map(column=>column.key)} disabled={approvalSubmitting} showDownload={false}
+                    onRowsChange={updateQueuePlannerRows}/> : (
+                    <div style={{
+                      display: 'grid',
+                      gap: 14,
+                      border: "1px solid var(--app-border, #d8e1ee)",
+                      borderRadius: 16,
+                      background: "var(--app-surface, #ffffff)",
+                      padding: '16px 18px',
+                      marginBottom: 12,
+                    }}>
+                      <div style={{ fontSize: 16, fontWeight: 700 }}>{selectedQueuePlannerMeta.title}</div>
+                      <div style={{ overflowX: 'auto' }}>
+                        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                          <thead>
+                            <tr>
+                              <th style={plannerHeaderStyle}>Review</th>
+                              {selectedQueuePlannerMeta.columns.map((column) => (
+                                <th key={column.key} style={plannerHeaderStyle}>{column.label}</th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {queuePlannerRows.map((row, rowIndex) => (
+                              <tr key={String(row?.id || row?.site_id || rowIndex)}>
+                                <td style={plannerCellStyle}>
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleQueuePlannerRow(rowIndex)}
+                                    disabled={approvalSubmitting}
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 8,
+                                      fontWeight: 600,
+                                      border: 'none',
+                                      background: 'transparent',
+                                      padding: 0,
+                                      cursor: approvalSubmitting ? 'default' : 'pointer',
+                                    }}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={Boolean(row?.[selectedQueuePlannerMeta.selectionField])}
+                                      onClick={(event) => event.stopPropagation()}
+                                      onChange={() => toggleQueuePlannerRow(rowIndex)}
+                                      disabled={approvalSubmitting}
+                                    />
+                                    <span>{row?.[selectedQueuePlannerMeta.selectionField] ? 'Keep' : 'Drop'}</span>
+                                  </button>
+                                </td>
+                                {selectedQueuePlannerMeta.columns.map((column) => (
+                                  <td key={`${column.key}-${rowIndex}`} style={plannerCellStyle}>
+                                    {String(row?.[column.key] ?? '')}
+                                  </td>
+                                ))}
+                              </tr>
                             ))}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  ))}
+                  <SchemaBasedForm
+                    layout={sectionNavigation ? {kind:'grid',appearance:'field-tracks',columns:1,labels:{mode:'top'}} : undefined}
+                    showSubmit={false}
+                    schema={selectedQueueSchema}
+                    data={selectedQueueDisplayData}
+                    context={getWindowContext?.(selectedWindowId.value)}
+                    onChange={(payload) => {
+                      const values = payload?.values || payload?.data || payload || {};
+                      queueFormValuesRef.current = {
+                        ...(queueFormValuesRef.current || {}),
+                        ...(values && typeof values === 'object' ? values : {}),
+                      };
+                    }}
+                    disabled={approvalSubmitting}
+                  />
                 </div>
-              ) : null}
-              <SchemaBasedForm
-                layout={sectionNavigation ? {kind:'grid',appearance:'field-tracks',columns:1,labels:{mode:'top'}} : undefined}
-                showSubmit={false}
-                schema={selectedQueueSchema}
-                data={selectedQueueDisplayData}
-                context={getWindowContext?.(selectedWindowId.value)}
-                onChange={(payload) => {
-                  const values = payload?.values || payload?.data || payload || {};
-                  queueFormValuesRef.current = {
-                    ...(queueFormValuesRef.current || {}),
-                    ...(values && typeof values === 'object' ? values : {}),
-                  };
-                }}
+              ) : (
+                <pre {...(sectionNavigation ? typographyProps('code') : {})}>{JSON.stringify(selected?.arguments || {}, null, 2)}</pre>
+              )}
+              {approvalError ? <p {...(sectionNavigation ? typographyProps('body') : {})} role="alert" className={sectionNavigation ? "app-request-review-error" : undefined} style={sectionNavigation ? undefined : { color: "var(--agently-theme-status-danger-foreground, #ef4444)", marginTop: 8 }}>{approvalError}</p> : null}
+            </ListPageDrawerBody>
+            <ListPageDrawerFooter actions={<>
+              {approvalSubmitting ? <Spinner size={16} /> : null}
+              <ReviewAction appearance={sectionNavigation ? 'document' : undefined} intent="danger" disabled={approvalSubmitting} onClick={() => handleApprovalDecision(selected, 'reject')}>Reject</ReviewAction>
+              <ReviewAction appearance={sectionNavigation ? 'document' : undefined}
+                intent="primary"
                 disabled={approvalSubmitting}
-              />
-            </div>
-          ) : (
-            <pre {...(sectionNavigation ? typographyProps('code') : {})}>{JSON.stringify(selected?.arguments || {}, null, 2)}</pre>
-          )}
-          {approvalError ? <p {...(sectionNavigation ? typographyProps('body') : {})} role="alert" className={sectionNavigation ? "app-request-review-error" : undefined} style={sectionNavigation ? undefined : { color: "var(--agently-theme-status-danger-foreground, #ef4444)", marginTop: 8 }}>{approvalError}</p> : null}
-          <div className="app-approval-dialog-actions">
-            {approvalSubmitting ? <Spinner size={16} /> : null}
-            <ReviewAction appearance={sectionNavigation ? 'document' : undefined} intent="danger" disabled={approvalSubmitting} onClick={() => handleApprovalDecision(selected, 'reject')}>Reject</ReviewAction>
-            <ReviewAction appearance={sectionNavigation ? 'document' : undefined}
-              intent="primary"
-              disabled={approvalSubmitting}
-              onClick={() => handleApprovalDecision(selected, 'approve')}
-            >
-              {selectedQueueApproval?.acceptLabel || 'Approve'}
-            </ReviewAction>
-          </div>
-        </div>
-      </RequestReviewDialog>
+                onClick={() => handleApprovalDecision(selected, 'approve')}
+              >
+                {selectedQueueApproval?.acceptLabel || 'Approve'}
+              </ReviewAction>
+            </>}/>
+          </ListPageDrawer>
+        </ForgeThemeBoundary>
+      </div>
     </header>
   );
 }
