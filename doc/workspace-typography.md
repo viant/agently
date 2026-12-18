@@ -27,6 +27,18 @@ The existing navigation specimen and typography browser check cover this behavio
 The standalone specimen maps Forge's border role to the host border role because
 it does not load the full application stylesheet.
 
+## Workspaces search header
+
+Workspaces centers the shared Forge Global Search field. The compact sidebar
+launcher remains in the workspace body. Chat continues to use the conversation
+header and its output tabs.
+
+The host resolves the configured search action from the active layout. The
+published window owns search admission, the query and category controls, the
+results, and native result actions. The shared field renders only after that
+window is admitted. Results open in the current Workspaces pane and its page
+breadcrumbs remain the navigation within the result.
+
 ## Sidebar brand artwork
 
 Workspace branding uses the existing `appIconRef` metadata. Sidebar logos keep

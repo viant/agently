@@ -58,6 +58,7 @@ export default function MenuBar({
   heading = 'New Chat',
   history,
   viewerHeaderRef,
+  workspaceSearchHeader = false,
   chatHeaderRef,
   viewerVisible = false,
   sidebarCollapsed = false,
@@ -516,26 +517,26 @@ export default function MenuBar({
   );
 
   return (
-    <header className={`app-topbar${sectionNavigation ? ' is-document' : ''}${viewerVisible ? ' has-viewer' : ''}`} inert={inert ? '' : undefined}>
+    <header className={`app-topbar${sectionNavigation ? ' is-document' : ''}${viewerVisible ? ' has-viewer' : ''}${workspaceSearchHeader ? ' has-workspace-search' : ''}`} inert={inert ? '' : undefined}>
       <div className={sectionNavigation ? "app-shell-navigation" : "app-topbar-left"}>
         {brandMount ? createPortal(<div className="app-brand" title={appName}>
           {appIconSrc ? <img src={appIconSrc} alt={`${appName} logo`} className="app-brand-logo"/> : <span className="app-brand-mark">{appIconMonogram}</span>}
           <Typography as="span" typeRole="section" className="app-brand-name">{appName}</Typography>
-        </div>, brandMount) : <div className="app-brand">
+        </div>, brandMount) : !workspaceSearchHeader ? <div className="app-brand">
           {appIconSrc ? (
             <img src={appIconSrc} alt={`${appName} logo`} className="app-brand-logo" />
           ) : (
             <span className="app-brand-mark" aria-hidden="true">{appIconMonogram}</span>
           )}
           <span className="app-brand-name">{appName}</span>
-        </div>}
-        {!brandMount ? <div className="app-topbar-divider" /> : null}
-        {sectionNavigation ? <ShellLocation sidebarCollapsed={sidebarCollapsed} compact={compactNavigation} title={heading} history={history} onToggleNavigation={onToggleSidebar} navigationRef={sidebarToggleRef}/> : null}
-        {sectionNavigation && themed && chatHeaderRef ? <div className="app-shell-chat-controls" ref={chatHeaderRef}/> : null}
-        {!compactViewerUtilities ? renderUtilityActions() : null}
+        </div> : null}
+        {!workspaceSearchHeader && !brandMount ? <div className="app-topbar-divider" /> : null}
+        {sectionNavigation && !workspaceSearchHeader ? <ShellLocation sidebarCollapsed={sidebarCollapsed} compact={compactNavigation} title={heading} history={history} onToggleNavigation={onToggleSidebar} navigationRef={sidebarToggleRef}/> : null}
+        {sectionNavigation && !workspaceSearchHeader && themed && chatHeaderRef ? <div className="app-shell-chat-controls" ref={chatHeaderRef}/> : null}
+        {!workspaceSearchHeader && !compactViewerUtilities ? renderUtilityActions() : null}
       </div>
       {sectionNavigation ? <div className="app-shell-viewer-header" ref={viewerHeaderRef}/> : null}
-      {profileMount ? createPortal(renderProfile(), profileMount) : renderProfile()}
+      {profileMount ? createPortal(renderProfile(), profileMount) : !workspaceSearchHeader ? renderProfile() : null}
 
       {approvalQueueOpen && (!sectionNavigation || compactViewerUtilities) ? renderApprovalQueue() : null}
 

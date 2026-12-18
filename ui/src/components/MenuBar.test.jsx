@@ -533,6 +533,28 @@ describe('MenuBar component boundary', () => {
     expect(() => renderToStaticMarkup(React.createElement(MemoryRouter,null,React.createElement(component.default, {})))).not.toThrow();
   });
 
+  it('keeps header utilities in Chat and out of the Workspaces search header', async () => {
+    const React = await import('react');
+    const {renderToStaticMarkup} = await import('react-dom/server');
+    const {default: MenuBar} = await import('./MenuBar.jsx');
+    const render = workspaceSearchHeader => renderToStaticMarkup(
+      React.createElement(MemoryRouter, null, React.createElement(MenuBar, {
+        sectionNavigation: true, compactNavigation: true, workspaceSearchHeader, onToggleSidebar: () => {},
+      })),
+    );
+
+    const chat = render(false);
+    expect(chat).toContain('data-testid="approval-bell"');
+    expect(chat).toContain('data-testid="sidebar-toggle"');
+    expect(chat).toContain('aria-label="Navigation history"');
+
+    const workspaces = render(true);
+    expect(workspaces).toContain('app-shell-viewer-header');
+    expect(workspaces).not.toContain('data-testid="approval-bell"');
+    expect(workspaces).not.toContain('data-testid="sidebar-toggle"');
+    expect(workspaces).not.toContain('aria-label="Navigation history"');
+  });
+
   it('renders the document chat header while its native theme context initializes', async () => {
     const React = await import('react');
     const { renderToStaticMarkup } = await import('react-dom/server');
