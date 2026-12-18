@@ -13,17 +13,17 @@ require (
 	github.com/stretchr/testify v1.12.1
 	github.com/viant/afs v1.30.1
 	github.com/viant/afsc v1.18.0
-	github.com/viant/agently-core v0.1.60-0.20261216172529-5ae50035774c
-	github.com/viant/datly v1.1.1-0.20261125034029-0b7809982235
+	github.com/viant/agently-core v0.1.60-0.20261218185147-22a05bfbf7cb
+	github.com/viant/datly v1.1.1-0.20261216184632-16765bffdfa7
 	github.com/viant/embedius v0.5.8-0.20261108015858-2dbb2e0a515a // indirect
-	github.com/viant/forge v0.3.47-0.20261216210915-71644f627884
+	github.com/viant/forge v0.3.47-0.20261218184833-009840bd3561
 	github.com/viant/jsonrpc v0.25.2-0.20261113180529-6b4100cf455d
 	github.com/viant/linager v0.1.0 // indirect
 	github.com/viant/mcp v0.24.2-0.20261123190721-fe65ff2ff9ca
 	github.com/viant/mcp-protocol v0.19.2-0.20261120030440-3a539e7c1818
 	github.com/viant/mcp-ui v0.2.1 // indirect
 	github.com/viant/scy v0.35.1 // indirect
-	github.com/viant/structology v0.10.2-0.20261116121336-d1368d5fc29c // indirect
+	github.com/viant/structology v0.10.2-0.20261211235954-f9335cce631b // indirect
 	github.com/viant/velty v0.4.1 // indirect
 	github.com/viant/x v0.6.1-0.20261106041415-0487ec66884b // indirect
 	github.com/xeipuuv/gojsonschema v1.2.0 // indirect; indirect -- replaced with internal stub, see below
@@ -34,7 +34,7 @@ require (
 	github.com/google/gops v0.3.28
 	github.com/viant/agently-core/protocol/primitive v0.1.1-0.20261116175539-0774cb0aa2b2
 	github.com/viant/agently-core/protocol/resource v0.1.0
-	github.com/viant/bigquery v0.5.5-0.20261112202235-311cfdbb627f
+	github.com/viant/bigquery v0.5.5-0.20261216183127-bfd20e740181
 )
 
 require (
@@ -148,7 +148,7 @@ require (
 	github.com/viant/agently-core/integration/fluxor v0.0.0-20261208153252-5abd894937aa
 	github.com/viant/agently-core/protocol/window v0.1.0 // indirect
 	github.com/viant/authz v0.1.2-0.20261112184253-02e92dcfc66b
-	github.com/viant/bindly v0.5.1-0.20261124233754-ed0b94afa48f // indirect
+	github.com/viant/bindly v0.5.1-0.20261212000005-7b3f1af28233 // indirect
 	github.com/viant/bintly v0.2.0 // indirect
 	github.com/viant/fluxor v0.4.4-0.20261207185705-585e9d600b07
 	github.com/viant/gds v0.6.0 // indirect
@@ -160,10 +160,10 @@ require (
 	github.com/viant/parsly v0.3.3 // indirect
 	github.com/viant/scache v0.5.1-0.20261028041532-973c29b7bc31 // indirect
 	github.com/viant/sqlite-vec v0.3.1 // indirect
-	github.com/viant/sqlparser v0.13.2-0.20261116181906-966687e8c8a7 // indirect
-	github.com/viant/sqlx v0.26.2-0.20261113032806-87f5818ff1ed // indirect
+	github.com/viant/sqlparser v0.13.2-0.20261212080744-a6379f66acdc // indirect
+	github.com/viant/sqlx v0.26.2-0.20261208173950-000244b59aee // indirect
 	github.com/viant/structql v0.5.5 // indirect
-	github.com/viant/tagly v0.4.2-0.20261120031257-b562b1198c35 // indirect
+	github.com/viant/tagly v0.4.2-0.20261130182428-31f894572d63 // indirect
 	github.com/viant/toolbox v0.39.0 // indirect
 	github.com/viant/vec v0.2.4 // indirect
 	github.com/viant/xdatly v1.0.1-0.20261120212912-e82b9d2b3724 // indirect
