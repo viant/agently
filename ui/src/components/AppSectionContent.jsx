@@ -10,11 +10,11 @@ import ConversationAuditWindow, {isConversationAuditWindow} from './Conversation
 
 // App destinations share the visible section pane. Conversation-owned outputs
 // keep their separate retained viewer and do not select the primary route.
-export default function AppSectionContent({window: entry, title = 'Workspace', error = '', headerMount, overview, content}) {
+export default function AppSectionContent({window: entry, title = 'Workspace', error = '', headerMount, noHeaderTabs = false, overview, content}) {
   useSignals();
   const owned = sectionWindowIds(activeWindows.value, entry?.windowId);
   return <section className="app-section-page" data-agently-presentation="legacy" aria-label={title}>
-    {entry ? <WindowManager includeHosted workspaceRuntime={headerMount ? {
+    {entry ? <WindowManager includeHosted workspaceRuntime={noHeaderTabs ? {tabVisibility:'never'} : headerMount ? {
       tabMount:headerMount, tabListClassName:'app-shell-viewer-tabs', tabItemClassName:'app-shell-viewer-tab',
       renderTabLabel:window=><><Icon name="lucide:file-text"/><span {...typographyProps('label')}>{window.windowTitle || window.windowKey}</span></>,
     } : {}} windowFilter={window => !window.windowScopeId && owned.has(window.windowId)}

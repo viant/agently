@@ -38,7 +38,10 @@ function uiBridgeClientId() {
 import {setWorkspaceVisibility} from './services/workspaceVisibilityService';
 
 export const connectorConfig = {
-  workspace: { tabs: String(import.meta.env.VITE_WORKSPACE_TABS || 'auto').trim().toLowerCase() },
+  workspace: {
+    tabs: String(import.meta.env.VITE_WORKSPACE_TABS || 'auto').trim().toLowerCase(),
+    headerSearchActionId: 'globalSearch',
+  },
   mcpUI: {
     sandboxUrl: String(import.meta.env.VITE_MCP_APPS_SANDBOX_URL || '').trim(),
     legacyAdapter: String(import.meta.env.VITE_MCP_UI_LEGACY_ADAPTER || '').trim(),
