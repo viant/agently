@@ -21,6 +21,7 @@ import ConfirmDialog from './ConfirmDialog';
 import FileViewDialog from './FileViewDialog';
 import GoalDraftDialog from './GoalDraftDialog';
 import MenuBar from './MenuBar';
+import {ShellIconButton} from './ShellHeader.jsx';
 import { openWindow, refreshWindowDataSources } from './menuBarHelpers';
 import {createDiagnosticPublishedWindowOpener,registerReadyDiagnosticPublishedWindowOpener} from '../services/perfDiagnostics';
 import {confirmClosePublishedManagementWindow,clearPublishedManagementWindowDirty} from '../services/publishedManagementHostWindow';
@@ -30,6 +31,7 @@ import UsageBar from './UsageBar';
 import TurnProgressStatus from './TurnProgressStatus';
 import ConversationWorkspaceSurface from './ConversationWorkspaceSurface';
 import AppSectionContent from './AppSectionContent.jsx';
+import WorkspaceGlobalSearch from './WorkspaceGlobalSearch.jsx';
 import WorkspaceChatDock from './WorkspaceChatDock.jsx';
 import {trackWorkspaceQueryFocus} from '../services/workspaceQueryContext.js';
 import {belongsToAppSection} from './sectionWindowTree.js';
@@ -638,6 +640,7 @@ export default function Root() {
     return !isCompactShellViewport(window.innerWidth);
   });
   const [layoutTopbarActions, setLayoutTopbarActions] = useState([]);
+  const [searchResultWindowId, setSearchResultWindowId] = useState(null);
   const [sectionNavigation, setSectionNavigation] = useState(null);
   const [appSection, setAppSection] = useState('chat');
   const workspaceTheme = useWorkspaceStyle()?.state;
@@ -689,8 +692,14 @@ export default function Root() {
     selectedWindowId.value,
     getSelectedWindow()
   );
+  useEffect(() => setSearchResultWindowId(null), [appSection, sectionDestination]);
   const currentSectionView = sectionView?.section === appSection && sectionView?.destination === sectionDestination ? sectionView : null;
-  const sectionWindow = activeWindows.value.find(entry => entry.windowId === currentSectionView?.windowId);
+  const searchActionId = hostConfig?.workspace?.headerSearchActionId;
+  const searchAction = sectionNavigation && searchActionId && layoutTopbarActions.find(entry =>
+    entry.id === searchActionId && entry.action?.type === 'window' && entry.action.resourceUri && !entry.disabled);
+  const workspaceSearchHeader = !!searchAction && appSection === 'workspaces';
+  const sectionWindow = activeWindows.value.find(entry =>
+    entry.windowId === (workspaceSearchHeader && searchResultWindowId ? searchResultWindowId : currentSectionView?.windowId));
   const showAppSection = sectionNavigation && appSection !== 'chat' || !!currentSectionView?.overview;
   const workspaceOverview = sectionNavigation && appSection === 'workspaces' && !sectionDestination;
   const appSectionTitle = appSection === 'workspaces' ? (workspaceOverview ? 'Overview' : 'Workspaces')
@@ -1550,6 +1559,7 @@ export default function Root() {
             heading={showAppSection ? (sectionWindow ? resolveMainWindowHeaderTitle(sectionWindow) : appSectionTitle) : linkedChildWindow ? activeWindowTitle : conversationHeading}
             history={shellNavigation}
             viewerHeaderRef={setViewerHeaderMount}
+            workspaceSearchHeader={workspaceSearchHeader}
             chatHeaderRef={setChatHeaderMount}
             viewerVisible={!showAppSection && !backendSelection.isRemote && activeSurface === 'workspace' && showWorkspacePane}
             sidebarCollapsed={!isSidebarOpen}
@@ -1576,7 +1586,8 @@ export default function Root() {
               returnFocusRef={navigationTriggerRef}
               section={appSection}
               destination={sectionDestination}
-              onSectionChange={shellNavigation.selectSection}
+              onSectionChange={(...args) => {setSearchResultWindowId(null);shellNavigation.selectSection(...args);}}
+              headerActionId={searchAction?.id}
               onManageWorkspace={() => {
                 if (usesSharedDesignSystem(workspaceTheme)) { window.location.href = workspaceSettingsHref(); return; }
                 backendSelection.select('agently');shellNavigation.selectSection('chat');
@@ -1619,7 +1630,10 @@ export default function Root() {
             />
           ) : null}
           <main className={`app-chat-pane${showChatChrome ? ' is-chat-main-window' : ''}`} inert={!fixedNavigation && sectionNavigation && isCompactShell && isSidebarOpen ? '' : undefined}>
-            {showAppSection ? <AppSectionContent headerMount={viewerHeaderMount} window={sectionWindow} title={workspaceOverview ? 'Overview' : currentSectionView?.overview ? currentSectionView.overview.title || 'My workspace' : appSectionTitle} error={currentSectionView?.error} overview={currentSectionView?.overview}
+            {workspaceSearchHeader && isCompactShell && <ShellIconButton ref={navigationTriggerRef} icon="lucide:menu" label="Open navigation"
+              className="app-workspace-navigation-trigger" data-testid="sidebar-toggle" aria-expanded={isSidebarOpen} onClick={() => setIsSidebarOpen(true)}/>}
+            {workspaceSearchHeader && <WorkspaceGlobalSearch entry={searchAction} mount={viewerHeaderMount} onNavigate={setSearchResultWindowId}/>}
+            {showAppSection ? <AppSectionContent noHeaderTabs={workspaceSearchHeader} headerMount={viewerHeaderMount} window={sectionWindow} title={workspaceOverview ? 'Overview' : currentSectionView?.overview ? currentSectionView.overview.title || 'My workspace' : appSectionTitle} error={currentSectionView?.error} overview={currentSectionView?.overview}
               content={workspaceOverview ? <ForgeThemeBoundary presentation="document" windowKey="workspace-overview"><SampleDashboard/></ForgeThemeBoundary> : undefined}/> : null}
             {backendSelection.visited.map(connection => (
               <div key={connection.id} style={{ display: !showAppSection && backendSelection.selectedId === connection.id ? 'flex' : 'none', flex: 1, minHeight: 0, flexDirection: 'column' }}>

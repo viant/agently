@@ -58,7 +58,7 @@ export function selectedWindowInputs() {
   return {...opened?.parameters, ...form};
 }
 
-export default function WorkspaceSidebar({ discoveryReady = true, conversationId = '', collapsed = false, onNavigate, onExpand, onOpenWorkspace, onManageWorkspace, onTopbarActionsChange, section = 'chat', destination = '', onSectionChange, onSectionWindow, onSectionPresentationChange, brandRef, profileRef, drawerHidden = false, drawerMode = false, onDismiss, returnFocusRef }) {
+export default function WorkspaceSidebar({ discoveryReady = true, conversationId = '', collapsed = false, onNavigate, onExpand, onOpenWorkspace, onManageWorkspace, onTopbarActionsChange, section = 'chat', destination = '', onSectionChange, headerActionId, onSectionWindow, onSectionPresentationChange, brandRef, profileRef, drawerHidden = false, drawerMode = false, onDismiss, returnFocusRef }) {
   useSignals();
   const workspaceStyle = useWorkspaceStyle();
   const themeId = workspaceStyle?.state.themeId;
@@ -619,7 +619,7 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
       if (next !== 'workspaces') onNavigate?.();
     };
     return <div className={`app-layout-sidebar is-sections${fixedSecondary ? ' has-fixed-secondary' : collapsed ? ' is-collapsed' : ''}`} hidden={!fixedSecondary && drawerHidden} inert={!fixedSecondary && drawerHidden ? '' : undefined}>
-      <SectionNavigation section={section} actions={actions} onSelect={selectSection} brandRef={brandRef} headingActionsRef={setSearchMount} profileRef={profileRef}
+      <SectionNavigation section={section} actions={actions.filter(action => action.id !== headerActionId)} onSelect={selectSection} brandRef={brandRef} headingActionsRef={setSearchMount} profileRef={profileRef}
         drawerOpen={!fixedSecondary && drawerMode && !drawerHidden} onDismiss={onDismiss} returnFocusRef={returnFocusRef}
         railUtilities={<>
           <button type="button" className="app-section-rail-button" aria-label="Manage Workspace" title="Manage Workspace"
