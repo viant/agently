@@ -57,3 +57,57 @@ it('keeps an authored result unavailable until its native control allows selecti
   expect(openRecord).toHaveBeenCalledOnce();
   expect(onNavigate).toHaveBeenCalledWith('record-detail');
 });
+
+it('uses the authored category change to narrow results and expand the selected group', async () => {
+  vi.stubGlobal('ResizeObserver', class {observe() {} disconnect() {}});
+  const projects = [{id: 1, name: 'Field notes'}, {id: 2, name: 'Field journal'}];
+  const documents = [{id: 3, name: 'Field guide'}];
+  const allGroups = {
+    projects: {visible: true, rows: projects.slice(0, 1), more: true},
+    documents: {visible: true, rows: documents},
+  };
+  const windowForm = signal({
+    searchAllowed: true, searchQuery: 'Field', searchCategory: 'all', searchStatus: 'ready',
+    searchGroups: allGroups,
+  });
+  const setCategory = vi.fn(({value}) => {
+    windowForm.value = {...windowForm.value, searchCategory: value,
+      searchGroups: value === 'all' ? allGroups : {
+        [value]: {visible: true, rows: value === 'projects' ? projects : documents},
+      }};
+  });
+  fixture.context = {signals: {windowForm, message: signal([])},
+    lookupHandler: name => name === 'Search.setCategory' ? setCategory : undefined};
+  fixture.metadata = {view: {content: {containers: [
+    {items: [
+      {id: 'searchQuery', type: 'text'},
+      {id: 'searchCategory', type: 'select', scope: 'windowForm', dataField: 'searchCategory',
+        options: [{value: 'all', label: 'All'}, {value: 'projects', label: 'Projects'}, {value: 'documents', label: 'Documents'}],
+        on: [{event: 'onChange', handler: 'Search.setCategory'}]},
+      {id: 'searchSubmit', type: 'button'},
+    ]},
+    ...['projects', 'documents'].map(id => ({id: id + 'Results', repeat: {
+      iterator: {name: 'record'}, item: {id: id + '-${record.id}', type: 'button', scope: 'noop'},
+    }})),
+  ]}}};
+  render(<WorkspaceGlobalSearch mount={document.body} onNavigate={vi.fn()}
+    entry={{title: 'Search', action: {resourceUri: 'window://sample/search'}}}/>);
+  fireEvent.focus(screen.getByRole('searchbox', {name: 'Global Search'}));
+  expect(await screen.findByRole('button', {name: /Field guide/})).toBeTruthy();
+  expect(screen.queryByRole('button', {name: /Field journal/})).toBeNull();
+
+  await act(async () => fireEvent.click(screen.getByRole('tab', {name: /^Projects/})));
+  expect(setCategory).toHaveBeenLastCalledWith(expect.objectContaining({value: 'projects'}));
+  expect(screen.getByRole('tab', {name: /^Projects/, selected: true})).toBeTruthy();
+  expect(screen.getByRole('button', {name: /Field journal/})).toBeTruthy();
+  expect(screen.queryByRole('button', {name: /Field guide/})).toBeNull();
+
+  await act(async () => fireEvent.click(screen.getByRole('tab', {name: /^All/})));
+  expect(screen.getByRole('button', {name: /Field guide/})).toBeTruthy();
+  expect(screen.queryByRole('button', {name: /Field journal/})).toBeNull();
+
+  await act(async () => fireEvent.click(screen.getByRole('button', {name: 'Show more Projects'})));
+  expect(setCategory.mock.calls.map(([call]) => call.value)).toEqual(['projects', 'all', 'projects']);
+  expect(screen.getByRole('button', {name: /Field journal/})).toBeTruthy();
+  expect(screen.queryByRole('button', {name: /Field guide/})).toBeNull();
+});
