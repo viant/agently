@@ -60,7 +60,7 @@ function ReadySearch({context, metadata, onNavigate}) {
   }));
   const submit = () => events[submitControl.id]?.events.onClick?.();
   const retry = events[retryControl?.id]?.events.onClick;
-  const select = value => events[categoryControl.id]?.events.onItemSelect?.(value);
+  const select = events[categoryControl.id]?.events.onChange;
   const open = async (_, row) => {
     if (row.disabled) return false;
     const activate = events[row.controlId]?.events.onClick;
