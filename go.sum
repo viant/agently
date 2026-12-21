@@ -1241,8 +1241,8 @@ github.com/viant/forge v0.3.47-0.20261220065114-1039b695b884 h1:bl1lCWLusZHNVvyW
 github.com/viant/forge v0.3.47-0.20261220065114-1039b695b884/go.mod h1:i9dXOfxy/xXnWaTub7fLVG5RxMCiEt7j/SUy2DLR8pU=
 github.com/viant/forge v0.3.47-0.20261220084452-19af1a4fc5e1 h1:TGCI0DJigkalWYu88K02SyFK0dbh5roH8vSuKfDfiPc=
 github.com/viant/forge v0.3.47-0.20261220084452-19af1a4fc5e1/go.mod h1:i9dXOfxy/xXnWaTub7fLVG5RxMCiEt7j/SUy2DLR8pU=
-github.com/viant/forge v0.3.47-0.20261221212014-da679287d70d h1:6D0lRif9hX7cJKtXCvoqjesBtiJuOlvUKtyI3eJmt8s=
-github.com/viant/forge v0.3.47-0.20261221212014-da679287d70d/go.mod h1:i9dXOfxy/xXnWaTub7fLVG5RxMCiEt7j/SUy2DLR8pU=
+github.com/viant/forge v0.3.47-0.20261221225401-1cb3992ad57b h1:C+KszG9GGpcrpO77MoIAD/8+BVfJrKVdjpD6sm7hRik=
+github.com/viant/forge v0.3.47-0.20261221225401-1cb3992ad57b/go.mod h1:i9dXOfxy/xXnWaTub7fLVG5RxMCiEt7j/SUy2DLR8pU=
 github.com/viant/gds v0.6.0 h1:HdjogZeJrs5X0aR8yNCep7TxlhkhrH/lrSFW02RZzOI=
 github.com/viant/gds v0.6.0/go.mod h1:oLW99/zRR67jOhDj4qnVoquDMtQd1z2mWxVc9KRvOs4=
 github.com/viant/gmetric v0.3.2 h1:zTdW9QrPk2P0i/do9fokxtHesFQCvYqIc5Yktzmyxtg=
