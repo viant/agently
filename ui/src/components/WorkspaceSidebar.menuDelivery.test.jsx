@@ -430,7 +430,8 @@ it('uses workspace theme defaults for rail and flyout names and restores origina
   const onSectionChange=vi.fn();
   const mounted=render(<WorkspaceSidebar section="workspaces" onSectionChange={onSectionChange}/>);
   fireEvent.click(await screen.findByRole('button',{name:'Records',exact:true}));
-  expect(screen.getByText('Records',{selector:'.forge-navigation-flyout-heading'})).not.toBeNull();
+  const recordsMenu = await screen.findByRole('menu', {name: 'Records', exact: true});
+  expect(recordsMenu.closest('.forge-navigation-flyout-body').querySelector('.forge-navigation-flyout-heading')).toBeNull();
   fireEvent.click(await screen.findByRole('menuitem',{name:'Record list',exact:true}));
   expect(onSectionChange).toHaveBeenCalledWith('workspaces','["example","group","records"]');
   expect(screen.getByRole('button',{name:'People',exact:true})).not.toBeNull();
