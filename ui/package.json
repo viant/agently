@@ -72,7 +72,7 @@
     "@tanstack/react-virtual": "^3.14.13",
     "@uiw/react-codemirror": "^4.23.8",
     "agently-core-ui-sdk": "file:../../agently-core/sdk/ts",
-    "forge": "https://codeload.github.com/viant/forge/tar.gz/66667244090e32be870bf0d2e85fe390cb9e4574",
+    "forge": "https://codeload.github.com/viant/forge/tar.gz/d36dffd57904d24546c164625d0b6de6b3d4d9be",
     "lodash": "^4.17.21",
     "mermaid": "^11.12.3",
     "react": "^18.3.1",
