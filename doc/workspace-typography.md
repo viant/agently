@@ -65,6 +65,14 @@ to Lucide in Forge; unrecognized producer metadata retains its compatibility
 fallback and needs an explicit mapping review. Do not introduce direct
 Blueprint/Phosphor icon imports or hand-drawn replacement control glyphs.
 
+## Notification placement
+
+Host notices use the existing `notifications.show(message, options)` service.
+For a confirmation reviewed at the bottom center of the viewport, pass
+`placement: 'bottom-center'` on that call. Omitted placement uses the default
+notification stack. Both placements share the host's timeout, deduplication,
+and dismissal behavior.
+
 ## Shell semantic color adoption
 
 The navigation, account menus, chat/composer, tabs, execution details, lookup

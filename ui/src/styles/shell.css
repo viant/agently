@@ -3486,6 +3486,10 @@ td[data-col="enabled"] {
   position: relative;
   z-index: 120;
 }
+/* Anchor the opted-in toast stack to the viewport within the existing portal layer. */
+.agently-application .bp6-portal > .bp6-overlay.bp6-toast-container.bp6-toast-container-inline.agently-toast-bottom-center {
+  position: fixed;
+}
 .app-summary-surface-shell.is-workspace:not(.is-split) .app-summary-workspace {
   margin: 0;
   border: 0;

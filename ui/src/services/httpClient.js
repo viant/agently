@@ -47,7 +47,7 @@ function toastColor(intent = 'danger') {
   return '#dc2626';
 }
 
-export function showToast(message, { intent = 'danger', key = '', ttlMs = 4200 } = {}) {
+export function showToast(message, { intent = 'danger', key = '', ttlMs = 4200, placement } = {}) {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   const text = String(message || '').trim();
   if (!text) return;
@@ -57,26 +57,33 @@ export function showToast(message, { intent = 'danger', key = '', ttlMs = 4200 }
   if (now - seenAt < TOAST_DEDUP_MS) return;
   recentToasts.set(dedupeKey, now);
 
+  const centered = placement === 'bottom-center';
   const themeRoot = document.querySelector?.('.agently-application[data-agently-component-system="shared"]');
   if (themeRoot) {
     let dismissed = false;
     let dismissNative;
     import('./designSystemToast.jsx').then(async ({showDesignSystemToast}) => {
       if (dismissed) return;
-      dismissNative = await showDesignSystemToast(themeRoot, text, {intent,ttlMs});
+      dismissNative = await showDesignSystemToast(themeRoot, text, {intent, ttlMs, centered});
       if (dismissed) dismissNative?.();
     }).catch(error => console.error('Could not display notification', error));
     return () => {dismissed = true; dismissNative?.();};
   }
 
   const id = `toast:${now}:${Math.random().toString(36).slice(2, 9)}`;
-  const rootId = 'agently-toast-root';
+  const rootId = centered ? 'agently-toast-root-bottom-center' : 'agently-toast-root';
   let root = document.getElementById(rootId);
   if (!root) {
     root = document.createElement('div');
     root.id = rootId;
     root.style.position = 'fixed';
-    root.style.right = '18px';
+    root.style.right = centered ? '0' : '18px';
+    if (centered) {
+      root.style.left = '0';
+      root.style.alignItems = 'center';
+      root.style.paddingInline = '18px';
+      root.style.pointerEvents = 'none';
+    }
     root.style.bottom = '22px';
     root.style.display = 'flex';
     root.style.flexDirection = 'column';
