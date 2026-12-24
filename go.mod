@@ -161,7 +161,7 @@ require (
 	github.com/viant/scache v0.5.1-0.20261028041532-973c29b7bc31 // indirect
 	github.com/viant/sqlite-vec v0.3.1 // indirect
 	github.com/viant/sqlparser v0.13.2-0.20261212080744-a6379f66acdc // indirect
-	github.com/viant/sqlx v0.26.2-0.20261208173950-000244b59aee // indirect
+	github.com/viant/sqlx v0.26.2-0.20261224024021-a96bf448edda // indirect
 	github.com/viant/structql v0.5.5 // indirect
 	github.com/viant/tagly v0.4.2-0.20261130182428-31f894572d63 // indirect
 	github.com/viant/toolbox v0.39.0 // indirect
