@@ -1,0 +1,2 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/forge-reporting-B30oTK-a.js","assets/forge-reporting-ChwgH59-.css"])))=>i.map(i=>d[i]);
+import{$ as r,a0 as s,_ as a}from"./forge-reporting-B30oTK-a.js";const p=async(o,_)=>{const i=r(o);let t;return _===s.STANDARD?t=await a(()=>import("./forge-reporting-B30oTK-a.js").then(e=>e.hH),__vite__mapDeps([0,1])):t=await a(()=>import("./forge-reporting-B30oTK-a.js").then(e=>e.hI),__vite__mapDeps([0,1])),t[i]};export{p as splitPathsBySizeLoader};
