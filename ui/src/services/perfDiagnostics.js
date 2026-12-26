@@ -1,7 +1,15 @@
 import {installForgePerfDiagnostics} from 'forge/runtime/perfDiagnostics';
 
 const metadataPath = path => /\/v1\/api\/agently\/forge\/window\//.test(path);
+const reportMetadataPath = path => /^\/v1\/tools\/reporting(?:%3[Aa]|:)get_report\/execute$/.test(path);
+const reportRunPath = path => /^\/v1\/tools\/reporting(?:%3[Aa]|:)run_report\/execute$/.test(path);
 const dataPath = path => /\/v1\/api\/datasources\/[^/]+\/fetch$/.test(path);
+
+function classifyFetch(path) {
+  if (metadataPath(path) || reportMetadataPath(path)) return 'metadata';
+  if (dataPath(path) || reportRunPath(path)) return 'data';
+  return '';
+}
 
 // Host-only route and visible-panel selectors; timing collection lives in Forge.
 export function installPerfDiagnostics(env = globalThis) {
@@ -10,8 +18,8 @@ export function installPerfDiagnostics(env = globalThis) {
     panelId:'agently-timing-diagnostics',armId:'agently-timing-arm',
     serverId:'agently-timing-server',outputId:'agently-timing-output',
     globalKey:'__agentlyPerfDiagnostics',panelTitle:'Timing diagnostics',
-    classifyFetch:path=>metadataPath(path)?'metadata':dataPath(path)?'data':'',
-    resourcePath:path=>metadataPath(path) || dataPath(path) || path==='/v1/ui/rpc',
+    classifyFetch,
+    resourcePath:path=>path==='/v1/ui/rpc' || !!classifyFetch(path),
     serverTimingPath:dataPath,
     findVisiblePanel:(document,label)=>[...document.querySelectorAll('.app-summary-workspace:not(.is-surface-hidden)')]
       .filter(section=>section.querySelector('.app-summary-workspace-title')?.textContent?.trim()===label)

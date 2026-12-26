@@ -74,3 +74,17 @@ it('does not register the opener before navigation and UI transport restore comp
   await registerReadyDiagnosticPublishedWindowOpener({waitReady:async()=>true,getTransport:()=>null,onOpen:vi.fn(),register:unavailable});
   expect(unavailable).not.toHaveBeenCalled();
 });
+
+it('includes report metadata and streamed runs without modifying the tool invocation', async () => {
+  const fetch=vi.fn().mockResolvedValue({status:200});
+  const window={location:{href:'http://fixture/?diagnostics=timing'},fetch};
+  const trace=installPerfDiagnostics({window,document,performance});
+  document.dispatchEvent(new Event('DOMContentLoaded'));
+  document.querySelector('#agently-timing-server').click();
+  for (const path of ['/v1/tools/reporting%3Aget_report/execute','/v1/tools/reporting%3Arun_report/execute',
+    '/v1/tools/reporting:run_report/execute','/v1/tools/reporting%3Arun_report_export/execute']) {
+    await window.fetch(path,{method:'POST'});
+    expect(fetch.mock.calls.at(-1)[0]).toBe(path);
+  }
+  expect(trace.snapshot().events.map(event=>event.category)).toEqual(['metadata','data','data','']);
+});
