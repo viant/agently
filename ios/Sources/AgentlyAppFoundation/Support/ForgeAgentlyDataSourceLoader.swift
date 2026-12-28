@@ -36,9 +36,6 @@ func makeForgeAgentlyDataSourceLoader(
         if let nestedInput = request.input.parameters["input"] {
             inputs["input"] = nestedInput
         }
-        if let page = request.input.parameters["page"] {
-            inputs["page"] = page
-        }
         for (key, value) in request.input.parameters where key != "input" && key != "page" && key != "parameters" {
             if inputs[key] == nil {
                 inputs[key] = value
@@ -55,11 +52,12 @@ func makeForgeAgentlyDataSourceLoader(
                 inputs.merge(request.input.filter) { _, new in new }
             }
         }
-        if let page = request.input.page {
-            inputs["page"] = .number(Double(page))
+        let paging = request.dataSource.paging.flatMap { $0.enabled == false ? nil : $0 }
+        let pageKey = paging?.parameters["page"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if pageKey.isEmpty, inputs["page"] == nil {
+            inputs["page"] = request.input.page.map { .number(Double($0)) } ?? request.input.parameters["page"]
         }
-        if let paging = request.dataSource.paging, paging.enabled != false {
-            let pageKey = paging.parameters["page"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if let paging {
             let sizeKey = paging.parameters["size"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             if !pageKey.isEmpty, inputs[pageKey] == nil {
                 inputs[pageKey] = .number(Double(request.input.page ?? 1))
@@ -81,6 +79,7 @@ func makeForgeAgentlyDataSourceLoader(
             FetchDatasourceInput(
                 id: datasourceID,
                 inputs: inputs.isEmpty ? nil : inputs.mapValues(\.appValue),
+                cache: request.bypassCache ? DatasourceCacheHints(bypassCache: true) : nil,
                 conversationId: conversationID.isEmpty ? nil : conversationID
             )
         )

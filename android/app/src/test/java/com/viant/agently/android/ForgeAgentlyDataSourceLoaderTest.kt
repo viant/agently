@@ -5,6 +5,9 @@ import com.viant.agentlysdk.EndpointConfig
 import com.viant.forgeandroid.runtime.DataSourceDef
 import com.viant.forgeandroid.runtime.ForgeRuntime
 import com.viant.forgeandroid.runtime.InputState
+import com.viant.forgeandroid.runtime.PagingDef
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import com.viant.forgeandroid.runtime.ServiceDef
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
@@ -27,6 +30,28 @@ class ForgeAgentlyDataSourceLoaderTest {
     @After
     fun tearDown() {
         server.shutdown()
+    }
+
+    @Test
+    fun `loader preserves resolved paging and forwards only requested cache hints`() = runBlocking {
+        val client = AgentlyClient(endpoints = mapOf("appAPI" to
+            EndpointConfig(baseUrl = server.url("/").toString().trimEnd('/'))))
+        val loader = makeForgeAgentlyDataSourceLoader(client)
+        for ((page, offset, bypass) in listOf(Triple(3, 50, false), Triple(1, 0, true))) {
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody("""{"rows":[]}"""))
+            val result = loader(ForgeRuntime.DataSourceFetchRequest(
+                windowId = "library", dataSourceRef = "entries",
+                dataSource = DataSourceDef(
+                    service = ServiceDef(endpoint = "agentlyAPI", uri = "/v1/api/datasources/entries/fetch", method = "POST"),
+                    paging = PagingDef(size = 25, enabled = true, parameters = mapOf("page" to "skip", "size" to "take"))),
+                input = InputState(filter = mapOf("query" to "sample"), page = page, fetch = true),
+                resolvedInputs = mapOf("skip" to offset, "take" to 25), bypassCache = bypass))
+            assertTrue(result != null)
+            val body = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+            assertEquals(Json.parseToJsonElement("""{"skip":$offset,"take":25,"query":"sample"}"""), body["inputs"])
+            assertEquals(if (bypass) Json.parseToJsonElement("""{"bypassCache":true}""") else null, body["cache"])
+        }
+        assertEquals(2, server.requestCount)
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.viant.agently.android
 
 import android.util.Log
 import com.viant.agentlysdk.AgentlyClient
+import com.viant.agentlysdk.DatasourceCacheHints
 import com.viant.agentlysdk.FetchDatasourceInput
 import com.viant.agentlysdk.Schedule
 import com.viant.agentlysdk.ScheduleRun
@@ -41,7 +42,6 @@ internal fun makeForgeAgentlyDataSourceLoader(
         if (nestedInput != null) {
             inputs["input"] = nestedInput
         }
-        rawParameters["page"]?.let { inputs["page"] = it }
         rawParameters
             .filterKeys { it !in setOf("input", "page", "parameters") }
             .forEach { (key, value) ->
@@ -60,9 +60,12 @@ internal fun makeForgeAgentlyDataSourceLoader(
                 inputs.putAll(request.input.filter)
             }
         }
-        request.input.page?.let { inputs["page"] = it }
-        request.dataSource.paging?.takeIf { it.enabled != false }?.let { paging ->
-            val pageKey = paging.parameters["page"]?.trim().orEmpty()
+        val paging = request.dataSource.paging?.takeIf { it.enabled != false }
+        val pageKey = paging?.parameters?.get("page")?.trim().orEmpty()
+        if (pageKey.isEmpty() && !inputs.containsKey("page")) {
+            (request.input.page ?: rawParameters["page"])?.let { inputs["page"] = it }
+        }
+        if (paging != null) {
             val sizeKey = paging.parameters["size"]?.trim().orEmpty()
             if (pageKey.isNotEmpty() && inputs[pageKey] == null) {
                 inputs[pageKey] = request.input.page ?: 1
@@ -78,7 +81,7 @@ internal fun makeForgeAgentlyDataSourceLoader(
                 runCatching {
                     Log.d(
                         "ForgeDataSource",
-                        "fetch start id=$datasourceId conversationId=${request.conversationId.orEmpty()} inputs=${JsonUtil.anyToElement(inputs)}"
+                        "fetch start id=$datasourceId"
                     )
                 }
             }
@@ -86,6 +89,7 @@ internal fun makeForgeAgentlyDataSourceLoader(
                 FetchDatasourceInput(
                     id = datasourceId,
                     inputs = inputs.takeIf { it.isNotEmpty() }?.mapValues { JsonUtil.anyToElement(it.value) },
+                    cache = if (request.bypassCache) DatasourceCacheHints(bypassCache = true) else null,
                     conversationId = request.conversationId?.takeIf { it.isNotBlank() }
                 )
             )
@@ -95,8 +99,7 @@ internal fun makeForgeAgentlyDataSourceLoader(
             runCatching {
                 Log.e(
                     "ForgeDataSource",
-                    "fetch failed id=$datasourceId conversationId=${request.conversationId.orEmpty()}",
-                    err
+                    "fetch failed id=$datasourceId elapsedMs=${System.currentTimeMillis() - startedAt} cause=${err.javaClass.simpleName}"
                 )
             }
             throw err

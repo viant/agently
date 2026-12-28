@@ -29,6 +29,48 @@ final class ForgeAgentlyDataSourceLoaderTests: XCTestCase {
     }
 
     @MainActor
+    func testResolvedOffsetAndCacheHintReachTransportOnce() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [URLProtocolStub.self]
+        let endpoint = EndpointConfig(baseURL: try XCTUnwrap(URL(string: "http://localhost:8585")))
+        let client = AgentlyClient(endpoints: ["appAPI": endpoint], session: URLSession(configuration: configuration))
+        let loader = makeForgeAgentlyDataSourceLoader(client: client)
+        defer { URLProtocolStub.requestHandler = nil }
+        for (page, offset, bypass) in [(3, 50, false), (1, 0, true)] {
+            let sent = expectation(description: "One page request")
+            sent.assertForOverFulfill = true
+            URLProtocolStub.requestHandler = { request in
+                let body = try XCTUnwrap(Self.requestBodyData(request))
+                let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+                let inputs = try XCTUnwrap(payload["inputs"] as? [String: Any])
+                XCTAssertEqual(Set(inputs.keys), ["skip", "take", "query"])
+                XCTAssertEqual(inputs["skip"] as? Int, offset)
+                XCTAssertEqual(inputs["take"] as? Int, 25)
+                XCTAssertEqual(inputs["query"] as? String, "sample")
+                if bypass {
+                    XCTAssertEqual(payload["cache"] as? [String: Bool], ["bypassCache": true])
+                } else {
+                    XCTAssertNil(payload["cache"])
+                }
+                sent.fulfill()
+                let response = try XCTUnwrap(HTTPURLResponse(url: try XCTUnwrap(request.url), statusCode: 200,
+                    httpVersion: nil, headerFields: ["Content-Type": "application/json"]))
+                return (response, Data(#"{"rows":[]}"#.utf8))
+            }
+            let request = ForgeRuntime.DataSourceFetchRequest(
+                windowID: "library", dataSourceRef: "entries",
+                dataSource: DataSourceDef(
+                    service: DataSourceServiceDef(endpoint: "agentlyAPI", uri: "/v1/api/datasources/entries/fetch", method: "POST"),
+                    paging: DataSourcePagingDef(mode: "offset", size: 25, enabled: true, parameters: ["page": "skip", "size": "take"])),
+                input: InputState(filter: ["query": .string("sample")], parameters: [:], page: page, fetch: true, refresh: false),
+                resolvedInputs: ["skip": .number(Double(offset)), "take": .number(25)], bypassCache: bypass)
+            let response = try await loader(request)
+            XCTAssertNotNil(response)
+            await fulfillment(of: [sent], timeout: 2)
+        }
+    }
+
+    @MainActor
     func testLookupDatasourceLoaderSendsFlatFilterInputsAndPagingDefaults() async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [URLProtocolStub.self]
