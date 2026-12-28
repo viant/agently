@@ -545,6 +545,37 @@ it.each(['brand-one','brand-two','baseline'].flatMap(theme=>['light','dark'].map
  expect(await screen.findByRole('button',{name:'New application',exact:true})).toBeTruthy();
 });
 
+it.each([['brand-one','light',false],['brand-two','dark',true]])(
+ 'refreshes inherited destinations on a catalog change in %s %s, drawer %s',async(theme,mode,drawerMode)=>{
+  Object.assign(appearance,{themeId:theme,componentSystem:'shared',mode});
+  const leaf=(id,title)=>({id,title,action:{type:'window',windowKey:id}});
+  const snapshot=(revision,children)=>{
+   const payload=layoutPayload({applications:[{id:'library',title:'Library',providerIdentity:'catalog',
+    menus:[{id:'records',title:'Records',children}]}]});
+   payload.layoutRevision='unchanged-host';
+   payload.catalogRevisions={catalog:revision};
+   payload.layout.left.navigation={enabled:true,presentation:'sections',groups:[
+    {id:'review',title:'Review',items:[{applicationId:'library',providerIdentity:'catalog',menuPath:['records','*']}]},
+   ]};
+   return response(payload);
+  };
+  fetch.mockResolvedValueOnce(snapshot('one',[leaf('original','Original')]));
+  const onSectionChange=vi.fn();
+  render(<WorkspaceSidebar section="workspaces" drawerMode={drawerMode} onSectionChange={onSectionChange}/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Review',exact:true}));
+  expect(await screen.findByRole('menuitem',{name:'Original',exact:true})).toBeTruthy();
+  const calls=fetch.mock.calls.length;
+  fetch.mockResolvedValue(snapshot('two',[leaf('added','New record'),leaf('original','Renamed')]));
+  await act(async()=>window.dispatchEvent(new Event('focus')));
+  await waitFor(()=>expect(screen.getAllByRole('menuitem').map(el=>el.textContent)).toEqual(['New record','Renamed']));
+  expect(fetch.mock.calls.length).toBe(calls+1);
+  fireEvent.click(screen.getByRole('menuitem',{name:'New record',exact:true}));
+  expect(onSectionChange).toHaveBeenLastCalledWith('workspaces',JSON.stringify(['library','records','added']));
+  fetch.mockResolvedValue(snapshot('three',[]));
+  await act(async()=>window.dispatchEvent(new Event('focus')));
+  await waitFor(()=>expect(screen.queryByRole('button',{name:'Review',exact:true})).toBeNull());
+ });
+
 it('hides a configured tile when its last admitted option is withdrawn',async()=>{
  Object.assign(appearance,{themeId:'brand-one',componentSystem:'shared',mode:'dark'});
  const payload=layoutPayload({applications:[{id:'library',title:'Library',menus:[{id:'list',title:'List',action:{type:'window',windowKey:'recordList'}}]}]});

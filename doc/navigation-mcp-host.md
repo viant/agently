@@ -22,6 +22,15 @@ left:
             applicationId: library
             menuPath: [records, list]
             title: Record list
+          - providerIdentity: example-catalog
+            applicationId: library
+            menuPath: [records, '*']
+      - id: more
+        title: More
+        items:
+          - providerIdentity: example-catalog
+            applicationId: library
+            menuPath: ['*']
 ```
 
 The exact provider, application ID and complete original menu path identify an
@@ -32,6 +41,19 @@ bindings, required context and scope remain authoritative. A display alias never
 changes the original menu, and an explicit personal menu label wins. A newly
 admitted application not mentioned in the configuration retains its own native
 entry. Without groups the existing application presentation remains unchanged.
+
+A final quoted `'*'` inserts the visible children of its parent in the order
+supplied by the application. Use `['*']` for the application's unassigned
+top-level entries. Explicit references take precedence across groups. In the
+example, Record list appears once, followed by other visible Records items.
+More contains new top-level destinations outside Records, including their
+submenus. It disappears when no entries remain.
+
+The sidebar reevaluates these references on the normal workspace layout and
+catalog refresh, including focus and personal visibility changes. It makes no
+additional requests. A withdrawn item disappears, and a disabled parent keeps
+its children disabled. Existing hosts without expansion support continue to
+resolve explicit paths. Keep explicit placements until the updated host ships.
 
 Groups use the same Forge NavigationFlyout in every appearance profile. Pointer,
 touch, keyboard, selected-route state, focus return and menu lifetime stay with

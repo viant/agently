@@ -6,26 +6,60 @@ export const workspaceMenuKey = (app, path) => JSON.stringify([app.providerIdent
 export function layoutNavigationGroups(layout, applications = [], preferences = {}) {
   const definitions = layout?.left?.navigation?.groups;
   if (!Array.isArray(definitions) || !definitions.length) return null;
-  return definitions.flatMap(group => {
+  const byApp = new Map();
+  for (const application of applications) {
+    const key = workspaceApplicationKey(application);
+    if (!byApp.has(key)) byApp.set(key, application);
+  }
+  const references = definitions.map(group => (group.items || []).flatMap(reference => {
+    const {providerIdentity, applicationId, menuPath} = reference;
+    const application = byApp.get(workspaceApplicationKey({providerIdentity, id: applicationId}));
+    if (!application || !menuPath?.length) return [];
+    const children = menuPath.at(-1) === '*';
+    const path = children ? menuPath.slice(0, -1) : menuPath;
+    let menu, disabled = false;
+    let menus = application.menus;
+    for (const id of path) {
+      menu = menus?.find(item => item.id === id);
+      if (!menu) return [];
+      disabled ||= !!menu.disabled;
+      menus = menu.children;
+    }
+    if (children && !menus?.length) return [];
+    return [{application, menu, path, disabled, children, title: reference.title}];
+  }));
+  // Reserve explicit placements across groups before expanding any parent.
+  // A curated item can be moved or renamed without appearing twice.
+  const placed = new Set();
+  for (const items of references) {
+    for (const {application, path} of items) {
+      // Keep paths already represented by a group out of a broader expansion.
+      for (let length = 1; length <= path.length; length++) {
+        placed.add(workspaceMenuKey(application, path.slice(0, length)));
+      }
+    }
+  }
+  return definitions.flatMap((group, index) => {
     const entries = [];
     const seen = new Set();
-    for (const reference of group.items || []) {
-      const application = applications.find(app => app.id === reference.applicationId
-        && (app.providerIdentity || '') === (reference.providerIdentity || ''));
-      if (!application || !reference.menuPath?.length) continue;
-      let menus = application.menus;
-      let menu;
-      for (const id of reference.menuPath) {
-        menu = menus?.find(item => item.id === id);
-        if (!menu) break;
-        menus = menu.children;
+    for (const {application, menu, path, disabled, children, title} of references[index]) {
+      if (children) {
+        const visible = menu ? menu.children : application.menus;
+        for (const child of visible || []) {
+          const key = workspaceMenuKey(application, [...path, child.id]);
+          if (placed.has(key)) continue;
+          placed.add(key);
+          entries.push({key, application, parentPath: path,
+            menu: disabled ? {...child, disabled: true} : child,
+            title: preferences.menuLabels?.[key] || child.title});
+        }
+        continue;
       }
-      if (!menu) continue;
-      const key = workspaceMenuKey(application, reference.menuPath);
+      const key = workspaceMenuKey(application, path);
       if (seen.has(key)) continue;
       seen.add(key);
-      entries.push({key, application, menu, parentPath: reference.menuPath.slice(0, -1),
-        title: preferences.menuLabels?.[key] || reference.title || menu.title});
+      entries.push({key, application, menu, parentPath: path.slice(0, -1),
+        title: preferences.menuLabels?.[key] || title || menu.title});
     }
     return entries.length ? [{...group, entries}] : [];
   });

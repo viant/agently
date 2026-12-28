@@ -348,7 +348,8 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
   }, [preferenceKey, activeApp, fraction]);
 
   const applications = presentedLayout?.applications || [];
-  const displayedApplications = visibleWorkspaceApplications(presentedLayout, personalPreferences);
+  const displayedApplications = useMemo(() => visibleWorkspaceApplications(presentedLayout, personalPreferences),
+    [presentedLayout, personalPreferences]);
   const active = displayedApplications.find((app) => app.id === activeApp) || displayedApplications[0];
   const navigationApp = fixedRail
     ? displayedApplications.find(app => app.id !== PERSONAL_WORKSPACE_ID)
@@ -356,8 +357,16 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
   const personalTiles = active?.id === PERSONAL_WORKSPACE_ID && workspaceShowsTiles(personalPreferences);
   const personalMenu = active?.id !== PERSONAL_WORKSPACE_ID || workspaceShowsMenu(personalPreferences);
   const displayedMenus = useMemo(() => visibleWorkspaceMenus(navigationApp, personalPreferences), [navigationApp, personalPreferences]);
-  const navigationGroups = layoutNavigationGroups(presentedLayout,
-    displayedApplications.map(app => ({...app, menus: visibleWorkspaceMenus(app, personalPreferences)})), personalPreferences);
+  const navigationGroups = useMemo(() => layoutNavigationGroups(presentedLayout,
+    displayedApplications.map(app => ({...app, menus: visibleWorkspaceMenus(app, personalPreferences)})), personalPreferences),
+    [presentedLayout, displayedApplications, personalPreferences]);
+  const destinations = useMemo(() => {
+    const index = new Map();
+    for (const entry of layoutWindowDestinations(presentedLayout || {})) {
+      if (!index.has(entry.destination)) index.set(entry.destination, entry);
+    }
+    return index;
+  }, [presentedLayout]);
   const hasNavigationGroups = navigationGroups !== null;
   const groupedApplications = new Set((presentedLayout?.left?.navigation?.groups || [])
     .flatMap(group => group.items || []).map(item => JSON.stringify([item.providerIdentity || '', item.applicationId])));
@@ -387,7 +396,7 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
       overviewPublished.current = false;sectionRouteSignature.current = null;return;
     }
     const selected = section === 'workspaces'
-      ? layoutWindowDestinations(presentedLayout).find(entry => entry.destination === destination)
+      ? destinations.get(destination)
       : layout.topbar?.actions?.find(entry => `action:${entry.id}` === section);
     const publish = (entry, title = '', error = '', overview) => overview ? sectionWindowRef.current?.(entry, title, section, destination, error, overview) : sectionWindowRef.current?.(entry, title, section, destination, error);
     if (section === 'workspaces' && !destination) {
@@ -452,7 +461,7 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
     sectionRouteSignature.current = {section, destination, visit: destinationVisit, menu: selected, options, scope, scopeOwner, windowId: entry?.windowId};
     applicationScope.register(entry, application, selected.action);
     publish(entry, selected.title);
-  }, [sections, layout, personalPreferences, section, destination, destinationVisit, activeApp, error]);
+  }, [sections, layout, destinations, personalPreferences, section, destination, destinationVisit, activeApp, error]);
   if (layout && !navigationEnabled && historyEnabled) {
     return <Sidebar hidden={drawerHidden} history={history} collapsed={collapsed} onNavigate={onNavigate} onExpand={onExpand} showNewConversation={history.newConversation !== false} />;
   }
@@ -517,7 +526,7 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
     }
     const missingInputs = ['window', 'report'].includes(menu.action?.type) && resolveNavigationParameters(menu.action, applicationScope.inputs(application, windowInputs)).missing;
     const destinationId = JSON.stringify([application?.id, ...parentPath, menu.id]);
-    const unavailable = sections && layoutWindowDestinations(presentedLayout).find(entry => entry.destination === destinationId)?.disabled;
+    const unavailable = sections && destinations.get(destinationId)?.disabled;
     const MenuButton = sections ? SectionDestinationButton : Button;
     const title = `${displayTitle}${menu.scopeLabelKey && applicationScope.inputs(application)[menu.scopeLabelKey] ? `: ${applicationScope.inputs(application)[menu.scopeLabelKey]}` : ''}`;
     const disabled = menu.disabled || application?.disabled || unavailable || missingInputs;

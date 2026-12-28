@@ -17,12 +17,13 @@ vi.mock('forge/components', async () => {
   const {default: Icon} = await import('forge/components/Icon.jsx');
   const {default: Button} = await import('forge/components/Button.jsx');
   const {default: EmptyState} = await import('forge/components/EmptyState.jsx');
+  const {default: SoftSkeleton, SoftBlock} = await import('forge/components/SoftSkeleton.jsx');
   const {default: ReportFilterBar} = await import('forge/components/dashboard/ReportFilterBar.jsx');
   const {activeWindows} = await import('forge/core');
-  return {Typography, typographyProps, Icon, Button, EmptyState, ReportFilterBar,
+  return {Typography, typographyProps, Icon, Button, EmptyState, SoftSkeleton, SoftBlock, ReportFilterBar,
     WindowManager: ({windowFilter, renderWindowContent}) => <>{activeWindows.value.filter(windowFilter).map(entry => <React.Fragment key={entry.windowId}>{renderWindowContent({window: entry, defaultContent: <div>Window: {entry.windowTitle}</div>})}</React.Fragment>)}</>,
     WindowContent: ({window: entry}) => <div>Window: {entry.windowTitle}</div>,
-    ReportResourceRuntime: () => <article aria-label="Example report output"><p>Rendered report</p><button>Export PDF</button></article>};
+    ReportResourceRuntime: ({filters}) => <article aria-label="Example report output">{filters}<p>Rendered report</p><button>Export PDF</button></article>};
 });
 import WorkspaceSidebar from './WorkspaceSidebar.jsx';
 import AppSectionContent from './AppSectionContent.jsx';
@@ -54,8 +55,6 @@ it('opens a menu report in the visible Workspaces pane while retaining its secti
   expect(screen.getByText('Choose a destination from the menu.')).not.toBeNull();
   fireEvent.click(await screen.findByRole('button', {name: 'Example report'}));
   const output = await screen.findByRole('article', {name: 'Example report output'});
-  expect(screen.getByLabelText('Date range from').value).toBe('2026-01-01');
-  expect(screen.getByRole('button', {name: 'Apply filters'})).not.toBeNull();
   expect(screen.getByRole('button', {name: 'Export PDF'})).not.toBeNull();
   expect(container.firstElementChild.dataset.primarySection).toBe('workspaces');
   expect(screen.getByRole('button', {name: 'Example report'}).getAttribute('aria-current')).toBe('page');
@@ -67,5 +66,8 @@ it('opens a menu report in the visible Workspaces pane while retaining its secti
   }
   expect(openWindow).toHaveBeenCalledWith(action.resourceUri, 'Example report', [], expect.objectContaining({region: 'app.section', parentKey: null, conversationId: undefined, parameters: action.parameters}));
   expect(onOpenWorkspace).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', {name: 'Filters'}));
+  expect((await screen.findByLabelText('Date range from')).value).toBe('2026-01-01');
+  expect(screen.getByRole('button', {name: 'Apply'})).not.toBeNull();
   expect(services.reportStore.getReport).toHaveBeenCalledWith({resource: {uri: action.resourceUri}, windowInstance: {windowId: "example-report-window", conversationId: undefined}});
 });

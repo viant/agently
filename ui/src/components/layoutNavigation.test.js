@@ -54,6 +54,48 @@ describe('workspace-owned navigation groups', () => {
   expect(layoutNavigationGroups({applications:source.applications},source.applications)).toBeNull();
   expect(layoutNavigationGroups({left:{navigation:{groups:[]}}},source.applications)).toBeNull();
  });
+
+ it('expands current visible children, preserving explicit placement and provider identity',()=>{
+  const app=structuredClone(first);
+  const report={id:'summary',title:'Summary',action:{type:'report',resourceUri:'report://example/summary'}};
+  const archive={id:'archive',title:'Archived',disabled:true,action:{type:'window',windowKey:'archive'}};
+  app.menus[0].children.push(report,archive);
+  app.menus.push({id:'new',title:'New area',children:[{id:'nested',title:'Nested',action:{type:'window',windowKey:'nested'}}]});
+  const other={...app,providerIdentity:'publisher-b'};
+  const layout={left:{navigation:{groups:[
+   {id:'other',title:'Other',items:[reference(app,['*'])]},
+   {id:'library',title:'Library',items:[reference(app,['records','*']),reference(app,['records','*'])]},
+   {id:'review',title:'Review',items:[reference(app,['records','list'],'Pinned list')]},
+  ]}}};
+  const before=JSON.stringify(app);
+  const preferences={menuLabels:{[workspaceMenuKey(app,['records','summary'])]:'My summary'}};
+  const groups=layoutNavigationGroups(layout,[other,app],preferences);
+  expect(groups.map(g=>g.entries.map(e=>e.title))).toEqual([['New area'],['My summary','Archived'],['Pinned list']]);
+  expect(groups[0].entries[0].menu).toBe(app.menus[1]);
+  const [summary,disabled]=groups[1].entries;
+  expect(summary.application).toBe(app);
+  expect(summary.menu.action).toBe(report.action);
+  expect(summary.parentPath).toEqual(['records']);
+  expect(disabled.menu.disabled).toBe(true);
+  expect(JSON.stringify(app)).toBe(before);
+  expect(layoutNavigationGroups(layout,[other])).toEqual([]);
+  const hidden={hiddenMenus:[workspaceMenuKey(app,['records','summary']),workspaceMenuKey(app,['new'])]};
+  const visible={...app,menus:visibleWorkspaceMenus(app,hidden)};
+  expect(layoutNavigationGroups(layout,[visible],hidden).map(g=>g.entries.map(e=>e.title))).toEqual([['Archived'],['Pinned list']]);
+ });
+
+ it('inherits a disabled ancestor and omits empty and missing paths',()=>{
+  const app=structuredClone(first);
+  app.menus[0].disabled=true;
+  const layout={left:{navigation:{groups:[{id:'list',items:[
+   reference(app,['unknown','*']),reference(app,['records','list','*']),reference(app,['records','*'])
+  ]}]}}};
+  const [entry]=layoutNavigationGroups(layout,[app])[0].entries;
+  expect(entry.menu.disabled).toBe(true);
+  expect(entry.menu.action).toBe(app.menus[0].children[0].action);
+  expect(app.menus[0].children[0].disabled).toBeUndefined();
+  expect(layoutNavigationGroups(layout,[])).toEqual([]);
+ });
 });
 
 describe('workspace-owned theme navigation labels', () => {
