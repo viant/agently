@@ -2272,7 +2272,7 @@ function NativeIterationBlock({ message, canonicalRow = null, conversationId = '
   const retryPromptText = String(retryPrompt || '').trim();
   const canRetry = Boolean(retryPromptText);
   const showFailureBanner = terminalFailed && !mcpConnectionReady;
-  const retryGuidance = canRetry ? 'Edit your original prompt before sending it again.' : 'Try sending your request again.';
+  const retryGuidance = canRetry ? 'Select Retry to restore your original question without sending it.' : 'Try sending your request again.';
   const terminalFailureMessage = resolveTerminalFailureMessage(terminalError, presentation === 'document' ? retryGuidance : undefined);
   const mcpLinkRequired = resolveMCPLinkRequired(terminalError);
 

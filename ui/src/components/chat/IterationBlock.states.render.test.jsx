@@ -34,3 +34,29 @@ it('uses status glyphs in DS2 working steps and preserves legacy document glyphs
   expect(view.container.querySelector('.app-iteration-model-icon .lucide-message-square')).toBeTruthy();
   expect(view.container.querySelector('.app-iteration-tool-icon .lucide-sliders-horizontal')).toBeTruthy();
 });
+
+it('restores the original question without requiring edits or sending it again', () => {
+  const prompt = 'Summarize this record';
+  const restored = vi.fn();
+  window.addEventListener('forge:composer-prefill', restored);
+  try {
+    render(<ConversationViewContext.Provider value={{presentation: 'document'}}>
+      <IterationBlock
+        canonicalRow={{...row, lifecycle: 'failed', conversationId: 'example-conversation',
+          rounds: [{pageId: 'example-page', status: 'failed', modelSteps: [], toolCalls: []}]}}
+        message={{id: 'example-message', errorMessage: 'private provider detail'}}
+        conversationId="example-conversation"
+        retryPrompt={prompt}
+      />
+    </ConversationViewContext.Provider>);
+    expect(screen.queryByText(/edit your original prompt/i)).toBeNull();
+    expect(screen.queryByText(/private provider detail/)).toBeNull();
+    expect(screen.getByText(/restore your original question/i)).toBeTruthy();
+    expect(restored).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', {name: 'Retry'}));
+    expect(restored).toHaveBeenCalledTimes(1);
+    expect(restored.mock.calls[0][0].detail).toMatchObject({prompt, conversationId: 'example-conversation'});
+  } finally {
+    window.removeEventListener('forge:composer-prefill', restored);
+  }
+});
