@@ -186,6 +186,10 @@ func Serve(options ServeOptions) error {
 	if err != nil {
 		return fmt.Errorf("failed to load workspace config: %w", err)
 	}
+	workflowConfig, err := readWorkflowSettings(wsConfig)
+	if err != nil {
+		return err
+	}
 	reportingRuntime, err := hostreporting.Configure(ctx, workspace.Root(), wsConfig, debugEnabled)
 	if err != nil {
 		return err
@@ -226,8 +230,8 @@ func Serve(options ServeOptions) error {
 	originalConfigureBuilder := configureBuilder
 	configureBuilder = func(ctx context.Context, builder *executor.Builder) error {
 		builder.WithNativeLayoutDefault(layoutDefault).WithNativeWindowDefaults(frameworkDefaults)
-		if options.Workflow == nil && !options.DisableBackgroundWorkers {
-			builder.WithLocalMCPRegistration(registerWorkspaceWorkflow)
+		if workflowConfig.enabled() && options.Workflow == nil && !options.DisableBackgroundWorkers {
+			builder.WithLocalMCPRegistration(workflowConfig.registerWorkspaceWorkflow)
 		}
 		if originalConfigureBuilder != nil {
 			return originalConfigureBuilder(ctx, builder)
@@ -463,8 +467,8 @@ func Serve(options ServeOptions) error {
 	if rt.MCPManager.IsLocalClient("workflow") && rt.AuthConfig != nil && rt.AuthConfig.IsLocalAuth() {
 		h = withWorkspaceDecision(h, rt.AuthConfig.CookieName)
 	}
-	if options.Workflow != nil {
-		workflowHandler, closeWorkflow, err := mountWorkflow(ctx, h, rt, authRuntime, *options.Workflow, !options.DisableBackgroundWorkers)
+	if workflowConfig.enabled() && options.Workflow != nil {
+		workflowHandler, closeWorkflow, err := workflowConfig.mountWorkflow(ctx, h, rt, authRuntime, *options.Workflow, !options.DisableBackgroundWorkers)
 		if err != nil {
 			return fmt.Errorf("configure workflow runtime: %w", err)
 		}

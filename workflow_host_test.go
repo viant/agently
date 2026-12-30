@@ -202,7 +202,18 @@ func TestWorkflowRuntimeRouteAndCohort(t *testing.T) {
 		return principal.Scope, nil
 	}}
 	security, sign := workflowTestAuth(t)
-	handler, closeRuntime, err := mountWorkflow(t.Context(), http.NotFoundHandler(), nil, security, options, true)
+	settings, err := loadWorkflowTestSettings(t, "workflow: {enabled: true, connectorRef: test}\nconnectors:\n  test: {driver: sqlite, dsn: 'file:"+filepath.Join(t.TempDir(), "managed.db")+"'}")
+	require.NoError(t, err)
+	_, _, err = settings.mountWorkflow(t.Context(), http.NotFoundHandler(), nil, security, options, true)
+	require.ErrorContains(t, err, "conflicts")
+	managed := options
+	managed.Bind = func(context.Context, *executor.Runtime) (*sql.DB, workflow.Host, error) {
+		return nil, hostWorkflowFixture{cohort}, nil
+	}
+	_, stop, err := settings.mountWorkflow(t.Context(), http.NotFoundHandler(), nil, security, managed, true)
+	require.NoError(t, err)
+	stop()
+	handler, closeRuntime, err := (workflowSettings{}).mountWorkflow(t.Context(), http.NotFoundHandler(), nil, security, options, true)
 	require.NoError(t, err)
 	defer closeRuntime()
 	endpoint := httptest.NewServer(handler)

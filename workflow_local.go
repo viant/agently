@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -52,8 +51,11 @@ type workspaceDefinition struct {
 	fingerprint [32]byte
 }
 
-func registerWorkspaceWorkflow(ctx context.Context, rt *executor.Runtime) (func(context.Context) error, error) {
+func (s workflowSettings) registerWorkspaceWorkflow(ctx context.Context, rt *executor.Runtime) (func(context.Context) error, error) {
 	if rt.AuthConfig == nil || !rt.AuthConfig.IsLocalAuth() {
+		if s.explicit() {
+			return nil, errors.New("managed workflows require WorkflowOptions with host authorities and scope resolver")
+		}
 		return nil, nil
 	}
 	root := rt.Store.Root()
@@ -61,7 +63,7 @@ func registerWorkspaceWorkflow(ctx context.Context, rt *executor.Runtime) (func(
 	// dispatch path share the same bytes and revision until the next restart.
 	dir := filepath.Join(root, "workflows", "default")
 	entries, err := os.ReadDir(dir)
-	if os.IsNotExist(err) {
+	if os.IsNotExist(err) && !s.explicit() {
 		return nil, nil
 	}
 	if err != nil {
@@ -93,26 +95,23 @@ func registerWorkspaceWorkflow(ctx context.Context, rt *executor.Runtime) (func(
 		}
 		host.definitions[uri] = workspaceDefinition{meta.Title, raw, graph, sha256.Sum256(raw)}
 	}
-	if len(host.definitions) == 0 {
+	if len(host.definitions) == 0 && !s.explicit() {
 		return nil, nil
 	}
 	if err = host.ensureLocalOwner(ctx); err != nil {
 		return nil, fmt.Errorf("initialize local workspace owner: %w", err)
 	}
-	db, err := openWorkspaceWorkflowDB(ctx, workspace.RuntimeRoot())
+	pool, err := s.open(ctx, workspace.RuntimeRoot())
 	if err != nil {
 		return nil, err
 	}
-	store, err := workflow.NewDatabase(ctx, db)
+	store, err := workflow.NewDatabase(ctx, pool.SQL.DB)
 	if err != nil {
-		db.Close()
-		return nil, err
+		return nil, errors.Join(err, pool.Close())
 	}
 	svc, err := workflow.NewService(store, host)
 	if err != nil {
-		store.Close(ctx)
-		db.Close()
-		return nil, err
+		return nil, errors.Join(err, store.Close(ctx), pool.Close())
 	}
 	workerCtx, cancel := context.WithCancel(ctx)
 	server, err := workflowmcp.New(workerCtx, svc, host.principal)
@@ -121,38 +120,19 @@ func registerWorkspaceWorkflow(ctx context.Context, rt *executor.Runtime) (func(
 	}
 	if err != nil {
 		cancel()
-		svc.Close(ctx)
-		db.Close()
-		return nil, err
+		return nil, errors.Join(err, svc.Close(ctx), pool.Close())
 	}
 	done := make(chan struct{})
 	go runWorkflowWorker(workerCtx, svc, 5*time.Minute, time.Second, done)
 	return func(closeCtx context.Context) error {
 		cancel()
 		<-done
-		return errors.Join(svc.Close(closeCtx), db.Close())
+		return errors.Join(svc.Close(closeCtx), pool.Close())
 	}, nil
 }
 
 // Use Fluxor's embedded schema on a private local SQLite file. A transaction
 // serializes two hosts bootstrapping the same runtime directory.
-func openWorkspaceWorkflowDB(ctx context.Context, root string) (*sql.DB, error) {
-	dir := filepath.Join(root, "db")
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return nil, err
-	}
-	uri := url.URL{Scheme: "file", Path: filepath.Join(dir, "workflows.db"), RawQuery: "_txlock=immediate&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"}
-	db, err := sql.Open("sqlite", uri.String())
-	if err != nil {
-		return nil, err
-	}
-	if err = initializeWorkflowSchema(ctx, db); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("initialize local workflow storage: %w", err)
-	}
-	return db, nil
-}
-
 func initializeWorkflowSchema(ctx context.Context, db *sql.DB) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {

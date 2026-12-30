@@ -10,6 +10,7 @@ import (
 
 	"github.com/viant/agently-core/app/executor"
 	"github.com/viant/agently-core/service/auth"
+	"github.com/viant/agently-core/workspace"
 	"github.com/viant/fluxor/workflow"
 	workflowmcp "github.com/viant/fluxor/workflow/mcp"
 )
@@ -17,6 +18,8 @@ import (
 // WorkflowOptions binds Fluxor to a particular Agently deployment. Bind selects
 // the initialized workflow database and its authorities from trusted host
 // configuration. ResolveScope maps the authenticated user to the current account.
+// With explicit workspace workflow settings, Bind may return a nil database
+// to use the configured connector or dedicated SQLite default.
 type WorkflowOptions struct {
 	Bind         func(context.Context, *executor.Runtime) (*sql.DB, workflow.Host, error)
 	ResolveScope func(context.Context, string) (workflow.Scope, error)
@@ -28,7 +31,7 @@ type WorkflowOptions struct {
 
 const workflowEndpoint = "/v1/workflow/mcp"
 
-func mountWorkflow(ctx context.Context, next http.Handler, rt *executor.Runtime, security *auth.Runtime, options WorkflowOptions, workers bool) (http.Handler, func(), error) {
+func (s workflowSettings) mountWorkflow(ctx context.Context, next http.Handler, rt *executor.Runtime, security *auth.Runtime, options WorkflowOptions, workers bool) (handler http.Handler, closeRuntime func(), err error) {
 	if options.Bind == nil || options.ResolveScope == nil {
 		return nil, nil, errors.New("workflow database, authorities and account resolver required")
 	}
@@ -45,6 +48,21 @@ func mountWorkflow(ctx context.Context, next http.Handler, rt *executor.Runtime,
 	pool, host, err := options.Bind(ctx, rt)
 	if err != nil {
 		return nil, nil, err
+	}
+	var closePool func() error
+	if pool == nil && s.explicit() {
+		managed, openErr := s.open(ctx, workspace.RuntimeRoot())
+		if openErr != nil {
+			return nil, nil, openErr
+		}
+		pool, closePool = managed.SQL.DB, managed.Close
+		defer func() {
+			if err != nil {
+				err = errors.Join(err, closePool())
+			}
+		}()
+	} else if s.ConnectorRef != nil {
+		return nil, nil, errors.New("workflow.connectorRef conflicts with a database supplied by WorkflowOptions.Bind")
 	}
 	store, err := workflow.NewDatabase(ctx, pool)
 	if err != nil {
@@ -93,7 +111,11 @@ func mountWorkflow(ctx context.Context, next http.Handler, rt *executor.Runtime,
 		<-done
 		shutdown, stop := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
 		defer stop()
-		if err := svc.Close(shutdown); err != nil {
+		err := svc.Close(shutdown)
+		if closePool != nil {
+			err = errors.Join(err, closePool())
+		}
+		if err != nil {
 			log.Printf("close workflow service: %v", err)
 		}
 	}, nil

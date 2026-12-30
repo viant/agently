@@ -47,13 +47,68 @@ workflow by name. **Draft brief** always starts the built-in example.
   skill content and playbook at admission. It checks the owner and revisions
   again at dispatch. See the bundled graph for the owner review step, names
   of the document ports and transitions understood by the window.
-- Agent messages and personal definitions use the Agently store. Fluxor
+- Agent messages and personal definitions use the Agently store. By default, Fluxor
   persists runs and tasks separately under the runtime root in
   `db/workflows.db`. A pending review survives restart with the same
   workspace, runtime root and identity.
 - Bootstrap seeds new workspaces. Existing custom workspaces retain their
   own layout, agents and skills. The example needs local authentication,
   the default workspace assets and enabled background workers.
+
+## Workflow storage
+
+Configure the workspace root `config.yaml` and restart the host. With no
+workflow section, the local example still activates when its bundled
+definitions and local authentication are available. Set `workflow.enabled`
+to false to skip the embedded service and worker.
+
+For a single host, enable the dedicated SQLite database under the runtime
+root. This stays independent of the primary Agently database.
+
+```yaml
+workflow:
+  enabled: true
+```
+
+For MySQL 8, provision the Fluxor module's `schema/workflow.sql` in the
+selected database before startup. To use the same database as Agently, set
+`AGENTLY_DB_DRIVER=mysql`, `AGENTLY_DB_DSN` with `parseTime=true`, and
+optionally `AGENTLY_DB_SECRETS`. The reserved reference uses the same
+settings with a separate Fluxor pool.
+
+```yaml
+workflow:
+  enabled: true
+  connectorRef: agently
+```
+
+To use a separate database, define a named connector. Point
+`WORKFLOW_SECRET` to a Scy resource location, such as a mounted JSON
+credential file with `Username` and `Password` fields.
+
+```yaml
+connectors:
+  workflowStore:
+    driver: mysql
+    dsn: '${Username}:${Password}@tcp(db.example.com:3306)/fluxor?parseTime=true'
+    secrets: '${env.WORKFLOW_SECRET}'
+workflow:
+  enabled: true
+  mode: embedded
+  connectorRef: workflowStore
+```
+
+Scy resolves the location when loading credentials. A literal file path
+also works. The host resolves the selected connector at startup. Restart
+after a configuration or credential change. An invalid explicit connector
+fails startup. For a named `sqlite` connector, use a dedicated database
+file since Fluxor manages its schema and SQLite user version.
+
+A managed host must still supply `WorkflowOptions.Bind` and `ResolveScope`.
+Return the host authorities and a nil database from `Bind` to select workspace
+storage. A host-supplied pool and an explicit connector reference conflict.
+Across replicas share the MySQL store, authorization scope, Core records
+and workflow definitions.
 
 ## Reproduce the checks
 

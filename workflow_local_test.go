@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -22,6 +23,7 @@ import (
 	"github.com/viant/agently-core/service/auth"
 	"github.com/viant/agently-core/service/resource/provider/user"
 	"github.com/viant/agently-core/workspace"
+	wscfg "github.com/viant/agently-core/workspace/config"
 	"github.com/viant/agently/bootstrap"
 	"github.com/viant/fluxor/workflow"
 	"github.com/viant/mcp-protocol/schema"
@@ -62,14 +64,23 @@ func (m *localPlanningModel) requests() []string {
 }
 
 func TestDefaultWorkflowWithHumanReview(t *testing.T) {
-	t.Run("presentation", func(t *testing.T) { exerciseLocalWorkflow(t, false, true) })
-	t.Run("bundled", func(t *testing.T) { exerciseLocalWorkflow(t, false, false) })
-	t.Run("personal", func(t *testing.T) { exerciseLocalWorkflow(t, true, false) })
+	t.Run("configured", func(t *testing.T) {
+		exerciseLocalWorkflow(t, false, false, "sqlite")
+	})
+	t.Run("mysql", func(t *testing.T) {
+		if os.Getenv("AGENTLY_TEST_WORKFLOW_MYSQL_DSN") == "" {
+			t.Skip("requires isolated Core and Fluxor test database")
+		}
+		exerciseLocalWorkflow(t, false, false, "mysql")
+	})
+	t.Run("presentation", func(t *testing.T) { exerciseLocalWorkflow(t, false, true, "") })
+	t.Run("bundled", func(t *testing.T) { exerciseLocalWorkflow(t, false, false, "") })
+	t.Run("personal", func(t *testing.T) { exerciseLocalWorkflow(t, true, false, "") })
 }
 
 // Only the model is scripted. Exercise canonical local login, native personal
 // authoring, Fluxor persistence, approval and the two real Core turns.
-func exerciseLocalWorkflow(t *testing.T, personal, presentation bool) {
+func exerciseLocalWorkflow(t *testing.T, personal, presentation bool, target string) {
 	root := t.TempDir()
 	old := workspace.Root()
 	t.Setenv("AGENTLY_WORKSPACE", root)
@@ -78,6 +89,14 @@ func exerciseLocalWorkflow(t *testing.T, personal, presentation bool) {
 	t.Setenv("AGENTLY_DB_PATH", "")
 	t.Setenv("AGENTLY_DB_DSN", "")
 	t.Setenv("AGENTLY_DB_DRIVER", "")
+	t.Setenv("AGENTLY_DB_SECRETS", "")
+	if target == "mysql" {
+		t.Setenv("AGENTLY_DB_DRIVER", "mysql")
+		t.Setenv("AGENTLY_DB_DSN", os.Getenv("AGENTLY_TEST_WORKFLOW_MYSQL_DSN"))
+		if os.Getenv("AGENTLY_TEST_WORKFLOW_MYSQL_SECRETS") != "" {
+			t.Setenv("AGENTLY_DB_SECRETS", "${env.AGENTLY_TEST_WORKFLOW_MYSQL_SECRETS}")
+		}
+	}
 	workspace.SetRoot(root)
 	bootstrap.SetBootstrapHook()
 	t.Cleanup(func() { workspace.SetBootstrapHook(nil); workspace.SetRoot(old) })
@@ -86,10 +105,34 @@ func exerciseLocalWorkflow(t *testing.T, personal, presentation bool) {
 	for _, path := range []string{"extension/forge/windows/featurePlan/shared/main.js", "extension/forge/windows/featurePlan/shared/main.yaml", "extension/forge/datasources/featurePlanForm.yaml", "ui/layout.yaml"} {
 		require.FileExists(t, filepath.Join(root, path))
 	}
+	cfgPath := filepath.Join(root, "config.yaml")
+	if target != "" {
+		raw, err := os.ReadFile(cfgPath)
+		require.NoError(t, err)
+		extra := "\nworkflow: {enabled: true, connectorRef: agently}\n"
+		if target == "sqlite" {
+			t.Setenv("Example_Secret", filepath.Join(root, "example.json"))
+			t.Setenv("TEST_WORKFLOW_DIR", root)
+			require.NoError(t, os.WriteFile(os.Getenv("Example_Secret"), []byte(`{"Username":"fixture"}`), 0600))
+			extra = `
+workflow: {enabled: true, mode: embedded, connectorRef: example}
+connectors:
+  example:
+    driver: sqlite
+    dsn: 'file:${TEST_WORKFLOW_DIR}/${Username}.db'
+    secrets: '${env.Example_Secret}'
+`
+		}
+		require.NoError(t, os.WriteFile(cfgPath, append(raw, extra...), 0600))
+	}
 	model := &localPlanningModel{}
 	build := func() *executor.Runtime {
+		config, err := wscfg.Load(root)
+		require.NoError(t, err)
+		settings, err := readWorkflowSettings(config)
+		require.NoError(t, err)
 		rt, _, _, err := appserver.BuildWorkspaceRuntime(t.Context(), appserver.RuntimeOptions{WorkspaceRoot: root, SkipRegistryInitialize: true, ConfigureBuilder: func(ctx context.Context, b *executor.Builder) error {
-			b.WithModelFinder(model).WithLocalMCPRegistration(registerWorkspaceWorkflow)
+			b.WithModelFinder(model).WithLocalMCPRegistration(settings.registerWorkspaceWorkflow)
 			return nil
 		}})
 		require.NoError(t, err)
@@ -97,6 +140,12 @@ func exerciseLocalWorkflow(t *testing.T, personal, presentation bool) {
 		return rt
 	}
 	rt := build()
+	if target != "" {
+		require.NoFileExists(t, filepath.Join(workspace.RuntimeRoot(), "db", "workflows.db"))
+	}
+	if target == "sqlite" {
+		require.FileExists(t, filepath.Join(root, "fixture.db"))
+	}
 	t.Cleanup(func() { require.NoError(t, rt.Close(context.Background())) })
 	authority, err := auth.NewRuntime(t.Context(), root, rt.Native)
 	require.NoError(t, err)
