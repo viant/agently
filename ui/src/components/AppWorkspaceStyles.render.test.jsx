@@ -160,6 +160,14 @@ it('does not substitute the workspace default when account identity temporarily 
  expect(await screen.findByRole('alert')).toBeTruthy();
  expect(screen.queryByRole('button',{name:'App action'})).toBeNull();expect(reads.resource).not.toHaveBeenCalled();
 });
+it('shows the local workspace when auth discovery has no principal', async () => {
+ reads.me.mockResolvedValue(null);
+ reads.metadata.mockResolvedValue({workspaceRoot:'legacy', uiStyleSource:'local'});
+ render(<AppWorkspaceStyles><button>Start chat</button></AppWorkspaceStyles>);
+ expect(await screen.findByRole('button',{name:'Start chat'})).toBeTruthy();
+ expect(screen.queryByRole('alert')).toBeNull();
+ expect(reads.resource).not.toHaveBeenCalled();
+});
 it('allows intentional unthemed workspaces after metadata resolves',async()=>{
  reads.metadata.mockResolvedValue({workspaceRoot:'plain'});
  render(<AppWorkspaceStyles><button>Baseline action</button></AppWorkspaceStyles>);

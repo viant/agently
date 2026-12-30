@@ -189,6 +189,37 @@ describe('getAuthMeSilently', () => {
     globalThis.CustomEvent = globalThis.window.CustomEvent;
   });
 
+  it('starts without an identity when a workspace has no auth extension', async () => {
+    const { getAuthMeSilently, getAuthenticatedWindowCacheScope } = await import('./agentlyClient.js');
+    globalThis.fetch = vi.fn().mockResolvedValue({status: 404});
+    const reads = await Promise.all([getAuthMeSilently(), getAuthMeSilently()]);
+    expect(reads).toEqual([null, null]);
+    expect(await getAuthMeSilently()).toBeNull();
+    expect(getAuthenticatedWindowCacheScope()).toBe('');
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(window.dispatchEvent).not.toHaveBeenCalled();
+  });
+
+  it('does not turn a missing route during session refresh into an anonymous session', async () => {
+    const { getAuthMeSilently, getAuthenticatedWindowCacheScope } = await import('./agentlyClient.js');
+    const principal = {subject: 'verified'};
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce({status: 200, json: async () => principal})
+      .mockResolvedValueOnce({status: 404});
+    await getAuthMeSilently();
+    const owner = getAuthenticatedWindowCacheScope();
+    expect(owner).not.toBe('');
+    await expect(getAuthMeSilently({refresh: true})).rejects.toMatchObject({status: 404});
+    expect(await getAuthMeSilently()).toEqual(principal);
+    expect(getAuthenticatedWindowCacheScope()).toBe(owner);
+  });
+
+  it('propagates a failed auth service on startup', async () => {
+    const { getAuthMeSilently } = await import('./agentlyClient.js');
+    globalThis.fetch = vi.fn().mockResolvedValue({status: 503});
+    await expect(getAuthMeSilently()).rejects.toMatchObject({status: 503, transient: true});
+  });
+
   it('reuses a single in-flight auth/me probe for concurrent callers', async () => {
     let resolveFetch;
     globalThis.fetch = vi.fn().mockImplementation(() => new Promise((resolve) => {

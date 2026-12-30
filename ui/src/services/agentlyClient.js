@@ -125,6 +125,9 @@ export async function getAuthMeSilently({refresh = false} = {}) {
   authMeInFlight = fetchAuthEndpoint('/api/auth/me', async response => {
     if (ownerGeneration !== workspaceMetadataGeneration) return null;
     const {status} = response;
+    // Core omits the auth routes when the workspace has no auth extension.
+    // A missing route cannot invalidate an already verified session.
+    if (status === 404 && !protocolSessionOwner) return {status};
     if (status === 401 || status === 403) return {status};
     if (status !== 200) {
       throw new APIRequestError(`auth/me failed with HTTP ${status}`, {
