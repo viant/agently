@@ -65,7 +65,7 @@ final class ForgeAgentlyDataSourceLoaderTests: XCTestCase {
                 input: InputState(filter: ["query": .string("sample")], parameters: [:], page: page, fetch: true, refresh: false),
                 resolvedInputs: ["skip": .number(Double(offset)), "take": .number(25)], bypassCache: bypass)
             let response = try await loader(request)
-            XCTAssertNotNil(response)
+            XCTAssertEqual(response?.dataInfo, [:])
             await fulfillment(of: [sent], timeout: 2)
         }
     }
@@ -95,7 +95,7 @@ final class ForgeAgentlyDataSourceLoaderTests: XCTestCase {
                 httpVersion: nil,
                 headerFields: ["Content-Type": "application/json"]
             )!
-            let bodyData = #"{"rows":[{"accountId":13579,"accountName":"Acme"}],"dataInfo":{"recordCount":1,"pageCount":1},"metrics":{"recordCount":1,"selectedCount":1}}"#.data(using: .utf8)!
+            let bodyData = #"{"rows":[{"accountId":13579,"accountName":"Acme"}],"dataInfo":{"recordCount":2,"pageCount":1,"cursor":{"next":null}},"metrics":{"recordCount":1,"selectedCount":1}}"#.data(using: .utf8)!
             return (response, bodyData)
         }
 
@@ -123,8 +123,10 @@ final class ForgeAgentlyDataSourceLoaderTests: XCTestCase {
         )
 
         XCTAssertEqual(result?.rows.first?["accountId"], .number(13579))
-        XCTAssertEqual(result?.metrics["recordCount"], .number(1))
-        XCTAssertEqual(result?.metrics["selectedCount"], .number(1))
+        XCTAssertEqual(result?.dataInfo, [
+            "recordCount": .number(2), "pageCount": .number(1), "cursor": .object(["next": .null])
+        ])
+        XCTAssertEqual(result?.metrics, ["recordCount": .number(1), "selectedCount": .number(1)])
         URLProtocolStub.requestHandler = nil
     }
 
@@ -280,6 +282,7 @@ final class ForgeAgentlyDataSourceLoaderTests: XCTestCase {
             )
         )
 
+        XCTAssertEqual(result?.dataInfo, ["recordCount": .number(3), "pageCount": .number(1)])
         XCTAssertTrue(result?.metrics.isEmpty == true)
         URLProtocolStub.requestHandler = nil
     }
