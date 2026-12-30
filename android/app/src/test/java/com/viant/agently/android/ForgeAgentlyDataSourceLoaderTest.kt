@@ -14,6 +14,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -46,7 +47,7 @@ class ForgeAgentlyDataSourceLoaderTest {
                     paging = PagingDef(size = 25, enabled = true, parameters = mapOf("page" to "skip", "size" to "take"))),
                 input = InputState(filter = mapOf("query" to "sample"), page = page, fetch = true),
                 resolvedInputs = mapOf("skip" to offset, "take" to 25), bypassCache = bypass))
-            assertTrue(result != null)
+            assertTrue(result?.dataInfo?.isEmpty() == true)
             val body = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
             assertEquals(Json.parseToJsonElement("""{"skip":$offset,"take":25,"query":"sample"}"""), body["inputs"])
             assertEquals(if (bypass) Json.parseToJsonElement("""{"bypassCache":true}""") else null, body["cache"])
@@ -63,8 +64,8 @@ class ForgeAgentlyDataSourceLoaderTest {
                     """
                     {
                       "rows": [{"accountId": 13579, "accountName": "Acme"}],
-                      "dataInfo": {"recordCount": 1, "pageCount": 1},
-                      "metrics": {"primaryValue": 180, "secondaryIndex": 26}
+                      "dataInfo": {"recordCount": 2, "pageCount": 1, "cursor": {"next": null}},
+                      "metrics": {"recordCount": 1, "primaryValue": 180, "secondaryIndex": 26}
                     }
                     """.trimIndent()
                 )
@@ -95,8 +96,10 @@ class ForgeAgentlyDataSourceLoaderTest {
         val recorded = server.takeRequest()
         assertEquals("/v1/api/datasources/entity_performance_profile/fetch", recorded.path)
         assertEquals(13579L, result?.rows?.firstOrNull()?.get("accountId"))
-        assertEquals(180L, result?.metrics?.get("primaryValue"))
-        assertEquals(26L, result?.metrics?.get("secondaryIndex"))
+        assertEquals(mapOf("recordCount" to 2L, "pageCount" to 1L, "cursor" to mapOf("next" to null)), result?.dataInfo)
+        assertEquals(mapOf("recordCount" to 1L, "primaryValue" to 180L, "secondaryIndex" to 26L), result?.metrics)
+        assertNull(result?.response)
+        assertEquals(1, server.requestCount)
     }
 
     @Test
@@ -136,6 +139,7 @@ class ForgeAgentlyDataSourceLoaderTest {
             )
         )
 
+        assertEquals(mapOf("recordCount" to 3L, "pageCount" to 1L), result?.dataInfo)
         assertTrue(result?.metrics?.isEmpty() == true)
     }
 
