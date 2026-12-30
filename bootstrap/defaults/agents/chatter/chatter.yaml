@@ -42,6 +42,10 @@ intake:
   timeoutSec: 15
 
 
+skills:
+  - workflow-authoring
+  - "skill://users/*"
+
 tool:
   callExposure: conversation
   bundles:
@@ -54,6 +58,13 @@ tool:
     - name: llm/agents:list
     - name: llm/agents:start
     - name: llm/agents:status
+    - name: my_workspace:resource
+    - name: my_workspace:update
+    - name: llm/skills:get
+    - name: workflow:workflow_start
+    - name: workflow:workflow_get_run
+    - name: workflow:workflow_list_runs
+    - name: message:show
 
 template:
   bundles:
@@ -65,6 +76,25 @@ attachment:
   mode: inline #  ref, inline
 
 starterTasks:
+  - id: create-workflow
+    title: Create a workflow
+    description: Describe what you want your Agents to do and where you want to approve their work.
+    icon: time
+    prompt: >-
+      $workflow-authoring Help me design and save a personal workflow. Ask me
+      what I want it to accomplish and when to pause for my review.
+  - id: feature-plan
+    title: Plan a feature
+    description: Have Chatter draft the brief and Coder review the implementation plan.
+    icon: clipboard
+    prompt: >-
+      Ask me for a feature idea if I have not supplied one. Run workflow:workflow_start
+      with uri workflow://default/feature-plan, a unique request key and inputs.idea
+      set to my idea. Reuse the key if retrying. Follow this run with
+      workflow:workflow_get_run. When awaiting review, tell me to open Feature planner and review the brief.
+      Only I can approve it. Once complete, use message:show with the returned
+      plan reference target as messageId and show the reviewed plan. If the run is
+      still running, give me its ID so I can check progress in Feature planner.
   - id: analyze-csv-report
     agentId: coder
     title: Analyze CSV and build report

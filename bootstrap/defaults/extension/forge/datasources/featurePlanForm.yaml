@@ -1,0 +1,6 @@
+id: featurePlanForm
+cardinality: object
+autoFetch: false
+backend:
+  kind: inline
+  rows: []

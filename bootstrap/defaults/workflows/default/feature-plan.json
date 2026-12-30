@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 1,
+  "start": "brief",
+  "tasks": {
+    "clarify": {
+      "kind": "ai",
+      "outcomes": [
+        "done"
+      ],
+      "outputs": {
+        "brief": "string",
+        "draft": "document"
+      }
+    },
+    "review": {
+      "kind": "ai",
+      "outcomes": [
+        "done"
+      ],
+      "outputs": {
+        "plan": "document"
+      }
+    },
+    "finish": {
+      "kind": "terminal"
+    },
+    "approval": {
+      "kind": "human",
+      "outcomes": [
+        "approve",
+        "request_changes",
+        "reject"
+      ]
+    }
+  },
+  "steps": {
+    "brief": {
+      "task": "clarify",
+      "performer": {
+        "kind": "agent",
+        "ref": "chatter",
+        "playbook": "playbook://workspace/feature-brief"
+      },
+      "inputs": {
+        "idea": "idea"
+      },
+      "transitions": {
+        "done": {
+          "to": "Review feature brief",
+          "businessState": "awaiting_review"
+        }
+      }
+    },
+    "review": {
+      "task": "review",
+      "performer": {
+        "kind": "agent",
+        "ref": "coder",
+        "playbook": "playbook://workspace/feature-review"
+      },
+      "inputs": {
+        "idea": "idea"
+      },
+      "inputsFromSteps": {
+        "brief": {
+          "step": "brief",
+          "port": "brief"
+        }
+      },
+      "transitions": {
+        "done": {
+          "to": "complete",
+          "businessState": "plan_ready"
+        }
+      }
+    },
+    "complete": {
+      "task": "finish"
+    },
+    "Review feature brief": {
+      "task": "approval",
+      "performer": {
+        "kind": "role",
+        "ref": "owner"
+      },
+      "reviewAttachments": [
+        {
+          "step": "brief",
+          "port": "draft"
+        }
+      ],
+      "transitions": {
+        "approve": {
+          "to": "review",
+          "businessState": "planning"
+        },
+        "request_changes": {
+          "to": "complete",
+          "businessState": "changes_requested"
+        },
+        "reject": {
+          "to": "complete",
+          "businessState": "rejected"
+        }
+      }
+    }
+  }
+}

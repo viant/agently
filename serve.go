@@ -226,6 +226,9 @@ func Serve(options ServeOptions) error {
 	originalConfigureBuilder := configureBuilder
 	configureBuilder = func(ctx context.Context, builder *executor.Builder) error {
 		builder.WithNativeLayoutDefault(layoutDefault).WithNativeWindowDefaults(frameworkDefaults)
+		if options.Workflow == nil && !options.DisableBackgroundWorkers {
+			builder.WithLocalMCPRegistration(registerWorkspaceWorkflow)
+		}
 		if originalConfigureBuilder != nil {
 			return originalConfigureBuilder(ctx, builder)
 		}
@@ -457,6 +460,9 @@ func Serve(options ServeOptions) error {
 	uiBundle := servedUIBundle{Name: "v1", FS: deployui.FS, Index: deployui.Index}
 
 	h := newRouter(apiHandler, metaHandler, speechHandler, uiDist, uiBundle)
+	if rt.MCPManager.IsLocalClient("workflow") && rt.AuthConfig != nil && rt.AuthConfig.IsLocalAuth() {
+		h = withWorkspaceDecision(h, rt.AuthConfig.CookieName)
+	}
 	if options.Workflow != nil {
 		workflowHandler, closeWorkflow, err := mountWorkflow(ctx, h, rt, authRuntime, *options.Workflow, !options.DisableBackgroundWorkers)
 		if err != nil {

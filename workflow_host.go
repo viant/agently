@@ -86,25 +86,7 @@ func mountWorkflow(ctx context.Context, next http.Handler, rt *executor.Runtime,
 	if options.ExternalWorker || !workers {
 		close(done)
 	} else {
-		go func() {
-			defer close(done)
-			for workerCtx.Err() == nil {
-				worked, err := svc.WorkNext(workerCtx, ttl)
-				if err != nil && workerCtx.Err() == nil {
-					log.Printf("workflow dispatch: %v", err)
-				}
-				if err == nil && worked {
-					continue
-				}
-				timer := time.NewTimer(poll)
-				select {
-				case <-workerCtx.Done():
-					timer.Stop()
-					return
-				case <-timer.C:
-				}
-			}
-		}()
+		go runWorkflowWorker(workerCtx, svc, ttl, poll, done)
 	}
 	return mux, func() {
 		cancel()
@@ -115,4 +97,24 @@ func mountWorkflow(ctx context.Context, next http.Handler, rt *executor.Runtime,
 			log.Printf("close workflow service: %v", err)
 		}
 	}, nil
+}
+
+func runWorkflowWorker(workerCtx context.Context, svc *workflow.Service, ttl, poll time.Duration, done chan struct{}) {
+	defer close(done)
+	for workerCtx.Err() == nil {
+		worked, err := svc.WorkNext(workerCtx, ttl)
+		if err != nil && workerCtx.Err() == nil {
+			log.Printf("workflow dispatch: %v", err)
+		}
+		if err == nil && worked {
+			continue
+		}
+		timer := time.NewTimer(poll)
+		select {
+		case <-workerCtx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+	}
 }

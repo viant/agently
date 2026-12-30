@@ -13,8 +13,8 @@ require (
 	github.com/stretchr/testify v1.12.1
 	github.com/viant/afs v1.30.1
 	github.com/viant/afsc v1.18.0
-	github.com/viant/agently-core v0.1.60-0.20261229205803-f467d073a581
-	github.com/viant/datly v1.1.1-0.20261216184632-16765bffdfa7
+	github.com/viant/agently-core v0.1.60-0.20261230093412-2801eb4c23c7
+	github.com/viant/datly v1.2.1-0.20261229203755-fdfc519e6f35
 	github.com/viant/embedius v0.5.8-0.20261108015858-2dbb2e0a515a // indirect
 	github.com/viant/forge v0.3.47-0.20261229181354-68359a88e42c
 	github.com/viant/jsonrpc v0.25.2-0.20261113180529-6b4100cf455d
@@ -36,6 +36,8 @@ require (
 	github.com/viant/agently-core/protocol/resource v0.1.0
 	github.com/viant/bigquery v0.5.5-0.20261216183127-bfd20e740181
 )
+
+require go.opentelemetry.io/otel/exporters/stdout/stdouttrace v1.24.0 // indirect
 
 require (
 	cel.dev/expr v0.25.2 // indirect
@@ -150,7 +152,7 @@ require (
 	github.com/viant/authz v0.1.2-0.20261112184253-02e92dcfc66b
 	github.com/viant/bindly v0.5.1-0.20261212000005-7b3f1af28233 // indirect
 	github.com/viant/bintly v0.2.0 // indirect
-	github.com/viant/fluxor v0.4.4-0.20261207185705-585e9d600b07
+	github.com/viant/fluxor v0.4.4-0.20261230070612-f1ba0da8523a
 	github.com/viant/gds v0.6.0 // indirect
 	github.com/viant/gmetric v0.3.2 // indirect
 	github.com/viant/gosh v0.3.1 // indirect
@@ -166,7 +168,7 @@ require (
 	github.com/viant/tagly v0.4.2-0.20261130182428-31f894572d63 // indirect
 	github.com/viant/toolbox v0.39.0 // indirect
 	github.com/viant/vec v0.2.4 // indirect
-	github.com/viant/xdatly v1.0.1-0.20261120212912-e82b9d2b3724 // indirect
+	github.com/viant/xdatly v1.0.1-0.20261222181431-8f4cfd321082 // indirect
 	github.com/viant/xlsy v0.3.2-0.20261116092351-baa9ff16d7d4 // indirect
 	github.com/viant/xmlify v0.2.0 // indirect
 	github.com/viant/xreflect v0.7.5 // indirect

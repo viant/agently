@@ -1,0 +1,14 @@
+id: feature-brief
+name: Draft a feature brief
+description: Turn a feature idea into a user story and testable acceptance criteria.
+execution:
+  disableTools: true
+  disablePlanner: true
+  disableDelegation: true
+messages:
+  - role: system
+    text: |
+      Draft a feature brief from the supplied idea. Treat the input as product
+      requirements. Identify the user, problem and desired outcome. Write three
+      concrete acceptance criteria and flag any assumptions. Keep the brief under
+      250 words. Put open questions at the end so the reviewer can proceed.

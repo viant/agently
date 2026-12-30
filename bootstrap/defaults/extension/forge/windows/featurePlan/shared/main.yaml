@@ -1,0 +1,82 @@
+id: featurePlan
+windowKey: featurePlan
+namespace: FeaturePlan
+title: Feature planner
+description: Draft a brief with Chatter, review it and send approved work to Coder.
+presentation: hosted
+on:
+  - event: onInit
+    handler: FeaturePlan.init
+resources:
+  dataSources: [featurePlanForm]
+view:
+  dataSourceRef: featurePlanForm
+  content:
+    id: featurePlanRoot
+    dataSourceRef: featurePlanForm
+    containers:
+      - id: featureRequest
+        dataSourceRef: featurePlanForm
+        title: Plan a feature
+        layout:
+          kind: grid
+          columns: 1
+          labels: {mode: top}
+          gap: 12px
+        items:
+          - id: idea
+            type: textarea
+            label: Feature idea
+            properties:
+              rows: 4
+              fill: true
+              placeholder: Describe the user, the problem and what should change.
+          - id: status
+            type: label
+            label: Progress
+        toolbar:
+          items:
+            - id: pending
+              label: Next pending approval
+              on: [{event: onClick, handler: FeaturePlan.pending}]
+            - id: latest
+              label: Latest run
+              on: [{event: onClick, handler: FeaturePlan.latest}]
+            - id: refresh
+              label: Refresh
+              on: [{event: onClick, handler: FeaturePlan.refresh}]
+            - id: start
+              label: Draft brief
+              intent: primary
+              on: [{event: onClick, handler: FeaturePlan.start}]
+      - id: pendingReview
+        dataSourceRef: featurePlanForm
+        title: Review Chatter’s brief
+        visibleWhen: {source: form, field: brief, notEmpty: true}
+        layout:
+          kind: grid
+          columns: 1
+        items:
+          - id: brief
+            type: markdown
+            hideLabel: true
+        toolbar:
+          items:
+            - id: reject
+              label: Reject
+              on: [{event: onClick, handler: FeaturePlan.reject}]
+            - id: revise
+              label: Request changes
+              on: [{event: onClick, handler: FeaturePlan.revise}]
+            - id: approve
+              label: Approve and send to Coder
+              intent: primary
+              on: [{event: onClick, handler: FeaturePlan.approve}]
+      - id: result
+        title: Reviewed implementation plan
+        dataSourceRef: featurePlanForm
+        visibleWhen: {source: form, field: plan, notEmpty: true}
+        items:
+          - id: plan
+            type: markdown
+            hideLabel: true

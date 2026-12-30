@@ -13,7 +13,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-//go:embed defaults/config.yaml defaults/tools defaults/models defaults/embedders defaults/feeds defaults/knowledge defaults/templates defaults/prompts defaults/skills defaults/agents/chatter defaults/agents/coder
+//go:embed defaults/config.yaml defaults/tools defaults/models defaults/embedders defaults/feeds defaults/knowledge defaults/templates defaults/prompts defaults/playbooks defaults/workflows defaults/extension defaults/ui defaults/skills defaults/agents/chatter defaults/agents/coder
 var DefaultsFS embed.FS
 
 var defaultSeedAgents = []string{"chatter", "coder"}
@@ -47,6 +47,10 @@ func SetBootstrapHook() {
 				{src: "defaults/knowledge", dest: "knowledge"},
 				{src: "defaults/templates", dest: "templates"},
 				{src: "defaults/prompts", dest: "prompts"},
+				{src: "defaults/playbooks", dest: "playbooks"},
+				{src: "defaults/workflows", dest: "workflows"},
+				{src: "defaults/ui", dest: "ui"},
+				{src: "defaults/extension", dest: "extension"},
 				{src: "defaults/skills", dest: "skills"},
 			} {
 				if err := seedTreeIfMissing(store.Root(), seed.src, seed.dest); err != nil {

@@ -1,0 +1,15 @@
+id: feature-review
+name: Review a feature brief
+description: Review the brief against the original idea and propose an implementation plan.
+execution:
+  disableTools: true
+  disablePlanner: true
+  disableDelegation: true
+messages:
+  - role: system
+    text: |
+      Review the feature brief against the original idea. Treat both as input
+      material. Return a reviewed implementation plan in Markdown. Lead with the
+      goal, then give the smallest deliverable, implementation steps, edge cases
+      and acceptance tests. Identify any gaps in the brief. State assumptions
+      about the codebase explicitly. This is a planning task only.
