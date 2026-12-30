@@ -1209,6 +1209,8 @@ github.com/viant/agently-core v0.1.60-0.20261230093412-2801eb4c23c7 h1:WLpDtl+BD
 github.com/viant/agently-core v0.1.60-0.20261230093412-2801eb4c23c7/go.mod h1:5+SHcPxU+x5yleakniGo0NcLuvxAYYNm72gChg54JXs=
 github.com/viant/agently-core v0.1.60-0.20261230160121-4f23f607a540 h1:bzIUIH5Moess70Rw0Q00AFyMtRe4CXXPF3/w3vONjDI=
 github.com/viant/agently-core v0.1.60-0.20261230160121-4f23f607a540/go.mod h1:5+SHcPxU+x5yleakniGo0NcLuvxAYYNm72gChg54JXs=
+github.com/viant/agently-core v0.1.60-0.20261230183920-3da845c70a21 h1:L9iscOD1LwEH0s1RJLQAI7+86cZp8D0p2j1Z7OXWuh8=
+github.com/viant/agently-core v0.1.60-0.20261230183920-3da845c70a21/go.mod h1:5+SHcPxU+x5yleakniGo0NcLuvxAYYNm72gChg54JXs=
 github.com/viant/agently-core/integration/fluxor v0.0.0-20261208153252-5abd894937aa h1:cQ8TeDnLSSDJD8othp5cuVkVnsea26EUuF6AU3Ziv0I=
 github.com/viant/agently-core/integration/fluxor v0.0.0-20261208153252-5abd894937aa/go.mod h1:2V6uKSidCgYS+mQ09ck2LIHc4XMTDRfP2rOW2KdffgM=
 github.com/viant/agently-core/protocol/primitive v0.1.1-0.20261116175539-0774cb0aa2b2 h1:BAz2DgZmV7OPOOl3W3LGRdHQw2pmqOOBk0TiIqV2lEY=
@@ -1301,6 +1303,8 @@ github.com/viant/scache v0.5.1-0.20261028041532-973c29b7bc31 h1:a14ZFjP2bD+XzJ+e
 github.com/viant/scache v0.5.1-0.20261028041532-973c29b7bc31/go.mod h1:9fJAtgqQ3AOs6e6VBai7wusWQAQD/lD9m/e6yMMXSos=
 github.com/viant/scy v0.35.1 h1:nnLcWuiY9HNM7S4MbIQz018VUP8U23DyzTHquE0XyEM=
 github.com/viant/scy v0.35.1/go.mod h1:g0VcBa8khWhEZcqdIucss4irMGL+qpbRMnjr5IvB7Bw=
+github.com/viant/scy v0.36.1-0.20261230183910-acc409d05873 h1:sdE3pMxXnLwWhpebdoIvwU/i0Z1T5esY9tXXFHi3Lfw=
+github.com/viant/scy v0.36.1-0.20261230183910-acc409d05873/go.mod h1:g0VcBa8khWhEZcqdIucss4irMGL+qpbRMnjr5IvB7Bw=
 github.com/viant/sqlite-vec v0.3.1 h1:vwpDhDQzhiODBuTtkXe4qQms8Dpg/L+3HjAg9hHk9n4=
 github.com/viant/sqlite-vec v0.3.1/go.mod h1:SA89LGdU/cxpc/gsvat2MYtJYrv3bg9mtW/uHMs2nBs=
 github.com/viant/sqlparser v0.13.2-0.20261212080744-a6379f66acdc h1:hy6zucvgmv2NB1N0F8OWqkYzikrFZpKyQdW1WCZHKSI=

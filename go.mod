@@ -13,7 +13,7 @@ require (
 	github.com/stretchr/testify v1.12.1
 	github.com/viant/afs v1.30.1
 	github.com/viant/afsc v1.18.0
-	github.com/viant/agently-core v0.1.60-0.20261230160121-4f23f607a540
+	github.com/viant/agently-core v0.1.60-0.20261230183920-3da845c70a21
 	github.com/viant/datly v1.2.1-0.20261229203755-fdfc519e6f35
 	github.com/viant/embedius v0.5.8-0.20261108015858-2dbb2e0a515a // indirect
 	github.com/viant/forge v0.3.47-0.20261229181354-68359a88e42c
@@ -22,7 +22,7 @@ require (
 	github.com/viant/mcp v0.24.2-0.20261123190721-fe65ff2ff9ca
 	github.com/viant/mcp-protocol v0.19.2-0.20261120030440-3a539e7c1818
 	github.com/viant/mcp-ui v0.2.1 // indirect
-	github.com/viant/scy v0.35.1 // indirect
+	github.com/viant/scy v0.36.1-0.20261230183910-acc409d05873 // indirect
 	github.com/viant/structology v0.10.2-0.20261211235954-f9335cce631b // indirect
 	github.com/viant/velty v0.4.1 // indirect
 	github.com/viant/x v0.6.1-0.20261106041415-0487ec66884b // indirect
