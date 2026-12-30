@@ -39,6 +39,10 @@
         const detail = await runTool("get_assignment", {id: task.id});
         if (!current()) return;
         if (detail.status !== "active") throw new Error("This task has changed. Refresh to see the latest status.");
+        if (!detail.references?.some(ref => ref.port === "draft")) {
+            update(context, {task: null, brief: "", status: "Open My Tasks to review " + detail.step + "."});
+            return;
+        }
         const brief = await readOutput(detail, "draft");
         if (current()) update(context, {task: detail, brief, status: "Your approval is needed before Coder can start."});
     }
@@ -85,7 +89,7 @@
 
     async function latest({context}) {
         try {
-            const page = await runTool("list_runs", {pageSize: 1});
+            const page = await runTool("list_runs", {uri, pageSize: 1});
             const id = page.runs?.[0]?.id;
             if (id) return show(context, id);
             update(context, {status: "Start with an idea. You’ll review the brief before Coder runs."});

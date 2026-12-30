@@ -42,6 +42,11 @@ const localWorkflowURI = "workflow://default/feature-plan"
 type workspaceWorkflow struct {
 	rt          *executor.Runtime
 	workspaceID string
+	definitions map[string]workspaceDefinition
+}
+
+type workspaceDefinition struct {
+	title       string
 	document    json.RawMessage
 	graph       *workflow.Definition
 	fingerprint [32]byte
@@ -52,18 +57,45 @@ func registerWorkspaceWorkflow(ctx context.Context, rt *executor.Runtime) (func(
 		return nil, nil
 	}
 	root := rt.Store.Root()
-	raw, err := os.ReadFile(filepath.Join(root, "workflows", "default", "feature-plan.json"))
+	// Each workspace runtime owns one immutable catalog. Its provider and
+	// dispatch path share the same bytes and revision until the next restart.
+	dir := filepath.Join(root, "workflows", "default")
+	entries, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read default workflows: %w", err)
 	}
-	graph, err := workflow.DecodeDefinition(raw)
-	if err != nil {
-		return nil, fmt.Errorf("default workflow: %w", err)
+	host := &workspaceWorkflow{rt: rt, workspaceID: fmt.Sprintf("%x", sha256.Sum256([]byte(root))), definitions: make(map[string]workspaceDefinition)}
+	for _, entry := range entries {
+		if !entry.Type().IsRegular() || !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		id := strings.TrimSuffix(entry.Name(), ".json")
+		uri := "workflow://default/" + id
+		raw, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", uri, err)
+		}
+		graph, err := workflow.DecodeDefinition(raw)
+		if err != nil {
+			return nil, fmt.Errorf("decode %s: %w", uri, err)
+		}
+		var meta struct {
+			Title string `json:"title"`
+		}
+		if err = json.Unmarshal(raw, &meta); err != nil {
+			return nil, fmt.Errorf("read title for %s: %w", uri, err)
+		}
+		if meta.Title == "" {
+			meta.Title = strings.ReplaceAll(id, "-", " ")
+		}
+		host.definitions[uri] = workspaceDefinition{meta.Title, raw, graph, sha256.Sum256(raw)}
 	}
-	host := &workspaceWorkflow{rt: rt, workspaceID: fmt.Sprintf("%x", sha256.Sum256([]byte(root))), document: raw, graph: graph, fingerprint: sha256.Sum256(raw)}
+	if len(host.definitions) == 0 {
+		return nil, nil
+	}
 	if err = host.ensureLocalOwner(ctx); err != nil {
 		return nil, fmt.Errorf("initialize local workspace owner: %w", err)
 	}
@@ -186,12 +218,13 @@ func (h *workspaceWorkflow) ensureLocalOwner(ctx context.Context) error {
 }
 
 func (h *workspaceWorkflow) Admit(ctx context.Context, p workflow.Principal, req workflow.StartRequest) (*workflow.Revision, error) {
-	raw, graph, fingerprint, provider := h.document, h.graph, h.fingerprint, workflowProvider
-	if req.URI == localWorkflowURI {
+	definition, bundled := h.definitions[req.URI]
+	raw, graph, fingerprint, provider := definition.document, definition.graph, definition.fingerprint, workflowProvider
+	if bundled && req.URI == localWorkflowURI {
 		if idea, ok := req.Inputs["idea"].(string); !ok || strings.TrimSpace(idea) == "" {
 			return nil, fmt.Errorf("enter a feature idea")
 		}
-	} else {
+	} else if !bundled {
 		uri, err := identity.ParseResourceURI(req.URI)
 		if err != nil || uri.Kind != "workflow" || uri.Namespace != useruri.Namespace {
 			return nil, workflow.ErrRunDenied
@@ -274,10 +307,18 @@ func (h *workspaceWorkflow) executor(ctx context.Context, agentID, playbook, ski
 	var active *skill.ActivationContext
 	if skillURI != "" {
 		ref, err := identity.ParseResourceURI(skillURI)
-		if err != nil || ref.Kind != "skill" || ref.Namespace != useruri.Namespace {
+		if err != nil || ref.Kind != "skill" || (ref.Namespace != useruri.Namespace && ref.Namespace != "workspace") {
 			return workflow.ExecutorPin{}, nil, identity.ErrResource
 		}
-		item, err := h.rt.Skills.GetVisible(ctx, agent, skillURI)
+		selector := skillURI
+		if ref.Namespace == "workspace" {
+			// Resolve bundled skills through the registered local skill service.
+			selector = strings.TrimSuffix(ref.Name, "/SKILL.md")
+			if strings.ContainsAny(selector, "/:") || selector == "" {
+				return workflow.ExecutorPin{}, nil, identity.ErrResource
+			}
+		}
+		item, err := h.rt.Skills.GetVisible(ctx, agent, selector)
 		if err != nil {
 			return workflow.ExecutorPin{}, nil, err
 		}
@@ -458,7 +499,7 @@ func (h *workspaceWorkflow) EnsureAgent(ctx context.Context, req workflow.AgentE
 		return nil, err
 	}
 	input := &agentsvc.QueryInput{AgentID: pin.AgentURI, PlaybookId: pin.PlaybookURI, MessageID: req.DispatchID,
-		UserId: req.Principal.Subject, Query: string(prompt), ConversationTitle: "Feature planner · " + pin.AgentURI}
+		UserId: req.Principal.Subject, Query: string(prompt), ConversationTitle: "Workflow · " + pin.AgentURI}
 	if active != nil {
 		input.Runtime = &agruntime.Context{SkillActivation: active}
 	}

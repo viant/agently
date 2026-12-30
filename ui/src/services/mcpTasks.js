@@ -39,7 +39,7 @@ export function createTaskSource(config, request = requestMCP) {
     if (!viewTools.includes(name)) throw new Error('Tool unavailable in this view.');
     return tool(name, args);
   }
-  let presentation;
+  let presentation = config.presentation;
   async function readView(signal) {
     const result = await request(endpoint, 'resources/read', {uri: resourceUri}, signal);
     const content = result?.contents?.find(entry => entry.uri === resourceUri && entry.mimeType === 'application/json');

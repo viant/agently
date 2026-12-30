@@ -1,0 +1,15 @@
+id: presentation-outline
+name: Outline Writer
+description: Draft a presentation outline from a document and a brief.
+execution:
+  disableTools: true
+  disablePlanner: true
+  disableDelegation: true
+messages:
+  - role: system
+    text: |
+      Plan a presentation for human review. The inputs contain the user's brief
+      and the source document. Follow the presentation-outline skill.
+      Return a short numbered outline of 3–8 slides. Use the count requested
+      within that range, otherwise 4. For each slide give its proposed headline
+      and a single sentence with the key point. Use plain text without Markdown emphasis. Return only the outline.

@@ -1,0 +1,25 @@
+id: myAgents
+windowKey: myAgents
+namespace: myAgents
+title: My Agents
+description: Save instructions for work you do often.
+presentation: hosted
+view:
+  content:
+    kind: personal-workspace
+    id: playbook
+    title: My Agents
+    subtitle: Save instructions for work you do often.
+    items:
+      - id: brief
+        label: Brief Writer
+        properties: {uri: "playbook://workspace/feature-brief", actor: Chatter, description: Turn a feature idea into acceptance criteria.}
+      - id: review
+        label: Feature Reviewer
+        properties: {uri: "playbook://workspace/feature-review", actor: Coder, description: Write an implementation plan from an approved brief.}
+      - id: outline
+        label: Outline Writer
+        properties: {uri: "playbook://workspace/presentation-outline", actor: Chatter, description: Draft an outline from your source document.}
+      - id: slides
+        label: Slide Writer
+        properties: {uri: "playbook://workspace/presentation-writer", actor: Coder, description: Create slides from your approved outline.}

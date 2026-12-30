@@ -73,3 +73,32 @@ the UI dependencies and Playwright browser installed.
 node ui/scripts/test-feature-plan-browser.mjs http://127.0.0.1:8080
 node ui/scripts/test-feature-plan-browser.mjs http://127.0.0.1:8080 --author
 ```
+
+## Review a PowerPoint
+
+In a new local workspace, start with **Create a workflow** in chat, or open
+**Workflows** and run **Document to PowerPoint**. Choose a UTF-8 text or
+Markdown file up to 64 KB or paste the text. Add the audience and goals.
+The configured models receive the text. Only use material those models are
+allowed to process.
+
+1. Chatter uses the Outline Writer playbook and presentation-outline skill.
+   Read the numbered outline and choose **Approve outline** to start Coder.
+2. Coder uses the Slide Writer playbook and presentation-writer skill. Review
+   every slide. Choose **Accept slides** to enable **Download PowerPoint**.
+   Export runs in the browser and creates an editable PowerPoint file.
+3. **My Tasks** opens pending assignments. Choose **Completed** and open the
+   slide acceptance to retrieve the presentation again. Reject and Request
+   changes end the run. Revise the source or instructions and start a new run.
+
+Use **My Agents** to edit saved playbooks and **Skills** for reusable
+instructions. In **Workflows**, choose **Customize** to make a private copy of
+a built-in workflow. **Edit** opens the Fluxor diagram for a personal workflow.
+Save commits a draft. The local runtime checks supported tasks at start.
+The diagram uses the Fluxor UI shipped in the same Go module as the runtime.
+
+The default navigation and the lists of built-in items are defined under
+`bootstrap/defaults/ui` and `bootstrap/defaults/extension/forge/windows`.
+Personal definitions remain in the existing workspace store. To exercise both
+reviews in a disposable workspace with a configured model, run
+`node ui/scripts/test-presentation-review-browser.mjs http://127.0.0.1:8080`.

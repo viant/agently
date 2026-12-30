@@ -44,6 +44,7 @@ intake:
 
 skills:
   - workflow-authoring
+  - presentation-outline
   - "skill://users/*"
 
 tool:
@@ -76,6 +77,17 @@ attachment:
   mode: inline #  ref, inline
 
 starterTasks:
+  - id: presentation-review
+    title: Document to PowerPoint
+    description: Draft an outline, review the slides and download an editable presentation.
+    icon: clipboard
+    prompt: >-
+      Use the workflow-authoring skill. Ask for my source text and audience
+      if missing. Start workflow://default/presentation with inputs.document,
+      inputs.brief, inputs.outlineSkill set to skill://workspace/presentation-outline/SKILL.md
+      and inputs.slidesSkill set to skill://workspace/presentation-writer/SKILL.md.
+      Direct me to My Tasks for outline approval and slide acceptance.
+      Never make a review decision for me.
   - id: create-workflow
     title: Create a workflow
     description: Describe what you want your Agents to do and where you want to approve their work.

@@ -44,6 +44,12 @@ func (m *localPlanningModel) Generate(ctx context.Context, req *llm.GenerateRequ
 	defer m.mu.Unlock()
 	m.prompts = append(m.prompts, string(body))
 	content := "Proposed brief for the export."
+	if strings.Contains(string(body), "Plan a presentation for human review") {
+		content = "1. Export scope 2. Rollout 3. Support"
+	}
+	if strings.Contains(string(body), "Write the final slides") {
+		content = `{"title":"CSV export","slides":[{"title":"Scope","points":["Filter orders","Export the result"]},{"title":"Rollout","points":["Pilot","Evaluate"]},{"title":"Support","points":["Track errors","Resolve issues"]}]}`
+	}
 	if strings.Contains(string(body), "Review the feature brief against the original idea") {
 		content = "Reviewed plan with tests for the export."
 	}
@@ -56,13 +62,14 @@ func (m *localPlanningModel) requests() []string {
 }
 
 func TestDefaultWorkflowWithHumanReview(t *testing.T) {
-	t.Run("bundled", func(t *testing.T) { exerciseLocalWorkflow(t, false) })
-	t.Run("personal", func(t *testing.T) { exerciseLocalWorkflow(t, true) })
+	t.Run("presentation", func(t *testing.T) { exerciseLocalWorkflow(t, false, true) })
+	t.Run("bundled", func(t *testing.T) { exerciseLocalWorkflow(t, false, false) })
+	t.Run("personal", func(t *testing.T) { exerciseLocalWorkflow(t, true, false) })
 }
 
 // Only the model is scripted. Exercise canonical local login, native personal
 // authoring, Fluxor persistence, approval and the two real Core turns.
-func exerciseLocalWorkflow(t *testing.T, personal bool) {
+func exerciseLocalWorkflow(t *testing.T, personal, presentation bool) {
 	root := t.TempDir()
 	old := workspace.Root()
 	t.Setenv("AGENTLY_WORKSPACE", root)
@@ -129,6 +136,10 @@ func exerciseLocalWorkflow(t *testing.T, personal bool) {
 	}
 	var run workflow.Summary
 	args := map[string]any{"uri": localWorkflowURI, "inputs": map[string]any{"idea": "Export orders to CSV"}, "key": "first"}
+	if presentation {
+		args["uri"] = "workflow://default/presentation"
+		args["inputs"] = map[string]any{"document": "Export orders to CSV", "brief": "Launch presentation", "outlineSkill": "skill://workspace/presentation-outline/SKILL.md", "slidesSkill": "skill://workspace/presentation-writer/SKILL.md"}
+	}
 	if personal {
 		svc := auth.NewWorkspaceTools(authority)
 		svc.Definitions = &user.DefinitionTools{Resources: rt.PersonalResources, Preferences: authority.WorkspacePreferences}
@@ -168,7 +179,12 @@ func exerciseLocalWorkflow(t *testing.T, personal bool) {
 		require.Len(c, page.Tasks, 1)
 	}, 20*time.Second, 300*time.Millisecond)
 	require.Len(t, model.requests(), 1)
-	require.Contains(t, model.requests()[0], "Draft a feature brief")
+	if presentation {
+		require.Contains(t, model.requests()[0], "Plan a presentation for human review")
+		require.Contains(t, model.requests()[0], "Write for the intended audience")
+	} else {
+		require.Contains(t, model.requests()[0], "Draft a feature brief")
+	}
 	require.Contains(t, model.requests()[0], "Export orders to CSV")
 	if personal {
 		require.Contains(t, model.requests()[0], "April Forecast")
@@ -186,6 +202,9 @@ func exerciseLocalWorkflow(t *testing.T, personal bool) {
 	response := map[string]any{"taskId": detail.ID, "key": "choice", "outcome": "approve", "reviewHash": detail.ReviewHash, "expectedStepVersion": detail.StepVersion}
 	var receipt workflow.DecisionReceipt
 	require.Error(t, call(ctx, "workflow_respond", response, &receipt))
+	if presentation {
+		require.Equal(t, "outline", detail.References[0].Port)
+	}
 	handler := withWorkspaceDecision(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		require.NoError(t, call(r.Context(), "workflow_respond", response, &receipt))
 	}), "agently_session")
@@ -195,10 +214,40 @@ func exerciseLocalWorkflow(t *testing.T, personal bool) {
 	handler.ServeHTTP(httptest.NewRecorder(), req)
 	require.Equal(t, run.ID, receipt.RunID)
 	handler.ServeHTTP(httptest.NewRecorder(), req)
+	if presentation {
+		require.EventuallyWithT(t, func(c *assert.CollectT) {
+			page = workflow.AssignmentPage{}
+			require.NoError(c, call(ctx, "workflow_list_assignments", map[string]any{}, &page))
+			require.Len(c, page.Tasks, 1)
+			require.NotEqual(c, detail.ID, page.Tasks[0].ID)
+		}, 20*time.Second, 300*time.Millisecond)
+		require.Len(t, model.requests(), 2)
+		require.Contains(t, model.requests()[1], "1. Export scope")
+		require.Contains(t, model.requests()[1], "Keep the approved order")
+		require.NoError(t, rt.Close(t.Context()))
+		rt = build()
+		var slides workflow.AssignmentDetail
+		require.NoError(t, call(ctx, "workflow_get_assignment", map[string]any{"id": page.Tasks[0].ID}, &slides))
+		require.Len(t, slides.References, 1)
+		require.Equal(t, "slides", slides.References[0].Port)
+		response = map[string]any{"taskId": slides.ID, "key": "accept", "outcome": "approve", "reviewHash": slides.ReviewHash, "expectedStepVersion": slides.StepVersion}
+		require.Error(t, call(ctx, "workflow_respond", response, &receipt))
+		require.Error(t, call(peer, "workflow_get_assignment", map[string]any{"id": slides.ID}, &detail))
+		handler.ServeHTTP(httptest.NewRecorder(), req)
+		handler.ServeHTTP(httptest.NewRecorder(), req)
+	}
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		require.NoError(c, call(ctx, "workflow_get_run", map[string]any{"id": run.ID}, &run))
 		require.Equal(c, "completed", run.Status)
 	}, 20*time.Second, 300*time.Millisecond)
+	if presentation {
+		require.Equal(t, "deck_accepted", run.BusinessState)
+		require.Len(t, model.requests(), 2)
+		var completed workflow.AssignmentPage
+		require.NoError(t, call(ctx, "workflow_list_assignments", map[string]any{"status": "completed"}, &completed))
+		require.Len(t, completed.Tasks, 2)
+		return
+	}
 	require.Equal(t, "plan_ready", run.BusinessState)
 	require.Len(t, model.requests(), 2)
 	require.Contains(t, model.requests()[1], "Review the feature brief")

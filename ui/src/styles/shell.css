@@ -301,7 +301,7 @@ body {
   overflow: auto;
 }
 
-.app-approval-bell.is-pending {
+.app-approval-bell.is-pending .bp6-icon {
   animation: app-approval-bell-pulse 1.6s ease-in-out infinite;
   transform-origin: center;
 }
@@ -330,7 +330,7 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-approval-bell.is-pending {
+  .app-approval-bell.is-pending .bp6-icon {
     animation: none;
   }
 }

@@ -2,6 +2,7 @@ import {criticalModulePreload} from './scripts/criticalModulePreload.mjs';
 import { resolve } from 'path';
 import path from 'path';
 import fs from 'fs';
+import {execFileSync} from 'node:child_process';
 import { isIP } from 'node:net';
 import {fileURLToPath} from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
@@ -143,6 +144,11 @@ export default defineConfig(({ mode, command }) => {
   const sharedDependency = name => fs.existsSync(resolve(appNodeModules, name))
     ? resolve(appNodeModules, name) : resolve(forgeRoot, 'node_modules', name);
   const forgePublicAliases = resolveForgePublicAliases(forgeRoot);
+  // Load the editor from the same published module as the host's workflow engine.
+  const fluxor = JSON.parse(execFileSync('go', ['mod','download','-json','github.com/viant/fluxor'], {
+    cwd: resolve(uiRoot, '..'), env: {...process.env, GOWORK:'off'}, encoding:'utf8'
+  }));
+  const fluxorUI = resolve(fluxor.Dir, 'ui/src');
 
   return {
     base: '/',
@@ -161,7 +167,11 @@ export default defineConfig(({ mode, command }) => {
         '@codemirror/view',
         '@codemirror/language'
       ],
-      alias: [...forgePublicAliases, ...Object.entries({
+      alias: [...forgePublicAliases,
+        {find: /^fluxor-ui$/, replacement: resolve(fluxorUI, 'index.jsx')},
+        {find: /^fluxor-ui\/styles\.css$/, replacement: resolve(fluxorUI, 'workflow.css')},
+        {find: /^yaml$/, replacement: resolve(appNodeModules, 'yaml/browser/index.js')},
+        ...Object.entries({
         'agently-task-providers': taskProviders,
         'agently-core-ui-sdk': resolve(coreRoot, 'sdk/ts/src'),
         forge: resolve(forgeRoot, 'src'),
@@ -203,7 +213,7 @@ export default defineConfig(({ mode, command }) => {
         }
       },
       fs: {
-        allow: [uiRoot, path.dirname(taskProviders), forgeRoot, resolve(forgeRoot, 'src'), coreRoot, resolve(coreRoot, 'sdk/ts/src')],
+        allow: [uiRoot, fluxorUI, path.dirname(taskProviders), forgeRoot, resolve(forgeRoot, 'src'), coreRoot, resolve(coreRoot, 'sdk/ts/src')],
         strict: false
       },
       proxy: testing ? {} : {

@@ -1,0 +1,157 @@
+.pw-surface {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  overflow: auto;
+  flex: 1;
+  color: var(--app-text);
+  background: var(--app-surface-soft);
+  container-type: inline-size;
+}
+.pw-content {
+  max-width: 980px;
+  margin: auto;
+  padding: clamp(16px, 4cqw, 40px);
+}
+.pw-stack {
+  --forge-button-bg: var(--agently-theme-button-background, var(--app-accent-strong));
+  --forge-button-text: var(--agently-theme-button-foreground, var(--app-surface));
+  --forge-border-strong: var(--agently-theme-border-strong, var(--app-border));
+  --forge-surface: var(--agently-theme-surface, var(--app-surface));
+  --forge-disabled-bg: var(--agently-theme-disabled-background, var(--app-selected-background));
+  --forge-disabled-text: var(--agently-theme-disabled-foreground, var(--app-muted));
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  overflow-wrap: anywhere;
+}
+.pw-stack :is(h2, h3) {
+  margin: 0;
+  color: inherit;
+}
+.pw-stack .pw-muted {
+  color: var(--app-text-secondary);
+  margin-top: 3px;
+}
+.pw-row,
+.pw-actions,
+.pw-name,
+.pw-steps {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pw-row {
+  justify-content: space-between;
+}
+.pw-actions {
+  justify-content: flex-end;
+  margin-left: auto;
+}
+.pw-name {
+  flex: 1 1 245px;
+  flex-wrap: nowrap;
+  min-width: 0;
+  gap: 14px;
+}
+.pw-list,
+.pw-document,
+.pw-slide {
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+}
+.pw-list > .pw-row {
+  padding: 16px 20px;
+}
+.pw-list > .pw-row + .pw-row {
+  border-top: 1px solid var(--app-border);
+}
+.pw-icon {
+  display: grid;
+  place-items: center;
+  color: var(--app-accent);
+  background: var(--app-selected-background);
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  flex: none;
+}
+.pw-steps {
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--app-text-secondary);
+}
+.pw-steps span + span::before {
+  content: '→';
+  margin-right: 6px;
+}
+.pw-document {
+  white-space: pre-wrap;
+  padding: 20px;
+  line-height: 1.65;
+}
+.pw-slide {
+  padding: clamp(16px, 3cqw, 34px);
+  display: grid;
+  gap: 12px;
+}
+.pw-slide .pw-row,
+.pw-point > span {
+  color: var(--app-accent);
+}
+.pw-slides {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.pw-point {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  align-items: baseline;
+  border-top: 1px solid var(--app-border);
+  padding-top: 10px;
+}
+.pw-stack .bp6-form-group {
+  margin: 0;
+}
+.pw-stack .bp6-file-input {
+  margin-bottom: 10px;
+}
+.pw-stack .bp6-input {
+  max-width: 100%;
+}
+.pw-stack [role='alert'] {
+  color: var(--app-text);
+  border-inline-start: 3px solid var(--app-accent);
+  padding: 8px 14px;
+}
+@container (max-width:550px) {
+  .pw-actions {
+    margin-left: 0;
+    justify-content: flex-start;
+  }
+  .pw-list > .pw-row {
+    padding: 14px;
+  }
+  .pw-icon {
+    width: 34px;
+    height: 34px;
+  }
+}
+
+.pw-content.pw-edit-workflow {
+  max-width: 1600px;
+  padding: clamp(12px, 2cqw, 26px);
+}
+.pw-edit-workflow > .pw-stack > .pw-actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--app-surface-soft);
+  padding: 10px 0;
+}
+.pw-review .pw-actions {
+  padding-block: 8px;
+}

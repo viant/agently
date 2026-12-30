@@ -1,0 +1,22 @@
+id: mySkills
+windowKey: mySkills
+namespace: mySkills
+title: Skills
+description: Reuse guidance across your agents and workflows.
+presentation: hosted
+view:
+  content:
+    kind: personal-workspace
+    id: skill
+    title: Skills
+    subtitle: Reuse guidance across your agents and workflows.
+    items:
+      - id: authoring
+        label: Workflow authoring
+        properties: {uri: "skill://workspace/workflow-authoring/SKILL.md", description: Create personal agents and workflows in chat.}
+      - id: outline
+        label: Presentation outline
+        properties: {uri: "skill://workspace/presentation-outline/SKILL.md", description: Structure a document into a reviewable outline.}
+      - id: slides
+        label: Presentation writing
+        properties: {uri: "skill://workspace/presentation-writer/SKILL.md", description: Ground slide content in the source material.}

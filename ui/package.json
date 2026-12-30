@@ -72,16 +72,18 @@
     "@tanstack/react-virtual": "^3.14.13",
     "@uiw/react-codemirror": "^4.23.8",
     "agently-core-ui-sdk": "file:../../agently-core/sdk/ts",
-    "forge": "https://codeload.github.com/viant/forge/tar.gz/9dd4f9f8d45b7781372426c19a99c3b9c97b0244",
+    "forge": "https://codeload.github.com/viant/forge/tar.gz/1ecbd547f71f6502c410f930a990dd163e6c0746",
     "lodash": "^4.17.21",
     "mermaid": "^11.12.3",
+    "pptxgenjs": "4.0.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-draggable": "4.7.2",
     "react-router": "^7.0.2",
     "react-router-dom": "^7.0.2",
     "recharts": "^3.7.0",
-    "uuid": "^11.0.5"
+    "uuid": "^11.0.5",
+    "yaml": "2.9.1"
   },
   "devDependencies": {
     "@testing-library/react": "16.3.3",

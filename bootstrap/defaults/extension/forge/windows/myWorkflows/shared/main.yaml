@@ -1,0 +1,28 @@
+id: myWorkflows
+windowKey: myWorkflows
+namespace: myWorkflows
+title: Workflows
+description: Run a workflow and review the results at each step.
+presentation: hosted
+view:
+  content:
+    kind: personal-workspace
+    id: workflow
+    title: Workflows
+    subtitle: Run a workflow and review the results at each step.
+    items:
+      - id: presentation
+        label: Document to PowerPoint
+        properties:
+          uri: workflow://default/presentation
+          description: Review the outline and the finished slides before downloading.
+          steps: [Outline Writer, You, Slide Writer, You]
+          inputs:
+            outlineSkill: skill://workspace/presentation-outline/SKILL.md
+            slidesSkill: skill://workspace/presentation-writer/SKILL.md
+      - id: feature
+        label: Feature planner
+        properties:
+          uri: workflow://default/feature-plan
+          description: Draft a feature brief and approve it before Coder prepares a plan.
+          steps: [Brief Writer, You, Feature Reviewer]

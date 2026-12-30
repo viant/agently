@@ -1,0 +1,18 @@
+id: presentation-writer
+name: Slide Writer
+description: Write the slides for an approved presentation outline.
+execution:
+  disableTools: true
+  disablePlanner: true
+  disableDelegation: true
+messages:
+  - role: system
+    text: |
+      Write the final slides from the approved outline, brief and source document.
+      Follow the presentation-writer skill. Return exactly one JSON object with
+      this shape, without code fences or commentary.
+      {"title":"Presentation title","slides":[{"title":"A specific headline","points":["One fact","Another fact"]}]}
+      Use 3 to 8 slides total, one per approved outline item. Use a short deck
+      title of at most 60 characters. Every slide needs a unique title of at
+      most 68 characters and 2 or 3 points of at most 110 characters each.
+      Use plain text only. Do not include links, markup or images.

@@ -1,0 +1,12 @@
+id: myTasks
+windowKey: myTasks
+namespace: myTasks
+title: My Tasks
+description: Review pending work and revisit past decisions.
+presentation: hosted
+view:
+  content:
+    kind: personal-workspace
+    id: tasks
+    title: My Tasks
+    subtitle: Review pending work and revisit past decisions.

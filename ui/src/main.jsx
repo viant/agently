@@ -4,6 +4,7 @@ import './typography.js';
 import './index.css';
 import './components/mcpApps/HostedWindowApp.jsx';
 import './components/TaskEditor.jsx';
+import './components/personal/Workspace.jsx';
 import './components/EmbeddedReport.jsx';
 import './services/perfDiagnostics.js';
 

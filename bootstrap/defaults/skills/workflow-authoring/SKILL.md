@@ -25,3 +25,12 @@ For human review use the example's owner role, reviewAttachments with draft docu
 ## Running
 
 Call workflow:workflow_start with the exact saved uri, a unique key and inputs matching the graph. Keep the key on retries. Read workflow:workflow_get_run with id. For pending work, give the run ID and direct the user to Feature planner and Next pending approval. For completed work use message:show with messageId from the plan reference target. A saved definition, a started run, a pending decision and a completed plan are different results.
+
+## Document to PowerPoint
+
+Use workflow://default/presentation. Supply source text in document, the
+audience and goals in brief, and the skill references in outlineSkill
+(skill://workspace/presentation-outline/SKILL.md) and slidesSkill
+(skill://workspace/presentation-writer/SKILL.md). The user reviews the outline
+before Coder writes slides, then accepts the final slides before downloading
+the PowerPoint from My Tasks. Never decide either review for the user.

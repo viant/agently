@@ -87,7 +87,7 @@ export default function MenuBar({
   } = approvals || {};
   const hasTasks = Boolean(tasks?.groups.length);
   const bellLabel = hasTasks
-    ? (pendingCount ? `${pendingCount} pending tasks and approvals` : 'Tasks and approvals')
+    ? (pendingCount ? `Tasks and approvals (${pendingCount} pending)` : 'Tasks and approvals')
     : (pendingCount ? `${pendingCount} pending approvals` : 'Approvals');
   const approvalQueueId = useId();
   const approvalQueueRef = useRef(null);
@@ -384,7 +384,7 @@ export default function MenuBar({
   );
 
   const renderApprovalButton = (inMenu, handleClick, target) => (
-    <Tooltip content={bellLabel} placement="bottom">
+    <Tooltip content={bellLabel} placement="bottom" disabled={approvalQueueOpen}>
       <ActionButton
         ref={target ? approvalBellRef : undefined}
         minimal

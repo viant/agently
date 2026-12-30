@@ -57,7 +57,7 @@ export function pickNextOutcomeCursor(page = null, current = '') {
   return next !== '' ? next : (typeof current === 'string' ? current : '');
 }
 
-export function useApprovalQueue(enabled = true, scope = '') {
+export function useApprovalQueue(enabled = true, scope = '', actions = null) {
   const [items, setItems] = useState([]);
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState(null);
@@ -189,7 +189,10 @@ export function useApprovalQueue(enabled = true, scope = '') {
     };
   }, [enabled, open, selected?.id, page, visibilityState, hasWindowFocus]);
 
-  const tasks = useTaskSources(taskProviders, enabled,
+  const sources = useMemo(() => taskProviders.filter(provider =>
+    !provider.requiresWindow || actions?.some(entry => entry.action?.resourceUri === provider.requiresWindow && !entry.disabled)
+  ), [actions]);
+  const tasks = useTaskSources(sources, enabled,
     approvalQueuePollInterval(enabled, visibilityState, hasWindowFocus, open), open, scope);
   const pendingCount = tasks.groups.reduce((sum, group) => sum + group.count, total);
   const pageCount = useMemo(() => Math.max(1, Math.ceil((Number(total) || 0) / PAGE_SIZE)), [total]);

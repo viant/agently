@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 1,
+  "title": "Document to PowerPoint",
+  "start": "outline",
+  "tasks": {
+    "approve": {
+      "kind": "human",
+      "outcomes": [
+        "approve",
+        "request_changes",
+        "reject"
+      ]
+    },
+    "finish": {
+      "kind": "terminal"
+    },
+    "outline": {
+      "kind": "ai",
+      "outcomes": [
+        "done"
+      ],
+      "outputs": {
+        "outline": "document",
+        "text": "string"
+      }
+    },
+    "slides": {
+      "kind": "ai",
+      "outcomes": [
+        "done"
+      ],
+      "outputs": {
+        "slides": "document"
+      }
+    }
+  },
+  "steps": {
+    "outline": {
+      "task": "outline",
+      "performer": {
+        "kind": "agent",
+        "ref": "chatter",
+        "playbook": "playbook://workspace/presentation-outline"
+      },
+      "inputs": {
+        "document": "document",
+        "brief": "brief",
+        "skillURI": "outlineSkill"
+      },
+      "transitions": {
+        "done": {
+          "to": "Approve presentation outline",
+          "businessState": "outline_review"
+        }
+      }
+    },
+    "Approve presentation outline": {
+      "task": "approve",
+      "performer": {
+        "kind": "role",
+        "ref": "owner"
+      },
+      "reviewAttachments": [
+        {
+          "step": "outline",
+          "port": "outline"
+        }
+      ],
+      "transitions": {
+        "approve": {
+          "to": "slides",
+          "businessState": "writing_slides"
+        },
+        "request_changes": {
+          "to": "complete",
+          "businessState": "changes_requested"
+        },
+        "reject": {
+          "to": "complete",
+          "businessState": "rejected"
+        }
+      }
+    },
+    "slides": {
+      "task": "slides",
+      "performer": {
+        "kind": "agent",
+        "ref": "coder",
+        "playbook": "playbook://workspace/presentation-writer"
+      },
+      "inputs": {
+        "document": "document",
+        "brief": "brief",
+        "skillURI": "slidesSkill"
+      },
+      "transitions": {
+        "done": {
+          "to": "Accept PowerPoint slides",
+          "businessState": "slide_review"
+        }
+      },
+      "inputsFromSteps": {
+        "approvedOutline": {
+          "step": "outline",
+          "port": "text"
+        }
+      }
+    },
+    "Accept PowerPoint slides": {
+      "task": "approve",
+      "performer": {
+        "kind": "role",
+        "ref": "owner"
+      },
+      "reviewAttachments": [
+        {
+          "step": "slides",
+          "port": "slides"
+        }
+      ],
+      "transitions": {
+        "approve": {
+          "to": "complete",
+          "businessState": "deck_accepted"
+        },
+        "request_changes": {
+          "to": "complete",
+          "businessState": "changes_requested"
+        },
+        "reject": {
+          "to": "complete",
+          "businessState": "rejected"
+        }
+      }
+    },
+    "complete": {
+      "task": "finish"
+    }
+  }
+}

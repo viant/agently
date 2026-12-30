@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sort"
 	"strings"
 
 	cfg "github.com/viant/agently-core/protocol/mcp/config"
@@ -21,10 +22,21 @@ const workflowProvider = "workspace-workflow"
 // A registered local MCP connection is also a primitive discovery root.
 // The native resource provider serves the same definition admitted by Fluxor.
 func (h *workspaceWorkflow) register(ctx context.Context, transport *server.Server) error {
-	uri, err := identity.ParseResourceURI(localWorkflowURI)
-	if err != nil {
-		return err
+	bindings := make([]resource.LocalResourceBinding, 0, len(h.definitions))
+	for key, definition := range h.definitions {
+		uri, err := identity.ParseResourceURI(key)
+		if err != nil {
+			return err
+		}
+		bindings = append(bindings, resource.LocalResourceBinding{URI: key, Title: definition.title, FormatVersion: 1,
+			Resolver: func(_ context.Context, actor identity.VerifiedActor, _ string) (*identity.ResourceResolver, error) {
+				return &identity.ResourceResolver{ProviderIdentity: workflowProvider,
+					Source: &identity.LocalResource{URI: uri, Load: func(context.Context) (json.RawMessage, error) { return definition.document, nil }},
+					Policy: localWorkflowRevision{actor: actor, uri: key},
+				}, nil
+			}})
 	}
+	sort.Slice(bindings, func(i, j int) bool { return bindings[i].URI < bindings[j].URI })
 	catalog, err := resource.NewLocalProvider(resource.LocalConfig{
 		ProviderIdentity: workflowProvider, Actor: h.rt.PrimitiveProviders.Actor, Verify: h.rt.PrimitiveProviders.Verify,
 		Authorize: func(ctx context.Context, _ identity.VerifiedActor, _ identity.ResourceURI, _ string) error {
@@ -35,15 +47,7 @@ func (h *workspaceWorkflow) register(ctx context.Context, transport *server.Serv
 			_, err := workflow.DecodeDefinition(raw)
 			return err
 		}},
-		Bindings: []resource.LocalResourceBinding{{URI: localWorkflowURI, Title: "Feature planner", FormatVersion: 1,
-			Resolver: func(_ context.Context, actor identity.VerifiedActor, _ string) (*identity.ResourceResolver, error) {
-				return &identity.ResourceResolver{
-					ProviderIdentity: workflowProvider,
-					Source:           &identity.LocalResource{URI: uri, Load: func(context.Context) (json.RawMessage, error) { return h.document, nil }},
-					Policy:           localWorkflowRevision{actor: actor},
-				}, nil
-			},
-		}},
+		Bindings: bindings,
 	})
 	if err != nil {
 		return err
@@ -59,10 +63,13 @@ func (h *workspaceWorkflow) register(ctx context.Context, transport *server.Serv
 	})
 }
 
-type localWorkflowRevision struct{ actor identity.VerifiedActor }
+type localWorkflowRevision struct {
+	actor identity.VerifiedActor
+	uri   string
+}
 
 func (p localWorkflowRevision) SelectRevision(ctx context.Context, ref identity.ResourceRef, candidates []identity.ResourceCandidate) (identity.ResourceDecision, error) {
-	if ref.URI != localWorkflowURI || len(candidates) != 1 || (ref.Revision != "" && ref.Revision != identity.WorkingCandidate) {
+	if ref.URI != p.uri || len(candidates) != 1 || (ref.Revision != "" && ref.Revision != identity.WorkingCandidate) {
 		return identity.ResourceDecision{}, identity.ErrResourceDenied
 	}
 	return identity.ResourceDecision{Candidate: candidates[0], AuthorityBinding: workflowProvider + ":" + p.actor.IdentityRevision, ValidUntil: p.actor.ValidUntil}, nil

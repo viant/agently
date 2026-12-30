@@ -18,7 +18,7 @@ topbar:
         refreshDataSources: [schedules]
 left:
   width: {default: 220, min: 220, max: 520, preferenceScope: global, preferenceKey: agently.sidebarWidth}
-  navigation: {enabled: false}
+  navigation: {enabled: true}
   history:
     enabled: true
     newConversation: true
@@ -26,4 +26,24 @@ left:
     list: {virtualized: false, emptyText: No conversations, noMatchesText: No conversations}
     pagination: {mode: pages, autoLoad: false}
 right: {mode: existing}
-applications: []
+applications:
+  - id: local-workspace
+    title: My workspace
+    icon: lucide:layout-grid
+    menus:
+      - id: myAgents
+        title: My Agents
+        icon: lucide:bot
+        action: {type: window, resourceUri: "window://workspace/myAgents"}
+      - id: myWorkflows
+        title: Workflows
+        icon: lucide:network
+        action: {type: window, resourceUri: "window://workspace/myWorkflows"}
+      - id: mySkills
+        title: Skills
+        icon: lucide:sparkles
+        action: {type: window, resourceUri: "window://workspace/mySkills"}
+      - id: myTasks
+        title: My Tasks
+        icon: lucide:clipboard
+        action: {type: window, resourceUri: "window://workspace/myTasks"}
