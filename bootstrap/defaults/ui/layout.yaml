@@ -30,6 +30,48 @@ applications:
   - id: local-workspace
     title: My workspace
     icon: lucide:layout-grid
+    parameters:
+      workflowUI:
+        bell:
+          enabled: true
+          provider: workspace-assignments
+          title: Tasks and approvals
+          icon: lucide:bell
+          label: My Tasks
+        states:
+          awaiting_review: {label: Review the brief, review: true}
+          planning: {label: Writing the plan}
+          plan_ready: {label: Plan ready, result: plan}
+          outline_review: {label: Review the outline, review: true}
+          writing_slides: {label: Writing slides}
+          slide_review: {label: Review the slides, review: true}
+          deck_accepted: {label: Presentation accepted}
+          rejected: {label: Rejected}
+          changes_requested: {label: Changes requested}
+        reviews:
+          draft:
+            renderer: text
+            actions:
+              - {outcome: reject, label: Reject}
+              - {outcome: request_changes, label: Request changes}
+              - {outcome: approve, label: Approve and send to Coder}
+          outline:
+            renderer: text
+            actions:
+              - {outcome: reject, label: Reject}
+              - {outcome: request_changes, label: Request changes}
+              - {outcome: approve, label: Approve outline}
+          slides:
+            renderer: slides
+            actions:
+              - {outcome: reject, label: Reject}
+              - {outcome: request_changes, label: Request changes}
+              - {outcome: approve, label: Accept slides}
+            export:
+              format: pptx
+              state: deck_accepted
+              title: Presentation accepted
+              label: Download PowerPoint
     menus:
       - id: myAgents
         title: My Agents

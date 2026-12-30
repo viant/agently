@@ -3,9 +3,10 @@ import {Button, Typography} from 'forge/components';
 import {reviewDecisionError} from '../RequestReviewDialog';
 import {flow, documentText, errorText} from './api';
 import {parseSlides, downloadSlides} from './presentation';
+import {WorkflowPresentationContext} from './workflowPresentation';
 import './workspace.css';
 
-export function Slides({deck}) {
+function Slides({value: deck}) {
   return (
     <div className="pw-slides">
       {deck.slides.map((slide, i) => (
@@ -21,7 +22,7 @@ export function Slides({deck}) {
           </Typography>
           {slide.points.map((point, j) => (
             <div key={j} className="pw-point">
-              <Typography typeRole="label">0{j + 1}</Typography>
+              <Typography typeRole="label">{String(j + 1).padStart(2, '0')}</Typography>
               {point}
             </div>
           ))}
@@ -31,34 +32,61 @@ export function Slides({deck}) {
   );
 }
 
-// The completed assignment is the decision record. A business-state label
-// alone is never evidence of acceptance for an editable workflow.
-export function AcceptedDeck({run, decision, preview}) {
-  const [deck, setDeck] = useState(preview);
+function TextDocument({value}) {
+  return <div className="pw-document">{value}</div>;
+}
+
+// Keep executable capabilities local. Metadata may only select a compatible
+// renderer and exporter. An unavailable selection never falls back to approval.
+const renderers = new Map([
+  ['text', {View: TextDocument, parse: (text) => text, exporters: new Map()}],
+  ['slides', {View: Slides, parse: parseSlides, exporters: new Map([['pptx', downloadSlides]])}],
+]);
+
+function matchReference(record, ref) {
+  return (
+    !record?.reviewIncomplete &&
+    !!ref?.target &&
+    !!ref.revision &&
+    !!ref.fingerprint &&
+    record?.references?.some(
+      (r) =>
+        r.port === ref.port &&
+        r.target === ref.target &&
+        r.revision === ref.revision &&
+        r.fingerprint === ref.fingerprint
+    )
+  );
+}
+
+export function AcceptedOutput({run, decision, preview, rule}) {
+  const [loaded, setLoaded] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const accepted = run.status === 'completed' && run.businessState === 'deck_accepted';
-  const pinned = decision?.references?.find((ref) => ref.port === 'slides');
+  const renderer = renderers.get(rule?.renderer);
+  const output = rule?.export;
+  const download = renderer?.exporters.get(output?.format);
+  const pinned = decision?.references?.[0];
+  const complete = output && run.status === 'completed' && run.businessState === output.state;
   const verified =
-    accepted &&
-    decision?.outcome === 'approve' &&
+    complete &&
+    download &&
+    decision?.status === 'completed' &&
+    !!decision.id &&
+    decision.outcome === 'approve' &&
     decision.runId === run.id &&
-    pinned &&
+    decision.references?.length === 1 &&
+    pinned?.port === rule.port &&
     !decision.reviewIncomplete &&
-    run.references?.some(
-      (ref) =>
-        ref.port === 'slides' &&
-        ref.target === pinned.target &&
-        ref.fingerprint === pinned.fingerprint &&
-        ref.revision === pinned.revision
-    );
+    matchReference(run, pinned);
+  const value = preview ?? (loaded?.ref === pinned ? loaded?.value : null);
   useEffect(() => {
     let live = true;
-    if (verified && !preview)
-      documentText(decision, 'slides')
-        .then(parseSlides)
+    if (verified && preview == null)
+      documentText(decision, rule.port)
+        .then(renderer.parse)
         .then((result) => {
-          if (live) setDeck(result);
+          if (live) setLoaded({ref: pinned, value: result});
         })
         .catch((e) => {
           if (live) setError(errorText(e));
@@ -66,34 +94,28 @@ export function AcceptedDeck({run, decision, preview}) {
     return () => {
       live = false;
     };
-  }, [decision, verified, preview]);
-  if (!accepted) return null;
+  }, [verified, decision, preview, renderer, pinned, rule?.port]);
+  if (!complete) return null;
+  if (!download) return <div role="alert">The selected export format is unavailable.</div>;
   if (!verified)
     return (
-      <div role="status">
-        Open the completed slide approval in My Tasks to download the reviewed presentation.
-      </div>
+      <div role="status">Open the completed approval in My Tasks to download the reviewed document.</div>
     );
-  async function download() {
+  async function save() {
     setBusy(true);
     setError('');
     try {
       const updated = await flow('get_assignment', {id: decision.id});
       if (
+        updated.id !== decision.id ||
+        updated.runId !== run.id ||
         updated.status !== 'completed' ||
         updated.outcome !== 'approve' ||
-        updated.reviewIncomplete ||
-        !updated.references?.some(
-          (r) =>
-            r.port === 'slides' &&
-            r.target === pinned.target &&
-            r.revision === pinned.revision &&
-            r.fingerprint === pinned.fingerprint
-        )
-      ) {
-        throw new Error('The accepted presentation is unavailable.');
-      }
-      await downloadSlides(deck);
+        updated.references?.length !== 1 ||
+        !matchReference(updated, pinned)
+      )
+        throw new Error('The accepted document is unavailable.');
+      await download(value);
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -104,19 +126,20 @@ export function AcceptedDeck({run, decision, preview}) {
     <section className="pw-stack">
       <div className="pw-row">
         <Typography as="h3" typeRole="section">
-          Presentation accepted
+          {output.title || 'Document accepted'}
         </Typography>
-        <Button variant="primary" icon="lucide:download" disabled={!deck || busy} onClick={download}>
-          Download PowerPoint
+        <Button variant="primary" icon="lucide:download" disabled={!value || busy} onClick={save}>
+          {output.label || 'Download'}
         </Button>
       </div>
       {error && <div role="alert">{error}</div>}
-      {deck && <Slides deck={deck} />}
+      {value && <renderer.View value={value} />}
     </section>
   );
 }
 
 export function Review({taskID, onDecision, onContinue}) {
+  const policy = React.useContext(WorkflowPresentationContext);
   const [review, setReview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -124,25 +147,31 @@ export function Review({taskID, onDecision, onContinue}) {
     let live = true;
     setReview(null);
     setError('');
+    setBusy(false);
     async function read() {
       const task = await flow('get_assignment', {id: taskID});
-      const ref = task.references?.[0];
-      if (task.reviewIncomplete || task.references?.length !== 1)
+      if (task.id !== taskID || !task.runId || task.reviewIncomplete || task.references?.length !== 1)
         throw new Error('The complete review material is unavailable.');
-      const text = await documentText(task, ref.port);
-      let deck, invalid;
-      if (ref.port === 'slides') {
-        try {
-          deck = parseSlides(text);
-        } catch (e) {
-          invalid = e.message;
-        }
+      const ref = task.references[0];
+      const rule = policy.reviews.get(ref.port);
+      if (!rule) throw new Error('This workspace has no review configured for the document.');
+      const renderer = renderers.get(rule.renderer);
+      if (task.status === 'active' && !rule.actions.some((action) => task.outcomes?.includes(action.outcome)))
+        throw new Error('No configured action is available for this review.');
+      if (!renderer || (rule.export && !renderer.exporters.has(rule.export.format)))
+        throw new Error('The selected review or export format is unavailable.');
+      const text = await documentText(task, rule.port);
+      let value, invalid;
+      try {
+        value = renderer.parse(text);
+      } catch (e) {
+        invalid = errorText(e);
       }
       const run =
-        task.status === 'completed' && task.outcome === 'approve' && ref.port === 'slides'
+        task.status === 'completed' && task.outcome === 'approve' && rule.export && !invalid
           ? await flow('get_run', {id: task.runId})
           : null;
-      if (live) setReview({task, text, deck, invalid, port: ref.port, run});
+      if (live) setReview({task, text, value, invalid, rule, renderer, run, policy});
     }
     read().catch((e) => {
       if (live) setError(errorText(e));
@@ -150,10 +179,10 @@ export function Review({taskID, onDecision, onContinue}) {
     return () => {
       live = false;
     };
-  }, [taskID]);
-  if (!review || review.task.id !== taskID)
+  }, [taskID, policy]);
+  if (review?.task.id !== taskID || review?.policy !== policy)
     return <div role={error ? 'alert' : 'status'}>{error || 'Opening review…'}</div>;
-  const {task, text, deck, invalid, port, run} = review;
+  const {task, text, value, invalid, rule, renderer, run} = review;
   async function decide(outcome) {
     if (busy || !task.outcomes?.includes(outcome)) return;
     setBusy(true);
@@ -179,37 +208,31 @@ export function Review({taskID, onDecision, onContinue}) {
       setBusy(false);
     }
   }
-  const approve =
-    port === 'slides'
-      ? 'Accept slides'
-      : port === 'outline'
-      ? 'Approve outline'
-      : 'Approve and send to Coder';
   return (
     <section className="pw-stack pw-review">
       <Typography typeRole="section" as="h3">
         {task.step}
       </Typography>
-      {run?.businessState === 'deck_accepted' ? (
-        <AcceptedDeck run={run} preview={deck} decision={task} />
-      ) : deck ? (
-        <Slides deck={deck} />
+      {invalid ? (
+        <TextDocument value={text} />
+      ) : run && run.businessState === rule.export.state ? (
+        <AcceptedOutput run={run} decision={task} preview={value} rule={rule} />
       ) : (
-        <div className="pw-document">{text}</div>
+        <renderer.View value={value} />
       )}
       {(invalid || error) && <div role="alert">{invalid || error}</div>}
       {task.status === 'active' ? (
         <div className="pw-actions">
-          {['reject', 'request_changes', 'approve']
-            .filter((key) => task.outcomes.includes(key))
-            .map((key) => (
+          {rule.actions
+            .filter(({outcome}) => task.outcomes?.includes(outcome))
+            .map(({outcome, label}) => (
               <Button
-                key={key}
-                disabled={busy || (!!invalid && key === 'approve')}
-                variant={key === 'approve' ? 'primary' : 'secondary'}
-                onClick={() => decide(key)}
+                key={outcome}
+                disabled={busy || (!!invalid && outcome === 'approve')}
+                variant={outcome === 'approve' ? 'primary' : 'secondary'}
+                onClick={() => decide(outcome)}
               >
-                {key === 'approve' ? approve : key === 'reject' ? 'Reject' : 'Request changes'}
+                {label}
               </Button>
             ))}
         </div>

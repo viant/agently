@@ -1,3 +1,5 @@
+import {WorkflowPresentationContext} from './personal/workflowPresentation';
+import {iconNames} from 'forge/components/Icon.jsx';
 import {TaskGroups, TaskDialog} from './TaskGroups.jsx';
 import ApprovalChangeSummaries, {approvalSummaryRowLimit} from './ApprovalChangeSummaries.jsx';
 import {usesSharedDesignSystem} from 'forge/utils/componentSystem';
@@ -86,8 +88,11 @@ export default function MenuBar({
     decide
   } = approvals || {};
   const hasTasks = Boolean(tasks?.groups.length);
-  const bellLabel = hasTasks
-    ? (pendingCount ? `Tasks and approvals (${pendingCount} pending)` : 'Tasks and approvals')
+  const {bell} = React.useContext(WorkflowPresentationContext);
+  const bellIcon = iconNames.includes(bell?.icon) ? <SharedIcon name={bell.icon}/> : undefined;
+  const queueTitle = bell?.title || 'Tasks and approvals';
+  const bellLabel = hasTasks || bell?.title
+    ? (pendingCount ? `${queueTitle} (${pendingCount} pending)` : queueTitle)
     : (pendingCount ? `${pendingCount} pending approvals` : 'Approvals');
   const approvalQueueId = useId();
   const approvalQueueRef = useRef(null);
@@ -316,11 +321,35 @@ export default function MenuBar({
   const ActionButton = sectionNavigation ? ShellIconButton : Button;
   const initials = displayName.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase();
   const compactViewerUtilities = sectionNavigation && compactNavigation && viewerVisible;
+  const openTopbarEntry = entry => {
+    if (entry.disabled) return;
+    if (sectionNavigation) {
+      history?.selectSection?.('action:' + entry.id);
+      return;
+    }
+    const action = entry.action;
+    if (openLayoutURL(action)) return;
+    if (action?.type !== 'window') return;
+    onNativeAction?.();
+    const key = action.resourceUri || (action.provider && action.provider !== 'workspace'
+      ? `provider:${action.provider}:${action.windowKey}` : action.windowKey);
+    openWindow(key, entry.title, action.refreshDataSources || [], {
+      parameters: action.parameters || {},
+      ...(action.providerIdentity ? {providerIdentity: action.providerIdentity} : {}),
+      ...(action.providerIdentity && action.resourceUri ? {resourceRef: {uri: action.resourceUri}} : {}),
+    });
+  };
   const renderApprovalQueue = (anchored = false) => (
     <div className={sectionNavigation ? "app-request-approval-list" : "app-approval-popover app-approval-popover-left"}
       ref={anchored ? approvalQueueRef : undefined} id={anchored ? approvalQueueId : undefined}
       role={anchored ? "dialog" : undefined} aria-label={anchored ? bellLabel : undefined}
       tabIndex={anchored ? -1 : undefined}>
+      {bell?.windows.map(entry => (
+        <ReviewAction key={entry.id} className="app-approval-shortcut" minimal icon={entry.icon} onClick={() => {
+          setOpen?.(false);
+          openTopbarEntry(entry);
+        }}>{entry.title}</ReviewAction>
+      ))}
       {hasTasks && <TaskGroups groups={tasks.groups} onChoose={() => setOpen?.(false)}/>}
       {hasTasks && <strong className="app-approval-title">Approvals</strong>}
       {items.length === 0 ? (
@@ -388,7 +417,7 @@ export default function MenuBar({
       <ActionButton
         ref={target ? approvalBellRef : undefined}
         minimal
-        icon={sectionNavigation ? "lucide:bell" : "notifications"}
+        icon={bellIcon || (sectionNavigation ? "lucide:bell" : "notifications")}
         aria-label={bellLabel}
         aria-haspopup={target ? "dialog" : undefined}
         aria-expanded={target ? approvalQueueOpen : undefined}
@@ -412,19 +441,7 @@ export default function MenuBar({
               <Button minimal icon={<SharedIcon name={entry.icon || 'lucide:layout-grid'}/>} aria-label={entry.title} disabled={entry.disabled}
                 className={`app-topbar-icon-btn${entry.className ? ` ${entry.className}` : ''}`} data-testid={`topbar-${entry.id}`}
                 {...(sectionNavigation ? typographyProps('label') : {})} role={inMenu ? 'menuitem' : undefined} text={inMenu ? entry.title : undefined}
-                onClick={() => {
-                  const action = entry.action;
-                  if (openLayoutURL(action)) return;
-                  if (action?.type !== 'window') return;
-                  onNativeAction?.();
-                  const key = action.resourceUri || (action.provider && action.provider !== 'workspace'
-                    ? `provider:${action.provider}:${action.windowKey}` : action.windowKey);
-                  openWindow(key, entry.title, action.refreshDataSources || [], {
-                    parameters: action.parameters || {},
-                    ...(action.providerIdentity ? {providerIdentity: action.providerIdentity} : {}),
-                    ...(action.providerIdentity && action.resourceUri ? {resourceRef: {uri: action.resourceUri}} : {}),
-                  });
-                }} />
+                onClick={() => openTopbarEntry(entry)} />
             </Tooltip>
           ))}
           {backendConnections.length > 1 ? (

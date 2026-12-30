@@ -102,3 +102,58 @@ The default navigation and the lists of built-in items are defined under
 Personal definitions remain in the existing workspace store. To exercise both
 reviews in a disposable workspace with a configured model, run
 `node ui/scripts/test-presentation-review-browser.mjs http://127.0.0.1:8080`.
+
+## Configure the approval bell and document reviews
+
+The default [layout](../bootstrap/defaults/ui/layout.yaml) declares
+`parameters.workflowUI` on one workspace application. For a workspace with
+externally supplied menus, the same declaration can live on one topbar
+entry, alongside its `action`. Put it on the entry itself, outside
+`action.parameters`, so it is independent of the inputs to the window.
+Use one enabled, writable owner. Without one unambiguous declaration,
+the local workflow source stays off. Existing tool approvals, separately
+installed providers and the original menu actions keep their normal behavior.
+
+```yaml
+parameters:
+  workflowUI:
+    bell:
+      enabled: true
+      provider: workspace-assignments
+      title: Review center
+      icon: lucide:clipboard
+      label: Workflow reviews
+      shortcuts: [existingInbox]
+    states:
+      checking: {label: Review draft, review: true}
+      approved: {label: Approved}
+    reviews:
+      briefing:
+        renderer: slides
+        actions:
+          - {outcome: reject, label: Reject}
+          - {outcome: approve, label: Accept briefing}
+        export: {state: approved, format: pptx, label: Save briefing}
+```
+
+- `bell.title` names the button and `bell.label` names the task group.
+  The icon uses the installed Forge icon set. Shortcuts refer to existing
+  authorized topbar window IDs. Change that entry's title, icon, window key
+  or URI, and refresh sources in the normal layout. Missing and disabled
+  windows are omitted. Omit the provider for a shortcuts-only bell.
+  Set `bell.enabled` to false to stop workflow polling without hiding
+  ordinary approvals or disabling reviews in My Tasks.
+- `states` maps business states to progress labels. Mark a waiting state
+  with `review: true`. Set `result` to the document port to show a plain
+  text result on completion.
+- `reviews` maps each reviewed document port to a renderer and ordered
+  actions. Use distinct ports when workflows need different presentation.
+  The engine decides which outcomes are available. Only configured,
+  server-offered actions appear. A review currently requires one document.
+- Installed renderers are `text` and `slides`. Only the slides renderer supports
+  `pptx`. Omit `export` for a preview without download. A download requires a
+  completed run in the configured state and a completed approval for the
+  same document. Changing a label or a state cannot grant access.
+- Existing workspaces can add the declaration to their own layout. Restart
+  local Agently after changing the layout file. The browser uses the current
+  admitted layout, including when reopening an earlier review.

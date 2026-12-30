@@ -73,3 +73,19 @@ describe('MCP task sources', () => {
     await expect(requestMCP('https://external.invalid/mcp', 'tools/call', {})).rejects.toThrow('local');
   });
 });
+
+it('stops a removed task provider, clears the selection and ignores late data', async () => {
+  const configured = provider('tasks');
+  const {result, rerender} = renderHook(sources => useTaskSources(sources, true, 15000, true, 'a'), {initialProps: [configured]});
+  await waitFor(() => expect(result.current.groups[0].items).toHaveLength(1));
+  const group = result.current.groups[0];
+  act(() => group.choose(group.items[0]));
+  const signal = configured.request.mock.calls.at(-1)[3];
+  rerender([]);
+  expect(signal.aborted).toBe(true);
+  expect(result.current.groups).toHaveLength(0);
+  expect(result.current.selected).toBeNull();
+  rerender([configured]);
+  await waitFor(() => expect(result.current.groups[0].items).toHaveLength(1));
+  expect(result.current.selected).toBeNull();
+});

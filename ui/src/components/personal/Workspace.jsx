@@ -4,23 +4,14 @@ import {FormGroup, InputGroup, TextArea, FileInput} from '@blueprintjs/core';
 import {registerContainerRenderer} from 'forge/core';
 import {requestNewConversationInMainWindow} from '../../services/conversationWindow';
 import {resource, flow, documentText, errorText} from './api';
-import {AcceptedDeck, Review} from './Review';
+import {WorkflowPresentationContext} from './workflowPresentation';
+import {AcceptedOutput, Review} from './Review';
 import './workspace.css';
 
 const WorkflowDiagram = React.lazy(() => import('./WorkflowDiagram'));
 const labels = {playbook: 'Agent', workflow: 'workflow', skill: 'skill'};
-const states = {
-  outline_review: 'Review the outline',
-  writing_slides: 'Writing slides',
-  slide_review: 'Review the slides',
-  deck_accepted: 'Presentation accepted',
-  awaiting_review: 'Review the brief',
-  planning: 'Writing the plan',
-  plan_ready: 'Plan ready',
-  rejected: 'Rejected',
-  changes_requested: 'Changes requested',
-};
-const stateName = (r) => states[r.businessState] || r.status;
+const stateName = (r, policy) =>
+  policy.states.get(r.businessState)?.label || r.businessState?.replaceAll('_', ' ') || r.status;
 const typeName = (uri) =>
   uri?.startsWith('workflow://users/')
     ? 'Personal workflow'
@@ -52,6 +43,7 @@ function Pages({stack, go, next}) {
 }
 
 function StatusList({tasks = false, active = false, onOpen, names = {}}) {
+  const policy = React.useContext(WorkflowPresentationContext);
   const [status, setStatus] = useState(tasks ? 'active' : active ? 'waiting' : '');
   const [stack, go] = useState([]);
   const [page, setPage] = useState(null);
@@ -123,7 +115,8 @@ function StatusList({tasks = false, active = false, onOpen, names = {}}) {
               <div>
                 <Typography typeRole="label">{tasks ? r.step : names[r.uri] || typeName(r.uri)}</Typography>
                 <Muted>
-                  {tasks ? options[r.status] : stateName(r)} · {(r.openedAt || r.createdAt)?.slice(0, 19)} UTC
+                  {tasks ? options[r.status] : stateName(r, policy)} ·{' '}
+                  {(r.openedAt || r.createdAt)?.slice(0, 19)} UTC
                 </Muted>
               </div>
               {action(
@@ -141,10 +134,11 @@ function StatusList({tasks = false, active = false, onOpen, names = {}}) {
 }
 
 function Run({id, initialDecision, title}) {
+  const policy = React.useContext(WorkflowPresentationContext);
   const [decision, record] = useState(initialDecision);
   const [run, setRun] = useState();
   const [task, setTask] = useState('');
-  const [plan, setPlan] = useState('');
+  const [result, setResult] = useState('');
   const [error, setError] = useState('');
   const [refresh, update] = useState(0);
   useEffect(() => {
@@ -154,26 +148,29 @@ function Run({id, initialDecision, title}) {
     setError('');
     setTask('');
     setRun(null);
-    setPlan('');
+    setResult('');
     async function tick() {
       try {
         const r = await flow('get_run', {id});
         if (!live) return;
         setRun(r);
+        const state = policy.states.get(r.businessState);
         if (r.status === 'completed') {
-          if (r.references?.some((ref) => ref.port === 'plan')) {
-            const text = await documentText(r, 'plan');
-            if (live) setPlan(text);
+          if (state?.result && r.references?.some((ref) => ref.port === state.result)) {
+            const text = await documentText(r, state.result);
+            if (live) setResult(text);
           }
           return;
         }
         if (r.status === 'failed' || r.status === 'cancelled') return;
-        if (['awaiting_review', 'outline_review', 'slide_review'].includes(r.businessState)) {
+        if (state?.review) {
           let cursor = '';
           do {
             const batch = await flow('list_assignments', {status: 'active', pageSize: 50, cursor});
             if (!live) return;
-            const found = batch.tasks?.find((t) => t.runId === id);
+            const found = batch.tasks?.find(
+              (t) => t.runId === id && (!r.currentVisit?.visitId || r.currentVisit.visitId === t.visitId)
+            );
             if (found) {
               setTask(found.id);
               return;
@@ -192,7 +189,7 @@ function Run({id, initialDecision, title}) {
       live = false;
       clearTimeout(timer);
     };
-  }, [id, refresh]);
+  }, [id, refresh, policy]);
   const reload = () => update((i) => i + 1);
   return (
     <section className="pw-stack">
@@ -201,7 +198,7 @@ function Run({id, initialDecision, title}) {
           <Typography typeRole="section" as="h3">
             {run ? title || typeName(run.uri) : 'Opening workflow…'}
           </Typography>
-          <div role="status">{run && stateName(run)}</div>
+          <div role="status">{run && stateName(run, policy)}</div>
         </div>
         {action('Refresh', reload)}
       </div>
@@ -219,8 +216,19 @@ function Run({id, initialDecision, title}) {
           }}
         />
       )}
-      {run && <AcceptedDeck key={run.id} run={run} decision={decision} />}
-      {plan && <div className="pw-document">{plan}</div>}
+      {run && (
+        <AcceptedOutput
+          key={run.id}
+          run={run}
+          decision={decision}
+          rule={
+            decision
+              ? policy.reviews.get(decision.references?.[0]?.port)
+              : policy.exportsByState.get(run.businessState)
+          }
+        />
+      )}
+      {result && <div className="pw-document">{result}</div>}
     </section>
   );
 }

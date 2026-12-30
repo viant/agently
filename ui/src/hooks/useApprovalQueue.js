@@ -1,3 +1,4 @@
+import {selectTaskProviders} from '../components/personal/workflowPresentation';
 import taskProviders from 'agently-task-providers';
 import {useTaskSources} from './useTaskSources.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -57,7 +58,7 @@ export function pickNextOutcomeCursor(page = null, current = '') {
   return next !== '' ? next : (typeof current === 'string' ? current : '');
 }
 
-export function useApprovalQueue(enabled = true, scope = '', actions = null) {
+export function useApprovalQueue(enabled = true, scope = '', actions = null, workflowUI = null) {
   const [items, setItems] = useState([]);
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState(null);
@@ -189,9 +190,8 @@ export function useApprovalQueue(enabled = true, scope = '', actions = null) {
     };
   }, [enabled, open, selected?.id, page, visibilityState, hasWindowFocus]);
 
-  const sources = useMemo(() => taskProviders.filter(provider =>
-    !provider.requiresWindow || actions?.some(entry => entry.action?.resourceUri === provider.requiresWindow && !entry.disabled)
-  ), [actions]);
+  const sources = useMemo(() => selectTaskProviders(taskProviders, actions, workflowUI),
+    [actions, workflowUI]);
   const tasks = useTaskSources(sources, enabled,
     approvalQueuePollInterval(enabled, visibilityState, hasWindowFocus, open), open, scope);
   const pendingCount = tasks.groups.reduce((sum, group) => sum + group.count, total);

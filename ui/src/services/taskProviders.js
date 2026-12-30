@@ -6,14 +6,14 @@ import {flow} from '../components/personal/api';
 export default [
   {
     id: 'workspace-assignments',
-    label: 'My Tasks',
-    requiresWindow: 'window://workspace/featurePlan',
+    label: 'Workflow tasks',
+    activation: 'workspace',
     countTool: 'count_assignments',
     listTool: 'list_assignments',
     presentation: {
       version: 1,
       renderer: 'assignment',
-      label: 'My Tasks',
+      label: 'Workflow tasks',
       itemsField: 'tasks',
       titleField: 'step',
       subtitleField: 'openedAt',

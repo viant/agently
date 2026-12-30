@@ -42,6 +42,7 @@ import {workspaceSettingsHref} from '../services/uiSettingsNavigation';
 import WorkspaceSettingsDestination,{isWorkspaceSettingsWindow} from './WorkspaceSettingsDestination';
 import ScheduleConversationHistory from './ScheduleConversationHistory';
 import ElicitationOverlay from './ElicitationOverlay';
+import {emptyPresentation,layoutPresentation, WorkflowPresentationContext} from './personal/workflowPresentation';
 import { useApprovalQueue } from '../hooks/useApprovalQueue';
 import { useAgUiBackendSelection } from '../hooks/useAgUiBackendSelection';
 import AgUiRemoteConversation from './AgUiRemoteConversation';
@@ -640,6 +641,7 @@ export default function Root() {
     return !isCompactShellViewport(window.innerWidth);
   });
   const [layoutTopbarActions, setLayoutTopbarActions] = useState([]);
+  const [workflowApplications, setWorkflowApplications] = useState();
   const [searchResultWindowId, setSearchResultWindowId] = useState(null);
   const [sectionNavigation, setSectionNavigation] = useState(null);
   const [appSection, setAppSection] = useState('chat');
@@ -685,7 +687,10 @@ export default function Root() {
   const desktopSidebarOpenRef = useRef(true);
   const previousCompactShellRef = useRef(isCompactShell);
   const backendSelection = useAgUiBackendSelection(authState === 'ready');
-  const approvals = useApprovalQueue(authState === 'ready', backendSelection.selectedId, layoutTopbarActions);
+  const workflowUI = useMemo(() => authState === 'ready' && !backendSelection.isRemote
+    ? layoutPresentation(workflowApplications, layoutTopbarActions) : emptyPresentation,
+    [authState, backendSelection.isRemote, workflowApplications, layoutTopbarActions]);
+  const approvals = useApprovalQueue(authState === 'ready', backendSelection.selectedId, layoutTopbarActions, workflowUI);
   const selectedWindow = resolveSelectedMainWindow(
     activeWindows.value,
     selectedTabId.value,
@@ -1519,6 +1524,7 @@ export default function Root() {
 
   return (
     <DetailContext.Provider value={value}>
+      <WorkflowPresentationContext.Provider value={workflowUI}>
       <ConversationViewContext.Provider value={{
         developerMode,
         presentation: sectionNavigation ? 'document' : undefined,
@@ -1608,6 +1614,7 @@ export default function Root() {
               collapsed={primaryRailOnly || (!fixedNavigation && !isCompactShell && !isSidebarOpen)}
               onExpand={primaryRailOnly ? undefined : () => setIsSidebarOpen(true)}
               onTopbarActionsChange={setLayoutTopbarActions}
+              onWorkflowApplicationsChange={setWorkflowApplications}
               onNavigate={() => {
                 backendSelection.select('agently');
                 if (isCompactShell) setIsSidebarOpen(false);
@@ -1730,6 +1737,7 @@ export default function Root() {
           </footer> : null}
         </div>
       </ConversationViewContext.Provider>
+      </WorkflowPresentationContext.Provider>
 
       <ExecutionDetailsDialog isOpen={isPanelOpen && detailMode !== 'window'} toolCall={selectedTool}
         appearance={sectionNavigation ? 'document' : undefined} onClose={value.closeDetail}/>

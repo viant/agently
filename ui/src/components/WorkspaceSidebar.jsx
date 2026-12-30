@@ -58,7 +58,7 @@ export function selectedWindowInputs() {
   return {...opened?.parameters, ...form};
 }
 
-export default function WorkspaceSidebar({ discoveryReady = true, conversationId = '', collapsed = false, onNavigate, onExpand, onOpenWorkspace, onManageWorkspace, onTopbarActionsChange, section = 'chat', destination = '', onSectionChange, headerActionId, onSectionWindow, onSectionPresentationChange, brandRef, profileRef, drawerHidden = false, drawerMode = false, onDismiss, returnFocusRef }) {
+export default function WorkspaceSidebar({ discoveryReady = true, conversationId = '', collapsed = false, onNavigate, onExpand, onOpenWorkspace, onManageWorkspace, onTopbarActionsChange, onWorkflowApplicationsChange, section = 'chat', destination = '', onSectionChange, headerActionId, onSectionWindow, onSectionPresentationChange, brandRef, profileRef, drawerHidden = false, drawerMode = false, onDismiss, returnFocusRef }) {
   useSignals();
   const workspaceStyle = useWorkspaceStyle();
   const themeId = workspaceStyle?.state.themeId;
@@ -73,6 +73,9 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
   applicationScope.revision.value;
   const windowInputs = selectedWindowInputs();
   const [layout, setLayout] = useState(null);
+  useEffect(() => {
+    onWorkflowApplicationsChange?.(layout?.applications);
+  }, [layout, onWorkflowApplicationsChange]);
   const [personalScope, setPersonalScope] = useState('');
   const [preferenceRefresh, setPreferenceRefresh] = useState(0);
   const [personalPreferences, setPersonalPreferences] = useState({});

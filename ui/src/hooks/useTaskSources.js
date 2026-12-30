@@ -23,7 +23,6 @@ export function useTaskSources(configs, enabled, interval, open, scope) {
   }, [configs]);
 
   useEffect(() => {
-    if (!configs.length) return;
     setResults({});
     setPages(firstPages);
     select(null);
