@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import {signal} from '@preact/signals-react';
 import {ForgeThemeBoundary, Typography, SelectControl, typographyProps} from 'forge/components';
 import Container from 'forge/components/Container.jsx';
+import WidgetRenderer from 'forge/runtime/WidgetRenderer.jsx';
 import TypographySpecimen from 'forge/demos/theme/TypographySpecimen.jsx';
 import FoundationSpecimen from 'forge/demos/theme/FoundationSpecimen.jsx';
 import ChartSpecimen, {ChartExample} from 'forge/demos/theme/ChartSpecimen.jsx';
@@ -26,6 +27,27 @@ const context = {
     lookupHandler: name => () => {window.__foundationActions = [...(window.__foundationActions || []), name];},
   Context() { return this; },
 };
+
+// Forge's calendar browser contract moves focus between adjacent date fields,
+// an unrelated text input and the custom range picker in the same workspace.
+function CalendarPilot() {
+  const state = React.useState({customer: '', intervals: [{start: '', end: ''}]});
+  const control = (id, widget, label, properties, disabled = false) =>
+    <WidgetRenderer state={state} container={{layout: {columns: 1}}}
+      item={{id, widget, label, properties, disabled, scope: 'local'}}/>;
+  return <section aria-label="Calendar interactions">
+    {control('customer', 'text', 'Customer')}
+    {control('intervals', 'arrayFields', 'Intervals', {
+      minRows: 1, addLabel: 'Add interval', removeLabel: 'Remove interval',
+      fields: ['start', 'end'].map(field => ({
+        field, label: field === 'start' ? 'Start' : 'End', type: 'date',
+        properties: {valueMode: 'civil', dateFnsFormat: 'MM/dd/yyyy'},
+      })),
+    })}
+    {control('locked-date', 'datetime', 'Disabled date', undefined, true)}
+    {control('calendar-range', 'dateRangePreset', 'Review dates')}
+  </section>;
+}
 
 function TablePilot({table}) {
   const [collection] = React.useState(() => signal(table.rows));
@@ -59,6 +81,7 @@ createRoot(document.getElementById('root')).render(<WorkspaceStyleProvider metad
     <WorkspaceAppearanceSettings/>
     <ForgeThemeBoundary windowKey="typography-proof">
       <FoundationSpecimen iconExamples={fixture.pilot?.iconExamples}/>
+      <CalendarPilot/>
       <section id="foundation-presentation-profile" aria-label="Scoped presentation profiles">
         <ForgeThemeBoundary windowKey="profile-legacy"><Typography as="p" typeRole="body">Selected theme body</Typography></ForgeThemeBoundary>
         <ForgeThemeBoundary presentation="document" windowKey="profile-document"><Typography as="p" typeRole="body">Document profile body</Typography></ForgeThemeBoundary>
