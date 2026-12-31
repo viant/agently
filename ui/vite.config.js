@@ -247,7 +247,8 @@ export default defineConfig(({ mode, command }) => {
       }
     },
     optimizeDeps: {
-      include: ['@blueprintjs/core', '@blueprintjs/icons', '@phosphor-icons/react', '@preact/signals-react', 'fast-deep-equal', 'numeral', 'immutability-helper', 'lodash', 'scheduler', 'react/jsx-runtime'],
+      // The lazily loaded workspace style parser imports CommonJS source maps.
+      include: ['@blueprintjs/core', '@blueprintjs/icons', '@phosphor-icons/react', '@preact/signals-react', 'css-tree', 'fast-deep-equal', 'numeral', 'immutability-helper', 'lodash', 'scheduler', 'react/jsx-runtime'],
       exclude: ['forge']
     },
     test: {
