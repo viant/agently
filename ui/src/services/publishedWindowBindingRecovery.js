@@ -10,7 +10,7 @@ const locator=window=>JSON.stringify([window?.windowKey,window?.providerIdentity
 
 export function createPublishedWindowBindingRecovery({refresh,currentTransport,currentWindow}) {
   const pending=new Map();
-  return async ({windowId,signal,sessionId}={})=>{
+  return async ({windowId,signal,sessionId,rebind}={})=>{
     if(signal?.aborted)throw abortError();
     const session=currentTransport()?.sessionId;
     if(!windowId || !session || sessionId!==session)throw new Error('Workspace transport changed during readmission');
@@ -19,9 +19,12 @@ export function createPublishedWindowBindingRecovery({refresh,currentTransport,c
     const expected=locator(mounted);
     let admission=pending.get(windowId);
     if(admission && admission.session!==session)throw new Error('Workspace transport changed during readmission');
+    if(admission && admission.rebind!==rebind)throw new Error('Workspace window changed during readmission');
     if(!admission){
-      const task=Promise.resolve().then(()=>refresh({windowId,reloadMetadata:true}));
-      admission={session,task};
+      // The mounted Forge adapter can restore an unchanged published binding
+      // without committing a new UI. Older hosts use their registered refresh.
+      const task=Promise.resolve().then(()=>rebind ? rebind() : refresh({windowId,reloadMetadata:true}));
+      admission={session,task,rebind};
       pending.set(windowId,admission);
       void task.finally(()=>{if(pending.get(windowId)===admission)pending.delete(windowId);}).catch(()=>{});
     }

@@ -40,3 +40,23 @@ it('rejects a closed or replaced window before releasing datasource replay',asyn
   await expect(pending).rejects.toThrow(/window changed/);
   await expect(recover({windowId:'window-a',sessionId:'session-a'})).rejects.toThrow(/no longer mounted/);
 });
+
+it('shares the mounted rebind without committing metadata or sharing a canceled read',async()=>{
+  const windowId='window-a',sessionId='session-a';
+  const refresh=vi.fn();
+  const recover=createPublishedWindowBindingRecovery({refresh,currentTransport:()=>({sessionId}),
+    currentWindow:()=>({windowKey:'window://studio/connectors',providerIdentity:'studio'})});
+  let finish;
+  const rebind=vi.fn(()=>new Promise(resolve=>{finish=resolve;}));
+  const controller=new AbortController();
+  const first=recover({windowId,sessionId,rebind,signal:controller.signal});
+  const second=recover({windowId,sessionId,rebind});
+  await Promise.resolve();
+  await expect(recover({windowId,sessionId,rebind:vi.fn()})).rejects.toThrow(/window changed/);
+  controller.abort();
+  finish();
+  await expect(first).rejects.toMatchObject({name:'AbortError'});
+  await expect(second).resolves.toBeUndefined();
+  expect(rebind).toHaveBeenCalledOnce();
+  expect(refresh).not.toHaveBeenCalled();
+});
