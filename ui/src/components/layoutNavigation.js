@@ -4,8 +4,19 @@ export const workspaceMenuKey = (app, path) => JSON.stringify([app.providerIdent
 // Group the visible projection only. Executable destinations and application
 // context remain in the original admitted layout; references grant no access.
 export function layoutNavigationGroups(layout, applications = [], preferences = {}) {
-  const definitions = layout?.left?.navigation?.groups;
-  if (!Array.isArray(definitions) || !definitions.length) return null;
+  return layoutNavigationPlacements(layout, applications, preferences).groups;
+}
+
+export function layoutNavigationPlacements(layout, applications = [], preferences = {}) {
+  const groups = layout?.left?.navigation?.groups;
+  const actions = layout?.topbar?.actions;
+  const items = layout?.topbar?.items;
+  const hasGroups = Array.isArray(groups) && groups.length > 0;
+  const hasHeader = Array.isArray(items) && items.length > 0;
+  if (!hasGroups && !hasHeader) return {groups: null, actions};
+  // Reserve header paths before expanding the sidebar's catch-all group.
+  const header = hasHeader && {items};
+  const definitions = hasHeader ? [header, ...(hasGroups ? groups : [])] : groups;
   const byApp = new Map();
   for (const application of applications) {
     const key = workspaceApplicationKey(application);
@@ -17,7 +28,7 @@ export function layoutNavigationGroups(layout, applications = [], preferences = 
     if (!application || !menuPath?.length) return [];
     const children = menuPath.at(-1) === '*';
     const path = children ? menuPath.slice(0, -1) : menuPath;
-    let menu, disabled = false;
+    let menu, disabled = !!application.disabled;
     let menus = application.menus;
     for (const id of path) {
       menu = menus?.find(item => item.id === id);
@@ -39,7 +50,9 @@ export function layoutNavigationGroups(layout, applications = [], preferences = 
       }
     }
   }
-  return definitions.flatMap((group, index) => {
+  const headerActions = [];
+  const actionIds = new Set((actions || []).map(item => item.id));
+  const navigation = definitions.flatMap((group, index) => {
     const entries = [];
     const seen = new Set();
     for (const {application, menu, path, disabled, children, title} of references[index]) {
@@ -58,11 +71,21 @@ export function layoutNavigationGroups(layout, applications = [], preferences = 
       const key = workspaceMenuKey(application, path);
       if (seen.has(key)) continue;
       seen.add(key);
-      entries.push({key, application, menu, parentPath: path.slice(0, -1),
+      entries.push({key, application, menu: disabled && !menu.disabled ? {...menu, disabled} : menu, parentPath: path.slice(0, -1),
         title: preferences.menuLabels?.[key] || title || menu.title});
+    }
+    if (group === header) {
+      for (const {application, menu, title} of entries) {
+        // Existing shell actions own their IDs. A placement cannot redirect them.
+        if (!menu.action || !menu.id || actionIds.has(menu.id)) continue;
+        actionIds.add(menu.id);
+        headerActions.push({...menu, title, applicationId: application.id, providerIdentity: application.providerIdentity || ''});
+      }
+      return [];
     }
     return entries.length ? [{...group, entries}] : [];
   });
+  return {groups: hasGroups ? navigation : null, actions: headerActions.length ? [...headerActions, ...(actions || [])] : actions};
 }
 
 // Display names are a projection of the authorized layout. Theme defaults are

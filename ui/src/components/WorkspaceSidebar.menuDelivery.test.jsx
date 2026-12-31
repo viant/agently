@@ -970,6 +970,92 @@ it.each(['light', 'dark'])('places one admitted workspace utility in the header 
   expect(screen.getByRole('button', {name:'Viewed records'}).getAttribute('aria-current')).toBe('page');
 });
 
+describe('published header placements', () => {
+  const leaf = (id, title, key = id) => ({id, title, action: {type: 'window', resourceUri: 'window://example/' + key}});
+  const schedule = leaf('schedule', 'Local schedule');
+  function snapshot(revision, tools, providerIdentity = 'catalog') {
+    const applicationId = 'library';
+    const menus = [leaf('browse', 'Browse records')];
+    if (tools) menus.push({id: 'tools', title: 'Tools', children: tools});
+    const payload = layoutPayload({
+      applications: [{id: applicationId, title: 'Library', providerIdentity, menus}],
+      topbarActions: [schedule],
+    });
+    payload.layoutRevision = 'stable-shell';
+    payload.catalogRevisions = {catalog: revision};
+    const source = {applicationId, providerIdentity: 'catalog'};
+    payload.layout.topbar.items = [{...source, menuPath: ['tools', '*']}];
+    payload.layout.left.navigation = {presentation: 'sections', groups: [
+      {id: 'more', title: 'More', items: [{...source, menuPath: ['*']}]},
+    ]};
+    return response(payload);
+  }
+
+  it.each([['brand-one', 'light', false], ['brand-two', 'dark', true]])(
+    'updates the header without duplicating its entries in More in %s %s, drawer %s', async (themeId, mode, drawerMode) => {
+      Object.assign(appearance, {themeId, componentSystem: 'shared', mode});
+      const search = leaf('search', 'Find records');
+      const visited = leaf('history', 'Previous records');
+      const replacement = leaf('history', 'Recently viewed', 'updated');
+      fetch.mockResolvedValue(snapshot('first', [search, visited]));
+      const topbar = vi.fn();
+      const onSectionWindow = vi.fn();
+      function Shell() {
+        const [header, setHeader] = useState(null);
+        const [section, setSection] = useState('workspaces');
+        return <>
+          <header ref={setHeader}/>
+          <WorkspaceSidebar section={section} onSectionChange={setSection} onSectionWindow={onSectionWindow}
+            drawerMode={drawerMode} headerActionId="search" headerUtilityActionId="history"
+            headerUtilityMount={header} onTopbarActionsChange={topbar}/>
+        </>;
+      }
+      render(<Shell/>);
+      const initial = await screen.findByRole('button', {name: visited.title});
+      expect(initial.closest('header')).toBeTruthy();
+      expect(topbar).toHaveBeenLastCalledWith([expect.objectContaining(search), expect.objectContaining(visited), schedule]);
+      expect(screen.queryByRole('button', {name: search.title})).toBeNull();
+      const more = screen.getByRole('button', {name: 'More', exact: true});
+      fireEvent.click(more);
+      expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Browse records']);
+      fireEvent.click(more);
+
+      const requests = fetch.mock.calls.length;
+      fetch.mockResolvedValue(snapshot('second', [replacement]));
+      await act(async () => window.dispatchEvent(new Event('focus')));
+      const updated = await screen.findByRole('button', {name: replacement.title});
+      expect(topbar).toHaveBeenLastCalledWith([expect.objectContaining(replacement), schedule]);
+      expect(screen.queryByRole('button', {name: visited.title})).toBeNull();
+      expect(fetch.mock.calls.length).toBe(requests + 1);
+      expect(openWindow).not.toHaveBeenCalled();
+      openWindow.mockReturnValue({windowId: 'active-history', windowKey: replacement.action.resourceUri});
+      fireEvent.click(updated);
+      await waitFor(() => expect(openWindow).toHaveBeenCalledWith(replacement.action.resourceUri, replacement.title, [],
+        expect.objectContaining({region: 'app.section'})));
+
+      fetch.mockResolvedValue(snapshot('revoked', []));
+      await act(async () => window.dispatchEvent(new Event('focus')));
+      await waitFor(() => expect(topbar).toHaveBeenLastCalledWith([schedule]));
+      expect(screen.queryByRole('button', {name: replacement.title})).toBeNull();
+      expect(screen.getByRole('button', {name: schedule.title})).toBeTruthy();
+      expect(onSectionWindow).toHaveBeenLastCalledWith(null, '', 'action:history', '', expect.stringMatching(/unavailable/i));
+      expect(openWindow).toHaveBeenCalledOnce();
+    });
+
+  it.each([['missing parent', 'catalog', undefined], ['different provider', 'other', [leaf('history', 'Previous records')]]])(
+    'omits a delegated utility for a %s', async (_, provider, children) => {
+      fetch.mockResolvedValue(snapshot('one', children, provider));
+      const topbar = vi.fn();
+      const header = document.createElement('header');
+      render(<WorkspaceSidebar section="workspaces" headerUtilityMount={header} headerUtilityActionId="history"
+        onTopbarActionsChange={topbar}/>);
+      await screen.findByRole('button', {name: schedule.title});
+      expect(topbar).toHaveBeenLastCalledWith([schedule]);
+      expect(header.childElementCount).toBe(0);
+      expect(openWindow).not.toHaveBeenCalled();
+    });
+});
+
 it('never adds a missing workspace utility or enables it without its required context', async () => {
   const payload = layoutPayload({applications: [], topbarActions: [
     {id:'visits', title:'Scoped records', action:{type:'window', resourceUri:'window://example/visits',

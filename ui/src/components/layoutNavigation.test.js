@@ -1,6 +1,36 @@
 import { describe, it, expect, vi } from 'vitest';
-import { resolveLayoutURL, openLayoutURL, resolveLayoutLabels, workspaceMenuKey, layoutNavigationGroups, layoutWindowDestinations } from './layoutNavigation';
+import { resolveLayoutURL, openLayoutURL, resolveLayoutLabels, workspaceMenuKey, layoutNavigationGroups, layoutNavigationPlacements, layoutWindowDestinations } from './layoutNavigation';
 import {visibleWorkspaceApplications, visibleWorkspaceMenus, workspaceApplicationKey} from '../services/personalWorkspace';
+
+describe('workspace header references', () => {
+ const providerIdentity = 'publisher';
+ const ref = {providerIdentity,applicationId:'catalog',menuPath:['tools','*']};
+ const local = {id:'host',title:'Local',action:{type:'window',windowKey:'system'}};
+ const first = {id:'lookup',title:'Find',icon:'search',action:{type:'window',resourceUri:'window://example/lookup',providerIdentity}};
+ const other = {id:'other',title:'Browse',action:{type:'window',resourceUri:'window://example/browse'}};
+ const layout={topbar:{items:[ref],actions:[local]},left:{navigation:{groups:[{id:'more',items:[{...ref,menuPath:['*']}]}]}}};
+ const app={id:'catalog',providerIdentity,menus:[{id:'tools',children:[first]},other]};
+ it('keeps producer action identity, removes duplicate catch-all placement and tracks new releases',()=>{
+   const render=applications=>layoutNavigationPlacements(layout,applications);
+   const {actions,groups}=render([app]);
+   expect(actions.map(item=>item.id)).toEqual(['lookup','host']);
+   expect(actions[0].action).toBe(first.action);
+   expect(actions[0].title).toBe('Find');
+   expect(groups[0].entries.map(item=>item.menu.id)).toEqual(['other']);
+   const updated={...app,menus:[{id:'tools',children:[{...first,title:'Lookup'},other,{...first,id:'host'}]}]};
+   expect(render([updated]).actions.map(item=>item.title)).toEqual(['Lookup','Browse','Local']);
+   expect(render([]).actions).toEqual([local]);
+   expect(render([{...app,providerIdentity:'unrelated'}]).actions).toEqual([local]);
+   expect(render([{...app,menus:[other]}]).actions).toEqual([local]);
+ });
+ it('preserves disabled ancestors, existing actions, and header-only layouts',()=>{
+   const disabled={...app,menus:[{...app.menus[0],disabled:true}]};
+   const result=layoutNavigationPlacements({topbar:layout.topbar},[disabled]);
+   expect(result.actions[0].disabled).toBe(true);
+   expect(result.groups).toBeNull();
+   expect(layoutNavigationPlacements({topbar:{actions:[local]}},[app]).actions).toEqual([local]);
+ });
+});
 
 describe('workspace-owned navigation groups', () => {
  const first={id:'library',providerIdentity:'publisher-a',title:'Library',scope:{keys:['recordId']},menus:[{id:'records',title:'Records',children:[{id:'list',title:'Original list',action:{type:'window',resourceUri:'window://example/list',parameterBindings:{RecordId:{from:'recordId',optional:true}}}}]}]};

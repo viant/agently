@@ -17,7 +17,7 @@ import {Button as SharedButton, Icon as SharedIcon, Typography, typographyProps}
 import { openWindow } from './menuBarHelpers';
 import { MAIN_CHAT_WINDOW_ID } from '../services/conversationWindow';
 
-import { openLayoutURL, resolveLayoutURL, layoutWindowDestinations, layoutNavigationGroups, workspaceApplicationKey } from './layoutNavigation';
+import { openLayoutURL, resolveLayoutURL, layoutWindowDestinations, layoutNavigationPlacements, workspaceApplicationKey } from './layoutNavigation';
 import { workspaceResources } from '../services/workspaceResources';
 import { getWorkspaceStyleManager,workspaceStyleAccountKey } from '../services/workspaceStyles';
 import { request } from '../services/httpClient';
@@ -228,7 +228,6 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
         } else {
           workspaceResources.clear(); getWorkspaceStyleManager().clearApplicationStyles();
         }
-        onTopbarActionsChange?.(payload?.layout?.topbar?.actions || []);
         revision = nextRevision;
         if (recoveryPending) window.dispatchEvent(new CustomEvent('forge:retry-window-metadata'));
         recoveryPending = false;
@@ -366,7 +365,7 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
   const personalTiles = active?.id === PERSONAL_WORKSPACE_ID && workspaceShowsTiles(personalPreferences);
   const personalMenu = active?.id !== PERSONAL_WORKSPACE_ID || workspaceShowsMenu(personalPreferences);
   const displayedMenus = useMemo(() => visibleWorkspaceMenus(navigationApp, personalPreferences), [navigationApp, personalPreferences]);
-  const navigationGroups = useMemo(() => layoutNavigationGroups(presentedLayout,
+  const {groups: navigationGroups, actions: topbarActions} = useMemo(() => layoutNavigationPlacements(presentedLayout,
     displayedApplications.map(app => ({...app, menus: visibleWorkspaceMenus(app, personalPreferences)})), personalPreferences),
     [presentedLayout, displayedApplications, personalPreferences]);
   const destinations = useMemo(() => {
@@ -391,7 +390,9 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
   const historyEnabled = !!layout && layout.left?.history?.enabled !== false;
   const history = layout?.left?.history || {};
   const sections = navigationEnabled && layout?.left?.navigation?.presentation === 'sections';
-  const topbarActions = layout?.topbar?.actions;
+  useEffect(() => {
+    if (layout) onTopbarActionsChange?.(topbarActions || []);
+  }, [layout, topbarActions, onTopbarActionsChange]);
   const railActions = useMemo(() => (topbarActions || []).filter(({id, action}) => id !== headerActionId &&
     (!fixedRail || ['window', 'report'].includes(action?.type) || resolveLayoutURL(action))),
   [topbarActions, headerActionId, fixedRail]);
@@ -410,7 +411,7 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
     }
     const selected = section === 'workspaces'
       ? destinations.get(destination)
-      : layout.topbar?.actions?.find(entry => `action:${entry.id}` === section);
+      : topbarActions?.find(entry => `action:${entry.id}` === section);
     const publish = (entry, title = '', error = '', overview) => overview ? sectionWindowRef.current?.(entry, title, section, destination, error, overview) : sectionWindowRef.current?.(entry, title, section, destination, error);
     if (section === 'workspaces' && !destination) {
       sectionRouteSignature.current = null;overviewPublished.current = personalHome;
@@ -431,7 +432,8 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
       publish(null, '', 'This destination is unavailable. Choose another destination from the menu.');
       return;
     }
-    const application = applications.find(app => app.id === selected.applicationId);
+    const application = applications.find(app => app.id === selected.applicationId &&
+      (selected.providerIdentity === undefined || (app.providerIdentity || '') === selected.providerIdentity));
     const scopeInputs = applicationScope.inputs(application, selectedWindowInputs());
     const resolveOptions = inputs => selected.action.type === 'report'
       ? resolveLayoutReportOptions(selected.action, '', inputs, selected.applicationId)
@@ -474,7 +476,7 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
     sectionRouteSignature.current = {section, destination, visit: destinationVisit, menu: selected, options, scope, scopeOwner, windowId: entry?.windowId};
     applicationScope.register(entry, application, selected.action);
     publish(entry, selected.title);
-  }, [sections, layout, destinations, personalPreferences, section, destination, destinationVisit, activeApp, error]);
+  }, [sections, layout, destinations, topbarActions, personalPreferences, section, destination, destinationVisit, activeApp, error]);
   if (layout && !navigationEnabled && historyEnabled) {
     return <Sidebar hidden={drawerHidden} history={history} collapsed={collapsed} onNavigate={onNavigate} onExpand={onExpand} showNewConversation={history.newConversation !== false} />;
   }
