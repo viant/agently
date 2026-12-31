@@ -197,6 +197,9 @@ async function verifyAccountMenu(browser, baseURL) {
     assert.equal(await settings.getAttribute('aria-modal'), 'true');
     assert.equal(await settings.getByRole('tab', {name: 'Preferences'}).getAttribute('aria-selected'), 'true');
     assert.equal(page.url(), originalURL);
+    // Blueprint moves focus to a sibling of the drawer on the next frame.
+    // Require its overlay to own the keyboard before testing Escape.
+    await page.locator('.bp6-overlay:focus-within').filter({has: settings}).waitFor({state: 'attached', timeout: 4000});
     await page.keyboard.press('Escape');
     await settings.waitFor({state: 'hidden'});
     await account.and(page.locator(':focus')).waitFor({timeout: 4000});
