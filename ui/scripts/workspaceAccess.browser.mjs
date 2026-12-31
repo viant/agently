@@ -118,11 +118,14 @@ async function verifyAccountMenu(browser, baseURL) {
   const metadata = {workspaceId: 'fixture', uiStyleSource: 'managed', globalStyle: {
     resourceUri: 'style://global/workspace', resourceConnection: 'public', providerIdentity: 'fixture', styleRevision: 'one',
   }};
+  const categories = Array.from({length: 10}, (_, index) => ({id: 'section-' + index, title: 'Section ' + index}));
   const fixture = {...metadata, layoutRevision: 'fixture', layout: {
     id: 'test', left: {navigation: {enabled: true, presentation: 'sections', groups: [
+      ...categories.map(category => ({...category, items: [{applicationId: 'fixture', menuPath: [category.id]}]})),
       {id: 'more', title: 'More', items: [{applicationId: 'fixture', menuPath: ['*']}]},
     ]}, history: {enabled: false}},
     applications: [{id: 'fixture', title: 'Workspace', menus: [
+      ...categories.map(category => ({...category, action: {type: 'window', windowKey: category.id}})),
       {id: 'library', title: 'Library', children: [
         {id: 'records', title: 'Records', action: {type: 'window', windowKey: 'records'}},
         {id: 'restricted', title: 'Restricted', disabled: true, action: {type: 'window', windowKey: 'restricted'}},
@@ -203,9 +206,32 @@ async function verifyAccountMenu(browser, baseURL) {
     // A mounted submenu can still be clipped by the scrollable category.
     // Cross the actual gap and let a real click prove pointer admission.
     await railButton('Workspaces').click();
-    await page.getByRole('button', {name: 'More', exact: true}).hover();
+    // P48-01. Start with only the top half of the last item visible. A
+    // locator.hover() would scroll it into view and hide this regression.
+    const more = railButton('More');
+    await more.waitFor();
+    const initial = await more.boundingBox();
+    await page.setViewportSize({width: 1440, height: Math.floor(initial.y + initial.height / 2)});
+    const clipped = await more.boundingBox();
+    const boundary = await rail.boundingBox();
+    const bottom = boundary.y + boundary.height;
+    assert.ok(clipped.y < bottom && clipped.y + clipped.height > bottom, 'fixture must expose a clipped rail item');
+    await railButton(categories.at(-1).title).focus();
+    await page.keyboard.press('Tab');
+    const focused = await more.boundingBox();
+    assert.equal(await more.evaluate(button => document.activeElement === button), true);
+    assert.ok(focused.y + focused.height <= bottom + 1, 'Tab must reveal the entire trigger');
+    await page.keyboard.press('Shift+Tab');
+    await rail.evaluate(node => {node.scrollTop = 0;});
+    assert.ok((await more.boundingBox()).y + clipped.height > bottom, 'restore the clipped boundary for the pointer');
+    await page.mouse.move(clipped.x + clipped.width / 2, (clipped.y + bottom) / 2);
     const parent = page.getByRole('menuitem', {name: 'Library', exact: true});
     const child = page.getByRole('menuitem', {name: 'Records', exact: true});
+    await parent.waitFor({timeout: 4000});
+    const revealed = await more.boundingBox();
+    assert.ok(revealed.y + revealed.height <= bottom + 1,
+      'The active menu trigger must be fully visible ' + JSON.stringify({clipped, revealed, bottom}));
+    assert.equal(await page.evaluate(() => window.scrollY), 0);
     await parent.hover();
     await child.waitFor();
     assert.equal(await page.getByRole('menuitem', {name: 'Restricted'}).isDisabled(), true);

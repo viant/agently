@@ -97,7 +97,7 @@ function ReadySearch({context, metadata, onNavigate, onRecord, source}) {
     query={state.searchQuery || ''} onQueryChange={events[queryControl.id]?.events.onChange}
     onSubmit={submit} onRetry={retry} categories={categories} category={state.searchCategory}
     onCategoryChange={select} onShowMore={select} groups={visible} status={state.searchStatus}
-    message={state.searchFeedback || (!state.searchQuery ? 'No recent items.' : '')}
+    message={state.searchFeedback}
     maxLength={queryControl.properties?.maxLength} onSelectResult={open}/>;
 }
 

@@ -25,6 +25,16 @@ function sectionDestinationIcon(destination) {
   return 'lucide:clock-3';
 }
 
+// A trailing destination can be partly visible at either edge of a short
+// rail. Reveal its full target before positioning the menu. Ignore events
+// from portaled flyouts and transitions between the icon and its label.
+function revealRailDestination({currentTarget, target, relatedTarget, pointerType}) {
+  if (pointerType === 'touch') return;
+  const button = target.closest?.('.app-secondary-rail-button');
+  if (!button || !currentTarget.contains(button) || (relatedTarget instanceof Node && button.contains(relatedTarget))) return;
+  button.scrollIntoView?.({block: 'nearest', inline: 'nearest', container: 'nearest'});
+}
+
 // Section selection never changes a conversation or opens a business window.
 // The host supplies those actions through the existing layout contract.
 export default function SectionNavigation({section = 'chat', actions = [], onSelect, brandRef, headingActionsRef, profileRef, children, workspaceNavigation, railUtilities, drawerOpen = false, onDismiss, returnFocusRef}) {
@@ -62,7 +72,9 @@ export default function SectionNavigation({section = 'chat', actions = [], onSel
   ];
   const masthead = <div className="app-section-masthead"><div className="app-section-brand" ref={brandRef}/><div ref={headingActionsRef} hidden={section !== 'chat'}/></div>;
   return <div className={`app-section-navigation${workspaceRail ? ' has-workspace-rail' : ''}`} ref={rootRef} role={drawerOpen ? 'dialog' : undefined} aria-modal={drawerOpen ? true : undefined} aria-label={drawerOpen ? 'Navigation' : undefined}>
-    <nav className="app-section-rail" aria-label="App sections">
+    <nav className="app-section-rail" aria-label="App sections"
+      onPointerOver={workspaceRail ? revealRailDestination : undefined}
+      onFocus={workspaceRail ? revealRailDestination : undefined}>
       {workspaceRail && masthead}
       {drawerOpen ? <SectionRailButton label="Close navigation" icon="lucide:x" onClick={onDismiss}/> : null}
       {destinations.map(destination => <SectionRailButton key={destination.id}

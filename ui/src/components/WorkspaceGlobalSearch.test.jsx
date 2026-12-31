@@ -20,6 +20,23 @@ afterEach(() => {
   selectedWindowId.value = null;
 });
 
+it('does not invent an empty history when no search has run', async () => {
+  vi.stubGlobal('ResizeObserver', class {observe() {} disconnect() {}});
+  const windowForm = signal({searchAllowed: true, searchQuery: '', searchCategory: 'all', searchStatus: 'idle'});
+  fixture.context = {signals: {windowForm, message: signal([])}, lookupHandler: () => vi.fn()};
+  fixture.metadata = {view: {content: {containers: [{items: [
+    {id: 'searchQuery', type: 'text'},
+    {id: 'searchCategory', type: 'select', options: [{value: 'all', label: 'All'}]},
+    {id: 'searchSubmit', type: 'button'},
+  ]}]}}};
+  render(<WorkspaceGlobalSearch mount={document.body}
+    entry={{title:'Search',action:{resourceUri:'window://sample/search',providerIdentity:'source'}}}/>);
+  fireEvent.focus(screen.getByRole('searchbox', {name:'Global Search'}));
+  expect(screen.queryByText('No recent items.')).toBeNull();
+  await act(async () => { windowForm.value = {...windowForm.value, searchFeedback: 'Enter a search term.'}; });
+  expect(await screen.findByText('Enter a search term.')).toBeTruthy();
+});
+
 it('keeps an authored result unavailable until its native control allows selection', async () => {
   vi.stubGlobal('ResizeObserver', class {observe() {} disconnect() {}});
   const openRecord = vi.fn(() => {selectedWindowId.value = 'record-detail';});
