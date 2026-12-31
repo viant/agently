@@ -109,16 +109,22 @@ export function useSectionRecord(root, navigation) {
     const child = children.find(tab=>tab.windowId === selected);
     if (!child && selected !== rootId) return;
     let detail = '';
-    // When two columns open the same record, keep the admitted address
-    // on reload instead of adding a second visit for its other column.
-    if (child && requested && recordId(child, requested.link) === requested.id) {
-      detail = visit.detail;
-    } else if (child) {
-      for (const link of links) {
-        const id = recordId(child, link);
-        if (id) {
-          detail = link.address(id);
-          break;
+    if (child) {
+      // Mutually exclusive tables can open identical targets. Apply the same
+      // visibility check on click as on restore so the address can reopen.
+      const context = getWindowContext(rootId);
+      if (!context || context.metadata !== metadata) return;
+      const visible = link => link.path.every(node => isContainerVisible(node, context));
+      // Preserve the admitted column when two visible columns share a target.
+      if (requested && recordId(child, requested.link) === requested.id && visible(requested.link)) {
+        detail = visit.detail;
+      } else {
+        for (const link of links) {
+          const id = recordId(child, link);
+          if (id && visible(link)) {
+            detail = link.address(id);
+            break;
+          }
         }
       }
     }

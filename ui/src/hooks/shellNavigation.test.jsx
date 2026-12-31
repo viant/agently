@@ -2,6 +2,8 @@
 import React from 'react';
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import {act, cleanup, renderHook, waitFor} from '@testing-library/react';
+import {activeWindows, getControlSignal, getMetadataSignal, removeWindow, selectedTabId, selectedWindowId, setWindowContext} from 'forge/core';
+import {useSectionRecord} from './useSectionRecord.js';
 import {useShellNavigation} from './useShellNavigation.js';
 import {useConversationHeading} from './useConversationHeading.js';
 
@@ -10,6 +12,57 @@ vi.mock('../services/agentlyClient', () => ({client: {getConversation}}));
 
 beforeEach(() => {window.history.replaceState(null, '', '/?retain=value'); window.localStorage.clear(); getConversation.mockReset();});
 afterEach(cleanup);
+
+it.each(['reader', 'manager'])('copies and reopens the visible %s table when both tables target the same record', role => {
+  const root = {windowId:'directory', windowKey:'window://example/directory'};
+  const child = {parentKey:root.windowId, windowId:'item', windowKey:'window://example/item',
+    identityParameters:['EntityId'], parameters:{EntityId:[52]}};
+  const link = {kind:'window', windowKey:child.windowKey, identityParameters:child.identityParameters,
+    parameters:{EntityId:{source:'row', selector:'id', wrap:'array'}}};
+  const containers = ['reader', 'manager'].map(id => ({
+    visibleWhen:{source:'authorization', field:'principal.roles', contains:id},
+    containers:[{id, dataSourceRef:'items', table:{columns:[{id:'name', link}]}}],
+  }));
+  const metadata = {dataSource:{items:{}}, view:{content:{containers}}};
+  const destination = '["example","directory"]';
+  const detail = () => new URLSearchParams(window.location.search).get('detail');
+  const authorize = (...roles) => setWindowContext(root.windowId, {metadata, authorization:{principal:{roles}}});
+  const mount = () => renderHook(() => {
+    const navigation = useShellNavigation({enabled:true, section:'workspaces', destination});
+    useSectionRecord(root, navigation);
+  });
+  try {
+    window.history.replaceState(null, '', '/?'+new URLSearchParams({section:'workspaces', destination}));
+    activeWindows.value = [root, child];
+    selectedTabId.value = root.windowId;
+    getMetadataSignal(root.windowId).value = metadata;
+    getControlSignal(root.windowId+'DSitems').value = {loaded:true};
+    authorize(role);
+    const first = mount();
+    selectedTabId.value = child.windowId;
+    first.rerender();
+    const address = JSON.stringify([role,'name','EntityId',52]);
+    expect(detail()).toBe(address);
+    first.unmount();
+    selectedWindowId.value = selectedTabId.value = root.windowId;
+    const reload = mount();
+    expect(selectedWindowId.peek()).toBe(child.windowId);
+    // A visible second table must retain its admitted address even if both are now visible.
+    authorize('reader', 'manager');
+    reload.rerender();
+    expect(detail()).toBe(address);
+    expect(window.history.state.agentlyShell.index).toBe(0);
+    reload.unmount();
+    selectedWindowId.value = selectedTabId.value = root.windowId;
+    authorize(role === 'reader' ? 'manager' : 'reader');
+    const denied = mount();
+    expect(selectedWindowId.peek()).toBe(root.windowId);
+    denied.unmount();
+  } finally {
+    removeWindow(child.windowId);
+    removeWindow(root.windowId);
+  }
+});
 
 it.each([
   {section:'workspaces', detail:'["items","name","EntityId",52]'},
