@@ -337,7 +337,11 @@ A workspace opts into the shared app rail and section menus with
 `left.navigation.presentation: sections` in its existing layout. Omission retains
 the legacy split sidebar. The layout still supplies permission-filtered
 applications, menu actions and topbar actions. Topbar actions become rail
-destinations in sections mode; their existing handlers and parameters are reused.
+destinations in sections mode using their existing handlers and parameters.
+In shared Workspaces, place Overview and the signed navigation groups in the
+same App sections rail as Chat and Workspaces. Omit unbound tools and keep
+disabled destinations disabled. Rail icons use their accessible labels for
+both hover and keyboard hints. Preserve focus on the trigger when a hint opens.
 
 `SectionNavigation` is the shared structure. `WorkspaceSidebar` supplies live
 menus and `Sidebar`'s `appearance="document"` variant supplies title-only history.
@@ -366,7 +370,11 @@ revocations still clear menu access.
 outputs in `chat.top`. Account controls retain their existing MenuBar handlers
 when portaled into the rail. A modal phone drawer focuses its selected section,
 contains Tab navigation, closes on Escape and restores its trigger. Search and
-account disclosures handle their own Escape before the drawer. Disabled history
+account disclosures handle their own Escape before the drawer. UI Settings
+from the section account menu opens the existing settings content in a Forge
+drawer. Switch Preferences and Connectors locally there so the current workspace
+URL and drafts survive dismissal. Keep the standalone settings route for the
+legacy header, direct links and OAuth returns. Disabled history
 is not mounted, and selecting a collapsed rail section expands its menu.
 
 The workspace menu subtree follows the existing drawer visibility: it is not
@@ -1035,7 +1043,7 @@ in both color modes and preserve other themes' native focus behavior.
 
 
 At the existing compact-shell breakpoint, the shared component system reuses the native
-navigation drawer for Workspaces as well as Chat. Desktop keeps its fixed rails.
+navigation drawer for Workspaces as well as Chat. Desktop keeps its fixed workspace rail.
 Opening and dismissing the drawer retains native focus return and leaves the
 active table and its pending draft mounted. Use the same shared table-edit
 review and inset keyboard focus policy in both color modes.
@@ -1103,7 +1111,7 @@ keep the complete report; existing table-only XLSX callers remain unchanged.
 
 The existing Workspaces route without a destination renders Forge's
 `SampleDashboard` from `forge/patterns` in the document theme boundary. The
-first-rail Workspaces action and second-rail Overview retain their native route,
+Workspaces and Overview actions share a rail and retain their native route,
 history, drawer and current-destination behavior. Named destinations keep their
 native WindowManager tree; errors retain their native recovery content.
 

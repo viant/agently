@@ -58,6 +58,41 @@ it('keeps an authored result unavailable until its native control allows selecti
   expect(onNavigate).toHaveBeenCalledWith('record-detail');
 });
 
+it.each(['admitted', 'stale', 'wrong id', 'foreign'])('routes a declared search result via its live control: %s', async scenario => {
+  vi.stubGlobal('ResizeObserver', class {observe() {} disconnect() {}});
+  const groups = {records: {visible: true, rows: [{id: 7, name: 'Field notes'}]}};
+  const windowForm = signal({searchAllowed:true, searchQuery:'Field', searchCategory:'all', searchStatus:'ready', searchGroups:groups});
+  const uri = 'window://sample/list';
+  const route = {destination:'["sample","records"]', detail:['items','name','Id',scenario === 'wrong id' ? 8 : 7]};
+  const activate = vi.fn(({event}) => {
+    if (scenario === 'stale') windowForm.value = {...windowForm.value, searchGroups:{}};
+    return event?.detail === 'record' && route;
+  });
+  fixture.context = {signals:{windowForm, message:signal([])}, lookupHandler:()=>activate};
+  fixture.metadata = {
+    window:{navigation:{records:{title:'Records',resourceUri:scenario === 'foreign' ? 'window://foreign/list' : uri}}},
+    view:{content:{containers:[
+      {items:[{id:'searchQuery',type:'text'},{id:'searchCategory',type:'select',options:[{value:'records',label:'Records'}]},{id:'searchSubmit',type:'button'}]},
+      {id:'recordsResults',repeat:{iterator:{name:'row'},item:{id:'open-${row.id}',type:'button',on:[{event:'onClick',handler:'openRecord'}]}}},
+    ]}},
+  };
+  const onRecord = vi.fn(()=>true), onNavigate = vi.fn();
+  render(<WorkspaceGlobalSearch mount={document.body} onRecord={onRecord} onNavigate={onNavigate}
+    entry={{title:'Search',action:{resourceUri:'window://sample/search',providerIdentity:'source'}}}/>);
+  const input = screen.getByRole('searchbox', {name:'Global Search'});
+  fireEvent.focus(input);
+  const result = await screen.findByRole('button', {name:/Field notes/});
+  await act(async () => { fireEvent.click(result); });
+  expect(activate).toHaveBeenCalledTimes(scenario === 'foreign' ? 0 : 1);
+  expect(onNavigate).not.toHaveBeenCalled();
+  if (scenario === 'admitted') {
+    expect(onRecord).toHaveBeenCalledWith(uri, 'source', route.destination, JSON.stringify(route.detail));
+    expect(input.getAttribute('aria-expanded')).toBe('false');
+  } else {
+    expect(onRecord).not.toHaveBeenCalled();
+  }
+});
+
 it('uses the authored category change to narrow results and expand the selected group', async () => {
   vi.stubGlobal('ResizeObserver', class {observe() {} disconnect() {}});
   const projects = [{id: 1, name: 'Field notes'}, {id: 2, name: 'Field journal'}];

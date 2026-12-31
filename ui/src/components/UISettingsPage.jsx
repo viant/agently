@@ -8,20 +8,22 @@ import ConnectorSettings from './ConnectorSettings';
 import './ConnectorSettings.css';
 import {Button, Switch} from '@blueprintjs/core';
 import { resetUIPreferences, setDeveloperMode, useDeveloperMode } from '../services/uiPreferences';
-import { uiSettingsReturnHref } from '../services/uiSettingsNavigation';
+import { uiSettingsReturnHref, workspaceSettingsHref } from '../services/uiSettingsNavigation';
 
 const settingsTabs = [
   {id: 'preferences', label: 'Preferences'},
   {id: 'connectors', label: 'Connectors'},
 ];
 
-export default function UISettingsPage() {
+export default function UISettingsPage({embedded = false}) {
+  const Surface = embedded ? 'div' : 'main';
   const [tab, setTab] = useState(() => {
-    const requested = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab');
+    const requested = !embedded && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab');
     return settingsTabs.find(item => item.id === requested)?.id ?? 'preferences';
   });
   const selectTab = (next) => {
     setTab(next);
+    if (embedded) return;
     const url = new URL(window.location.href);
     url.searchParams.set('tab', next);
     window.history.replaceState(null, '', url);
@@ -29,11 +31,13 @@ export default function UISettingsPage() {
   const developerMode = useDeveloperMode();
   const returnHref = uiSettingsReturnHref();
   return (
-    <ForgeThemeBoundary windowKey="ui-settings"><main className="app-ui-settings" data-testid="ui-settings-page">
+    <ForgeThemeBoundary windowKey="ui-settings"><Surface className="app-ui-settings" data-testid="ui-settings-page">
       <header className="app-ui-settings-header">
-        <Link to={returnHref} className="app-ui-settings-back" aria-label="Back to Agently"><UnifiedIcon name="arrow-left" aria-hidden="true" /> Agently</Link>
-        <h1>UI Settings</h1>
-        <a href={`/ui/workspace?returnTo=${encodeURIComponent(returnHref)}`}>Manage Workspace</a>
+        {!embedded && <>
+          <Link to={returnHref} className="app-ui-settings-back" aria-label="Back to Agently"><UnifiedIcon name="arrow-left" aria-hidden="true" /> Agently</Link>
+          <h1>UI Settings</h1>
+        </>}
+        <a href={embedded ? workspaceSettingsHref() : `/ui/workspace?returnTo=${encodeURIComponent(returnHref)}`}>Manage Workspace</a>
       </header>
       <div role="tablist" aria-label="Settings" className="app-settings-tabs">
         {settingsTabs.map(({id: value, label}, index) => <button key={value} id={`settings-${value}`} role="tab" aria-selected={tab === value} aria-controls={`settings-panel-${value}`} tabIndex={tab === value ? 0 : -1} onClick={() => selectTab(value)} onKeyDown={(event) => {
@@ -67,6 +71,6 @@ export default function UISettingsPage() {
       </section>
       <Button className="app-ui-settings-reset" minimal icon={<UnifiedIcon name="reset"/>} text="Reset UI defaults" onClick={resetUIPreferences} />
       </div>}
-    </main></ForgeThemeBoundary>
+    </Surface></ForgeThemeBoundary>
   );
 }

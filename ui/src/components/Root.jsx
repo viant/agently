@@ -1594,6 +1594,10 @@ export default function Root() {
               destination={sectionDestination}
               onSectionChange={(...args) => {setSearchResultWindowId(null);shellNavigation.selectSection(...args);}}
               headerActionId={searchAction?.id}
+              renderHeaderSearch={workspaceSearchHeader ? onRecord =>
+                <WorkspaceGlobalSearch entry={searchAction} mount={viewerHeaderMount} onNavigate={setSearchResultWindowId} onRecord={onRecord}/> : null}
+              headerUtilityActionId={hostConfig?.workspace?.headerUtilityActionId}
+              headerUtilityMount={workspaceSearchHeader ? viewerHeaderMount : null}
               onManageWorkspace={() => {
                 if (usesSharedDesignSystem(workspaceTheme)) { window.location.href = workspaceSettingsHref(); return; }
                 backendSelection.select('agently');shellNavigation.selectSection('chat');
@@ -1639,8 +1643,9 @@ export default function Root() {
           <main className={`app-chat-pane${showChatChrome ? ' is-chat-main-window' : ''}`} inert={!fixedNavigation && sectionNavigation && isCompactShell && isSidebarOpen ? '' : undefined}>
             {workspaceSearchHeader && isCompactShell && <ShellIconButton ref={navigationTriggerRef} icon="lucide:menu" label="Open navigation"
               className="app-workspace-navigation-trigger" data-testid="sidebar-toggle" aria-expanded={isSidebarOpen} onClick={() => setIsSidebarOpen(true)}/>}
-            {workspaceSearchHeader && <WorkspaceGlobalSearch entry={searchAction} mount={viewerHeaderMount} onNavigate={setSearchResultWindowId}/>}
-            {showAppSection ? <AppSectionContent noHeaderTabs={workspaceSearchHeader} headerMount={viewerHeaderMount} window={sectionWindow} title={workspaceOverview ? 'Overview' : currentSectionView?.overview ? currentSectionView.overview.title || 'My workspace' : appSectionTitle} error={currentSectionView?.error} overview={currentSectionView?.overview}
+            {showAppSection ? <AppSectionContent noHeaderTabs={workspaceSearchHeader} headerMount={viewerHeaderMount} window={sectionWindow}
+              navigation={sectionWindow?.windowId === currentSectionView?.windowId ? shellNavigation : null}
+              title={workspaceOverview ? 'Overview' : currentSectionView?.overview ? currentSectionView.overview.title || 'My workspace' : appSectionTitle} error={currentSectionView?.error} overview={currentSectionView?.overview}
               content={workspaceOverview ? <ForgeThemeBoundary presentation="document" windowKey="workspace-overview"><SampleDashboard/></ForgeThemeBoundary> : undefined}/> : null}
             {backendSelection.visited.map(connection => (
               <div key={connection.id} style={{ display: !showAppSection && backendSelection.selectedId === connection.id ? 'flex' : 'none', flex: 1, minHeight: 0, flexDirection: 'column' }}>

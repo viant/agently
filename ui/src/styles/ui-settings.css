@@ -4,6 +4,7 @@
   background: var(--forge-surface, var(--app-bg));
   color: var(--forge-text, var(--app-text));
 }
+.forge-drawer-body .app-ui-settings { min-height: 0; padding: 0; }
 .app-ui-settings-header,
 .app-ui-settings-card { max-width: 760px; margin-inline: auto; }
 .app-ui-settings-header h1 { margin: 14px 0 20px; font-size: 24px; line-height: 1.25; }

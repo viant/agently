@@ -2,6 +2,8 @@ import {usesSharedDesignSystem} from 'forge/utils/componentSystem';
 import {Icon as UnifiedIcon} from 'forge/components';
 import {applicationScope} from '../services/applicationScope';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {createPortal} from 'react-dom';
+import {ShellIconButton} from './ShellHeader.jsx';
 import {Button, Menu, MenuItem} from '@blueprintjs/core';
 import { useSignals } from '@preact/signals-react/runtime';
 import { activeWindows, selectedWindowId, selectedTabId, getFormSignal } from 'forge/core';
@@ -9,13 +11,13 @@ import { resolveNavigationParameters } from 'forge/utils/navigationParameters';
 import { sdkBaseURL } from '../endpoint';
 import { getAuthMeSilently } from '../services/agentlyClient';
 import Sidebar from './Sidebar';
-import SectionNavigation, {SectionDestinationButton} from './SectionNavigation.jsx';
+import SectionNavigation, {SectionDestinationButton, SectionRailButton} from './SectionNavigation.jsx';
 import NavigationFlyout, {NavigationSubmenu} from 'forge/components/NavigationFlyout.jsx';
 import {Button as SharedButton, Icon as SharedIcon, Typography, typographyProps} from 'forge/components';
 import { openWindow } from './menuBarHelpers';
 import { MAIN_CHAT_WINDOW_ID } from '../services/conversationWindow';
 
-import { openLayoutURL, layoutWindowDestinations, layoutNavigationGroups, workspaceApplicationKey } from './layoutNavigation';
+import { openLayoutURL, resolveLayoutURL, layoutWindowDestinations, layoutNavigationGroups, workspaceApplicationKey } from './layoutNavigation';
 import { workspaceResources } from '../services/workspaceResources';
 import { getWorkspaceStyleManager,workspaceStyleAccountKey } from '../services/workspaceStyles';
 import { request } from '../services/httpClient';
@@ -25,6 +27,9 @@ import {iconNames} from 'forge/components/Icon.jsx';
 import {personalWorkspaceLayout, browserWorkspaceVisibility, workspaceVisibilityScope, visibilityKey, visibleWorkspaceApplications, PERSONAL_WORKSPACE_ID, WORKSPACE_PREFERENCE_STORAGE_KEY, workspaceShowsTiles, workspaceShowsMenu, visibleWorkspaceMenus} from '../services/personalWorkspace';
 
 const DEFAULT_SPLIT = 0.5;
+// Keep nested menus in the flyout's theme and focus scope, but let Blueprint
+// position them against the viewport outside the scrollable parent menu.
+const navigationSubmenuProps = {positioningStrategy: 'fixed', boundary: [], hoverCloseDelay: 180};
 
 export function resolveLayoutWindowKey(action = {}) {
   if (action.resourceUri) return action.resourceUri;
@@ -58,12 +63,13 @@ export function selectedWindowInputs() {
   return {...opened?.parameters, ...form};
 }
 
-export default function WorkspaceSidebar({ discoveryReady = true, conversationId = '', collapsed = false, onNavigate, onExpand, onOpenWorkspace, onManageWorkspace, onTopbarActionsChange, onWorkflowApplicationsChange, section = 'chat', destination = '', onSectionChange, headerActionId, onSectionWindow, onSectionPresentationChange, brandRef, profileRef, drawerHidden = false, drawerMode = false, onDismiss, returnFocusRef }) {
+export default function WorkspaceSidebar({ discoveryReady = true, conversationId = '', collapsed = false, onNavigate, onExpand, onOpenWorkspace, onManageWorkspace, onTopbarActionsChange, onWorkflowApplicationsChange, section = 'chat', destination = '', onSectionChange, headerActionId, renderHeaderSearch, headerUtilityActionId, headerUtilityMount, onSectionWindow, onSectionPresentationChange, brandRef, profileRef, drawerHidden = false, drawerMode = false, onDismiss, returnFocusRef }) {
   useSignals();
   const workspaceStyle = useWorkspaceStyle();
   const themeId = workspaceStyle?.state.themeId;
   const fixedRail = usesSharedDesignSystem(workspaceStyle?.state);
-  const fixedSecondary = fixedRail && section === 'workspaces' && !drawerMode;
+  const workspaceRail = fixedRail && section === 'workspaces';
+  const fixedWorkspace = workspaceRail && !drawerMode;
   const navigationIcon = (icon, fallback = 'lucide:folder') => {
     const alias = {'volume-up': 'megaphone', exchange: 'handshake', media: 'image', shop: 'building', 'group-objects': 'users', tags: 'tag', 'timeline-events': 'calendar', 'timeline-line-chart': 'chart-no-axes-combined', 'predictive-analysis': 'trending-up'}[icon] || icon;
     const name = `lucide:${String(alias || '').replace(/^lucide:/, '')}`;
@@ -385,6 +391,10 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
   const historyEnabled = !!layout && layout.left?.history?.enabled !== false;
   const history = layout?.left?.history || {};
   const sections = navigationEnabled && layout?.left?.navigation?.presentation === 'sections';
+  const topbarActions = layout?.topbar?.actions;
+  const railActions = useMemo(() => (topbarActions || []).filter(({id, action}) => id !== headerActionId &&
+    (!fixedRail || ['window', 'report'].includes(action?.type) || resolveLayoutURL(action))),
+  [topbarActions, headerActionId, fixedRail]);
   useEffect(() => {
     onSectionPresentationChange?.(layout ? sections : null);
   }, [layout, sections, onSectionPresentationChange]);
@@ -510,6 +520,7 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
         const current = containsDestination(menu, path, application);
         const children = menu.children.map(child => renderMenu(child, path, true, application));
         if (inFlyout) return <NavigationSubmenu key={menu.id} text={displayTitle} active={current}
+          popoverProps={navigationSubmenuProps}
           disabled={menu.disabled || application?.disabled}>
           {children}
         </NavigationSubmenu>;
@@ -616,13 +627,27 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
   };
 
   if (sections) {
-    const actions = (layout?.topbar?.actions || []).map(entry => ({...entry, disabled: entry.disabled || (entry.action?.type === 'window' && resolveNavigationParameters(entry.action, windowInputs).missing)}));
-    const action = actions.find(entry => `action:${entry.id}` === section);
+    const openSearchRecord = (uri, providerIdentity, path, detail) => {
+      const menu = destinations.get(path);
+      if (!onSectionChange || !menu || menu.disabled || menu.action?.type !== 'window' ||
+          menu.action.resourceUri !== uri || !detail || detail.length > 512) return false;
+      const app = applications.find(item => item.id === menu.applicationId);
+      if (!app || (providerIdentity && (menu.action.providerIdentity || app.providerIdentity) !== providerIdentity) ||
+          !resolveLayoutWindowOptions(menu.action, conversationId, applicationScope.inputs(app, selectedWindowInputs()))) return false;
+      onSectionChange('workspaces', menu.destination, detail);
+      onNavigate?.();
+      return true;
+    };
+    const actions = railActions.map(entry => ({...entry, disabled: entry.disabled || (entry.action?.type === 'window' && resolveNavigationParameters(entry.action, windowInputs).missing)}));
+    const headerUtility = headerUtilityMount && headerUtilityActionId && actions.find(entry =>
+      entry.id === headerUtilityActionId && entry.action?.type === 'window' && resolveLayoutWindowKey(entry.action));
+    const sectionActions = headerUtility ? actions.filter(entry => entry !== headerUtility) : actions;
+    const action = topbarActions?.find(entry => `action:${entry.id}` === section);
     const selectSection = next => {
       const destination = actions.find(entry => `action:${entry.id}` === next);
       if (destination?.disabled) return;
       if (destination && openLayoutURL(destination.action)) return;
-      if (collapsed && !fixedSecondary && !next.startsWith('action:')) onExpand?.();
+      if (collapsed && !fixedWorkspace && !next.startsWith('action:')) onExpand?.();
       onSectionChange?.(next);
       if (next === 'chat') {
         selectedWindowId.value = MAIN_CHAT_WINDOW_ID;
@@ -630,21 +655,23 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
       }
       if (next !== 'workspaces') onNavigate?.();
     };
-    return <div className={`app-layout-sidebar is-sections${fixedSecondary ? ' has-fixed-secondary' : collapsed ? ' is-collapsed' : ''}`} hidden={!fixedSecondary && drawerHidden} inert={!fixedSecondary && drawerHidden ? '' : undefined}>
-      <SectionNavigation section={section} actions={actions.filter(action => action.id !== headerActionId)} onSelect={selectSection} brandRef={brandRef} headingActionsRef={setSearchMount} profileRef={profileRef}
-        drawerOpen={!fixedSecondary && drawerMode && !drawerHidden} onDismiss={onDismiss} returnFocusRef={returnFocusRef}
+    return <div className={`app-layout-sidebar is-sections${workspaceRail ? ' has-workspace-rail' : collapsed ? ' is-collapsed' : ''}`} hidden={!fixedWorkspace && drawerHidden} inert={!fixedWorkspace && drawerHidden ? '' : undefined}>
+      {renderHeaderSearch?.(openSearchRecord)}
+      {headerUtility && createPortal(
+        <ShellIconButton icon={headerUtility.icon || 'lucide:layout-grid'} label={headerUtility.title}
+          disabled={headerUtility.disabled} onClick={() => selectSection('action:' + headerUtility.id)}/>,
+        headerUtilityMount,
+      )}
+      <SectionNavigation section={section} actions={sectionActions} onSelect={selectSection} brandRef={brandRef} headingActionsRef={setSearchMount} profileRef={profileRef}
+        drawerOpen={drawerMode && !drawerHidden} onDismiss={onDismiss} returnFocusRef={returnFocusRef}
         railUtilities={<>
-          <button type="button" className="app-section-rail-button" aria-label="Manage Workspace" title="Manage Workspace"
-            disabled={!onManageWorkspace} onClick={() => {onManageWorkspace?.();onNavigate?.();}}>
-            <SharedIcon name="lucide:settings"/>
-          </button>
-          <button type="button" className="app-section-rail-button" aria-label="Reload navigation" title="Reload navigation"
-            onClick={() => setReloadVersion(value => value + 1)}>
-            <SharedIcon name="lucide:refresh-cw"/>
-          </button>
+          {(onManageWorkspace || !fixedRail) && <SectionRailButton label="Manage Workspace" icon="lucide:settings"
+            disabled={!onManageWorkspace} onClick={() => {onManageWorkspace?.();onNavigate?.();}}/>}
+          <SectionRailButton label="Reload navigation" icon="lucide:refresh-cw"
+            onClick={() => setReloadVersion(value => value + 1)}/>
         </>}
-        workspaceNavigation={fixedSecondary || !drawerHidden ? <>
-          <div className="app-secondary-rail-items" aria-label={`${navigationApp?.title || 'Application'} navigation`}>
+        workspaceNavigation={fixedWorkspace || !drawerHidden ? <>
+          <div role="group" className="app-secondary-rail-items" aria-label={`${navigationApp?.title || 'Application'} navigation`}>
             <Button minimal className="forge-navigation-trigger app-secondary-rail-button" {...typographyProps('metadata')}
               aria-current={section === 'workspaces' && !destination ? 'page' : undefined}
               onClick={() => {onSectionChange?.('workspaces'); onNavigate?.();}}>

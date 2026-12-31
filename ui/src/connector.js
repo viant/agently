@@ -41,6 +41,7 @@ export const connectorConfig = {
   workspace: {
     tabs: String(import.meta.env.VITE_WORKSPACE_TABS || 'auto').trim().toLowerCase(),
     headerSearchActionId: 'globalSearch',
+    headerUtilityActionId: 'recentItems',
   },
   mcpUI: {
     sandboxUrl: String(import.meta.env.VITE_MCP_APPS_SANDBOX_URL || '').trim(),

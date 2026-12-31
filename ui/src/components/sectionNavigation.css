@@ -182,8 +182,50 @@
 .app-layout-sidebar.is-sections .app-layout-menus { flex: 0 0 auto; }
 .app-section-menu-empty { padding: var(--agently-theme-spacing-2, 8px); }
 
-/* Workspace navigation keeps the shared compact rail inside the native phone
-   drawer; conversation history retains its existing wider presentation. */
-.app-main.is-compact-shell .app-layout-sidebar.is-sections:has(.app-secondary-rail-items) {
-  width: min(calc(var(--app-section-rail-width, 48px) + var(--forge-navigation-rail-width, 116px)), calc(100vw - var(--forge-spacing-6, 24px)));
+/* Desktop and the phone drawer use the same workspace column. The conversation
+   sidebar retains its independent, user-resizable width. */
+.app-shell.has-section-navigation:not(.is-compact-shell):has(> .app-main > .app-layout-sidebar.has-workspace-rail) {
+  grid-template-columns: var(--forge-navigation-rail-width, 116px) minmax(0, 1fr);
+}
+.app-main .app-layout-sidebar.is-sections.has-workspace-rail {
+  width: min(var(--forge-navigation-rail-width, 116px), calc(100vw - var(--forge-spacing-6, 24px)));
+  flex-basis: var(--forge-navigation-rail-width, 116px);
+}
+.app-section-navigation.has-workspace-rail {
+  --app-section-rail-width: var(--forge-navigation-rail-width, 116px);
+  grid-template-columns: minmax(0, 1fr);
+}
+.has-workspace-rail > .app-section-rail {
+  min-height: 0;
+  overflow-y: auto;
+  border-inline-end: 0;
+}
+.has-workspace-rail .app-section-masthead {
+  justify-content: center;
+  min-height: 0;
+  padding-inline: var(--agently-theme-spacing-2, 8px);
+}
+.has-workspace-rail :is(.app-section-masthead, .app-section-brand, .app-brand, .app-brand-logo) {
+  max-width: 100%;
+}
+.has-workspace-rail .app-brand {
+  flex-direction: column;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.has-workspace-rail .app-brand-name { border: 0; padding: 0; }
+.has-workspace-rail .app-secondary-rail-items {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  width: 100%;
+  gap: var(--agently-theme-spacing-1, 4px);
+}
+.has-workspace-rail .app-section-rail-footer {
+  flex-flow: row wrap;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.has-workspace-rail .app-section-profile .app-user-menu {
+  width: min(240px, calc(100vw - var(--app-section-rail-width) - var(--agently-theme-spacing-2, 8px)));
 }

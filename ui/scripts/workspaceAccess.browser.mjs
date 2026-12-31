@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
 import {createServer} from 'vite';
 
@@ -103,6 +106,126 @@ async function verifyWorkspaceAccess(browser, baseURL) {
   console.log('Signed-out sign-in appearance and native authentication actions passed in four browser cases');
 }
 
+// Use a new context and the real host with a synthetic session. No identity
+// provider, workspace endpoint or logout request leaves the browser.
+async function verifyAccountMenu(browser, baseURL) {
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}, serviceWorkers: 'block'});
+  const principal = {provider: 'local', subject: 'fixture', displayName: 'Example Reviewer', sessionBinding: 'fixture'};
+  const logout = [];
+  const core = process.env.AGENTLY_CORE_SOURCE_ROOT || fileURLToPath(new URL('../../../agently-core', import.meta.url));
+  const themeCatalog = JSON.parse(readFileSync(resolve(core, 'protocol/ui/theme/testdata/baseline.json')));
+  const style = {schemaVersion: 1, tokens: {'--forge-component-system': 'shared'}, themeCatalog};
+  const metadata = {workspaceId: 'fixture', uiStyleSource: 'managed', globalStyle: {
+    resourceUri: 'style://global/workspace', resourceConnection: 'public', providerIdentity: 'fixture', styleRevision: 'one',
+  }};
+  const fixture = {...metadata, layoutRevision: 'fixture', layout: {
+    id: 'test', left: {navigation: {enabled: true, presentation: 'sections', groups: [
+      {id: 'more', title: 'More', items: [{applicationId: 'fixture', menuPath: ['*']}]},
+    ]}, history: {enabled: false}},
+    applications: [{id: 'fixture', title: 'Workspace', menus: [
+      {id: 'library', title: 'Library', children: [
+        {id: 'records', title: 'Records', action: {type: 'window', windowKey: 'records'}},
+        {id: 'restricted', title: 'Restricted', disabled: true, action: {type: 'window', windowKey: 'restricted'}},
+      ]},
+    ]}],
+  }};
+  try {
+    await page.route('**/*', route => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (url.origin !== baseURL) return route.abort();
+      if (!url.pathname.startsWith('/v1/')) return route.continue();
+      if (url.pathname === '/v1/api/auth/providers') return route.fulfill({json: {providers: [{id: 'oauth', type: 'bff'}]}});
+      if (url.pathname === '/v1/api/auth/oauth/config') return route.fulfill({json: {usePopupLogin: false}});
+      if (url.pathname === '/v1/api/auth/logout') {
+        logout.push(request.method());
+        return route.fulfill({json: {}});
+      }
+      if (logout.length) return route.fulfill({status: 401, json: {error: 'Authentication required'}});
+      if (url.pathname === '/v1/api/auth/me') return route.fulfill({json: principal});
+      if (url.pathname === '/v1/workspace/layout') return route.fulfill({json: fixture});
+      if (url.pathname === '/v1/workspace/metadata') return route.fulfill({json: metadata});
+      if (url.searchParams.get('uri') === metadata.globalStyle.resourceUri) {
+        return route.fulfill({json: {contents: [{uri: metadata.globalStyle.resourceUri, text: JSON.stringify(style)}]}});
+      }
+      return route.fulfill({json: {}});
+    });
+    await page.goto(baseURL, {timeout: 90000});
+    const rail = page.getByRole('navigation', {name: 'App sections'});
+    const railButton = name => rail.getByRole('button', {name, exact: true});
+    const account = railButton('Account: Example Reviewer');
+    const menu = page.getByTestId('user-menu');
+    await account.waitFor({timeout: 20000}).catch(async error => {
+      console.error((await page.locator('body').innerText()).slice(0, 240));
+      throw error;
+    });
+    const originalURL = page.url();
+
+    // P49-01: hints and dismissal must not activate a destination.
+    const activeItem = rail.locator('[aria-current="page"]');
+    const selected = await activeItem.first().getAttribute('aria-label');
+    for (const label of ['Chat', 'Workspaces', 'Reload navigation', 'Theme settings', 'Account: Example Reviewer']) {
+      const hint = page.getByRole('tooltip').filter({hasText: label});
+      await railButton(label).hover();
+      await hint.first().waitFor({timeout: 4000});
+      assert.equal(await menu.isVisible(), false);
+      await page.mouse.move(800, 450);
+      await hint.first().waitFor({state: 'hidden'});
+    }
+    await railButton('Reload navigation').focus();
+    await page.getByRole('tooltip').filter({hasText: 'Reload navigation'}).first().waitFor({timeout: 4000});
+    assert.equal(await activeItem.first().getAttribute('aria-label'), selected);
+    assert.equal(page.url(), originalURL);
+    await account.click();
+    await menu.waitFor();
+    await page.keyboard.press('Escape');
+    await menu.waitFor({state: 'hidden'});
+    assert.equal(await account.evaluate(node => document.activeElement === node), true);
+    await account.click();
+    await menu.waitFor();
+    await page.mouse.click(800, 450);
+    await menu.waitFor({state: 'hidden'});
+
+    // P49-04: Settings stays over the current page. Logout is a mock POST.
+    await account.click();
+    await menu.getByRole('menuitem', {name: 'UI Settings'}).click();
+    const settings = page.getByRole('dialog', {name: 'UI Settings'});
+    await settings.waitFor();
+    assert.equal(await settings.getAttribute('aria-modal'), 'true');
+    assert.equal(await settings.getByRole('tab', {name: 'Preferences'}).getAttribute('aria-selected'), 'true');
+    assert.equal(page.url(), originalURL);
+    await page.keyboard.press('Escape');
+    await settings.waitFor({state: 'hidden'});
+    await account.and(page.locator(':focus')).waitFor({timeout: 4000});
+    assert.equal(page.url(), originalURL);
+    assert.deepEqual(logout, []);
+
+    // A mounted submenu can still be clipped by the scrollable category.
+    // Cross the actual gap and let a real click prove pointer admission.
+    await railButton('Workspaces').click();
+    await page.getByRole('button', {name: 'More', exact: true}).hover();
+    const parent = page.getByRole('menuitem', {name: 'Library', exact: true});
+    const child = page.getByRole('menuitem', {name: 'Records', exact: true});
+    await parent.hover();
+    await child.waitFor();
+    assert.equal(await page.getByRole('menuitem', {name: 'Restricted'}).isDisabled(), true);
+    const bounds = await parent.boundingBox();
+    await page.mouse.move(bounds.x + bounds.width + 1, bounds.y + bounds.height / 2);
+    await page.waitForTimeout(90);
+    await child.hover({timeout: 3000});
+    await child.click({timeout: 3000});
+    await page.waitForURL(url => url.searchParams.get('destination') === JSON.stringify(['fixture', 'library', 'records']));
+
+    await account.click();
+    await menu.getByRole('menuitem', {name: 'Logout'}).click();
+    await page.getByRole('heading', {name: 'Sign in to your workspace', exact: true}).waitFor();
+    assert.deepEqual(logout, ['POST']);
+    assert.equal(await account.isVisible(), false);
+  } finally {
+    await page.close();
+  }
+}
+
 export async function verifySignedOutWorkspace() {
   const server = await createServer({mode: 'test', server: {host: '127.0.0.1', port: 0}});
   let browser;
@@ -110,6 +233,8 @@ export async function verifySignedOutWorkspace() {
     await server.listen();
     const baseURL = `http://127.0.0.1:${server.httpServer.address().port}`;
     browser = await chromium.launch({headless: true, channel: process.env.PLAYWRIGHT_CHANNEL || 'chromium'});
+    await verifyAccountMenu(browser, baseURL);
+    console.log('Rail hints, account menu, settings drawer and mock logout passed');
     await verifyWorkspaceAccess(browser, baseURL);
   } finally {
     await browser?.close();

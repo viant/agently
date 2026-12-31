@@ -4,6 +4,8 @@ import {afterEach, expect, it, vi} from 'vitest';
 import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {SettingProvider, activeWindows, selectedWindowId, addWindow, removeWindow} from 'forge/core';
 import {getWindowContext} from 'forge/core/context/registry.js';
+import {resolveTableLink} from 'forge/utils/tableLink.js';
+import {useShellNavigation} from '../hooks/useShellNavigation.js';
 
 const {getAuthMeSilently}=vi.hoisted(()=>({getAuthMeSilently:vi.fn()}));
 vi.mock('../services/agentlyClient',()=>({getAuthMeSilently}));
@@ -40,6 +42,389 @@ function Workspace({sidebarVersion=0,sections=false}){
       : <ConversationWorkspaceSurface activeSurface="workspace" workspaceWindow={entry} workspaceWindows={[entry]} chatWindow={null}/> : null}
   </>;
 }
+
+const listRoute = JSON.stringify(['example','directory']);
+const recordLink = {
+  kind:'window', windowKey:'detail', identityParameters:['EntityId'],
+  parameters:{EntityId:{source:'row', selector:'id', wrap:'array'}},
+  windowTitleSource:'value',
+};
+const detailQuery = id => JSON.stringify(['items','name','EntityId',id]);
+// Synthetic result view: both the ID and name open a fresh instance.
+const resultLink = {
+  kind:'window',windowKey:'result',newInstance:true,identityParameters:['EntityId'],
+  windowTitleSource:'row',windowTitleTemplate:'{{name}}',
+  parameters:{EntityId:{source:'row',selector:'id'},sourceKind:'preset',sourceId:'summary',mode:'result',executeOnOpen:true},
+};
+function Directory({entry, destination}) {
+  const navigation = useShellNavigation({enabled:true, section:'workspaces', destination, onRestore:()=>{}});
+  const [header,setHeader] = React.useState(null);
+  return <>
+    <header ref={setHeader}/>
+    <AppSectionContent noHeaderTabs window={entry} navigation={navigation} headerMount={header}/>
+  </>;
+}
+
+async function mountDirectory({detail, link=recordLink, denied=false, denyRows=false, denyChild=false, dynamic=false, pendingList, pendingChild, multipleSources=false,
+  destination=listRoute, listKey='window://example/list', containerId='items', rows=[{id:51,name:'First'},{id:52,name:'Second'}], href, idLink, idColumn}={}) {
+  vi.stubGlobal('ResizeObserver',class {observe(){} unobserve(){} disconnect(){}});
+  const query = new URLSearchParams({section:'workspaces', destination, retain:'yes'});
+  if (detail) query.set('detail',detail);
+  window.history.replaceState(null,'',href ?? '/?'+query);
+  const reads=[];
+  vi.stubGlobal('matchMedia',()=>({matches:false,addEventListener(){},removeEventListener(){}}));
+  const column = {id:'name',type:'link',name:'Item',link};
+  const listRead = vi.fn(()=>denyRows ? new Response('Forbidden',{status:403}) : new Response(JSON.stringify({rows}),
+    {headers:{'Content-Type':'application/json'}}));
+  vi.stubGlobal('fetch',vi.fn(async url=>{
+    const path = decodeURIComponent(new URL(String(url),'http://localhost').pathname);
+    if (path.endsWith('/items')) {
+      const result = listRead();
+      if (pendingList) await pendingList;
+      return result;
+    }
+    if (!path.includes('/forge/window/')) throw Error('Unexpected service request');
+    const isList=path.endsWith('/'+listKey.split('/').at(-1));
+    reads.push(isList?'list':'detail');
+    if (!isList && pendingChild) await pendingChild;
+    if (isList ? denied : denyChild) return new Response('Forbidden',{status:403});
+    const data=isList?{
+      namespace:'Directory',
+      dataSource:{
+        ...(multipleSources && {draft:{autoFetch:false,service:{uri:'/draft',endpoint:'appAPI'}}}),
+        items:{autoFetch:true,service:{uri:'/items',endpoint:'appAPI'},selectors:{data:'rows'}},
+      },
+      view:{content:{id:'root',containers:[
+        {id:'search',items:[{id:'term',label:'Search directory',type:'text',scope:'windowForm',dataField:'term'}]},
+        {id:containerId,...(dynamic ? {dataSourceRefs:{all:'items'},dataSourceRefSelector:'viewMode'} : {dataSourceRef:'items'}),
+          fetchData:true,table:{columns:idLink ? [column,{id:'id',name:'ID',type:'link',link:idLink,...idColumn}] : [column]}},
+      ]}},
+    }:{namespace:'Detail',view:{content:{id:'detail',items:[{id:'detailName',type:'text',label:'Detail data',scope:'windowForm',dataField:'value'}]}}};
+    return new Response(JSON.stringify({data}),{headers:{'Content-Type':'application/json'}});
+  }));
+  const entry=addWindow('Directory',null,listKey,null,true,dynamic?{viewMode:'all'}:{},{region:'app.section'});
+  const app=render(<SettingProvider endpoints={{appAPI:{baseURL:'/v1/api'}}}
+    connectorConfig={{window:{service:{uri:'agently/forge/window',endpoint:'appAPI'}}}}>
+    <Directory entry={entry} destination={destination}/>
+  </SettingProvider>);
+  await waitFor(()=>expect(reads).toContain('list'));
+  if (denyRows) await waitFor(()=>expect(getWindowContext(entry.windowId)?.Context('items').signals.control.peek().error).toBeTruthy());
+  else if (pendingList) await waitFor(()=>expect(listRead).toHaveBeenCalledTimes(1));
+  else if (!denied) await screen.findByText(rows[0].name);
+  const open=async (id, overrides)=>act(async()=>{
+    const context=getWindowContext(entry.windowId);
+    const target=resolveTableLink({column,row:{id},value:'Private label',context});
+    if (overrides) Object.assign(target.parameters,overrides);
+    context.handlers.window.openTarget({context,target});
+  });
+  return {entry,open,reads,app,listRead};
+}
+
+it.each([undefined,detailQuery(52)])('isolates a malformed sibling when indexing a list and restoring a valid link %#', async detail=>{
+  const {entry,reads,listRead}=await mountDirectory({detail,idLink:{...recordLink,windowKey:'../detail'}});
+  if (!detail) {
+    expect(selectedWindowId.peek()).toBe(entry.windowId);
+    expect(reads).toEqual(['list']);
+    fireEvent.click(screen.getByText('Second'));
+  }
+  await screen.findByLabelText('Detail data');
+  expect(new URL(window.location.href).searchParams.get('detail')).toBe(detailQuery(52));
+  expect(reads).toEqual(['list','detail']);
+  expect(listRead).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  {on:[{event:'onVisible',handler:'dataSource.isSelected'}]},
+  {type:'editableText',cellProperties:{disabled:true,commitOnBlur:true}},
+])('does not restore a link hidden or disabled by its native cell %#',async idColumn=>{
+  const {entry,reads}=await mountDirectory({detail:JSON.stringify(['items','id','EntityId',52]),idLink:recordLink,idColumn});
+  expect(reads).toEqual(['list']);
+  expect(selectedWindowId.peek()).toBe(entry.windowId);
+  expect(screen.getByRole('button',{name:'Second'})).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'52'})).toBeNull();
+});
+
+it('restores the clicked archived Order from its URL alone and returns to the list on Back', async()=>{
+  // Mirror the published row link. Only the admitted list supplies the target window.
+  const roster={
+    destination:JSON.stringify(['dspui','administration','archivedOrders']),
+    listKey:'window://dspui/archivedOrders', containerId:'orderArchiveRoster', multipleSources:true,
+    rows:[{id:1481836,name:'Other order'},{id:1481837,name:'Archived order'}],
+    link:{kind:'window',windowKey:'order',identityParameters:['AdOrderId'],
+      parameters:{AdOrderId:{source:'row',selector:'id',wrap:'array'}},windowTitle:'Order',windowTitleSource:'value'},
+  };
+  const clicked=roster.rows[1];
+  const original=await mountDirectory(roster);
+  const listURL=window.location.href;
+  fireEvent.click(screen.getByRole('button',{name:clicked.name}));
+  await screen.findByLabelText('Detail data');
+  const selected=()=>activeWindows.peek().find(entry=>entry.windowId===selectedWindowId.peek());
+  const order={windowKey:'window://dspui/order',parameters:{AdOrderId:[clicked.id]}};
+  expect(selected()).toMatchObject({...order,parentKey:original.entry.windowId});
+  const href=window.location.href;
+  const address=new URL(href).searchParams;
+  expect(address.get('destination')).toBe(roster.destination);
+  expect(JSON.parse(address.get('detail'))).toEqual([roster.containerId,'name','AdOrderId',clicked.id]);
+  expect(original.reads).toEqual(['list','detail']);
+  expect(original.listRead).toHaveBeenCalledTimes(1);
+
+  // A fresh mount keeps the URL but no previous window, form or history state.
+  original.app.unmount();
+  for (const entry of [...activeWindows.peek()]) removeWindow(entry.windowId);
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  const reloaded=await mountDirectory({...roster,href,rows:[...roster.rows].reverse()});
+  await screen.findByLabelText('Detail data');
+  expect(selected()).toMatchObject({...order,parentKey:reloaded.entry.windowId});
+  expect(window.history.state.agentlyShell.index).toBe(0);
+  fireEvent.click(screen.getByRole('button',{name:'Go back'}));
+  await waitFor(()=>expect(selectedWindowId.peek()).toBe(reloaded.entry.windowId));
+  expect(window.location.href).toBe(listURL);
+  expect(screen.getByRole('button',{name:clicked.name})).toBeTruthy();
+  expect(reloaded.reads).toEqual(['list','detail']);
+  expect(reloaded.listRead).toHaveBeenCalledTimes(1);
+});
+
+it('restores a fresh scalar result from its address using only the current list constants',async()=>{
+  const original=await mountDirectory({link:resultLink,idLink:resultLink});
+  const listURL=window.location.href;
+  const selected=()=>activeWindows.peek().find(w=>w.windowId===selectedWindowId.peek());
+  const params={...resultLink.parameters,EntityId:52};
+  fireEvent.click(screen.getByRole('button',{name:'Second'}));
+  await screen.findByLabelText('Detail data');
+  expect(selected()).toMatchObject({parentKey:original.entry.windowId,windowKey:'window://example/result',parameters:params});
+  const href=window.location.href;
+  const url=new URL(href);
+  expect(url.searchParams.get('detail')).toBe(detailQuery(52));
+  url.searchParams.delete('detail');
+  expect(url.href).toBe(listURL);
+  expect(original.reads).toEqual(['list','detail']);
+  original.app.unmount();
+  for(const child of [...activeWindows.peek()])removeWindow(child.windowId);
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  const updated={...resultLink,parameters:{...resultLink.parameters,sourceId:'current'}};
+  const cold=await mountDirectory({link:updated,idLink:updated,href});
+  await screen.findByLabelText('Detail data');
+  expect(selected()).toMatchObject({parentKey:cold.entry.windowId,windowKey:'window://example/result',
+    parameters:{...params,sourceId:'current'}});
+  expect(window.history.state.agentlyShell.index).toBe(0);
+  fireEvent.click(screen.getByRole('button',{name:'Go back'}));
+  await waitFor(()=>expect(selectedWindowId.peek()).toBe(cold.entry.windowId));
+  expect(window.location.href).toBe(listURL);
+  expect(cold.reads).toEqual(['list','detail']);
+  expect(cold.listRead).toHaveBeenCalledTimes(1);
+});
+
+it('opens a new scalar result on a repeated click or Forward, without rereading the parent',async()=>{
+  const {entry,reads,listRead}=await mountDirectory({link:resultLink,idLink:resultLink});
+  const children=()=>activeWindows.peek().filter(w=>w.parentKey===entry.windowId);
+  const back=async()=>{
+    fireEvent.click(screen.getByRole('button',{name:'Go back'}));
+    await waitFor(()=>expect(selectedWindowId.peek()).toBe(entry.windowId));
+  };
+  fireEvent.click(screen.getByRole('button',{name:'52'}));
+  await screen.findByLabelText('Detail data');
+  const first=selectedWindowId.peek();
+  await back();
+  fireEvent.click(screen.getByRole('button',{name:'Second'}));
+  await waitFor(()=>expect(reads).toEqual(['list','detail','detail']));
+  const second=selectedWindowId.peek();
+  expect(second).not.toBe(first);
+  await back();
+  fireEvent.click(screen.getByRole('button',{name:'Go forward'}));
+  await waitFor(()=>expect(reads).toEqual(['list','detail','detail','detail']));
+  expect([first,second]).not.toContain(selectedWindowId.peek());
+  expect(children().map(w=>w.parameters.EntityId)).toEqual([52,52,52]);
+  expect(listRead).toHaveBeenCalledTimes(1);
+});
+
+it('keeps an admitted scalar result address when the same link is on two columns',async()=>{
+  const address=JSON.stringify(['items','id','EntityId',52]);
+  const {reads}=await mountDirectory({link:resultLink,idLink:resultLink,detail:address});
+  await screen.findByLabelText('Detail data');
+  expect(new URL(window.location.href).searchParams.get('detail')).toBe(address);
+  expect(window.history.state.agentlyShell.index).toBe(0);
+  expect(reads).toEqual(['list','detail']);
+});
+
+it('does not restore a scalar result against a different workspace destination',async()=>{
+  const address=new URLSearchParams({section:'workspaces',destination:listRoute,detail:detailQuery(52)});
+  const {entry,reads}=await mountDirectory({
+    link:resultLink,destination:JSON.stringify(['example','other']),href:'/?'+address,
+  });
+  expect(selectedWindowId.peek()).toBe(entry.windowId);
+  expect(reads).toEqual(['list']);
+});
+
+it.each([{sourceId:'other'}, {executeOnOpen:false}, {extra:'undeclared'}, {EntityId:[52]}])(
+  'does not record a child with changed scalar result inputs %#',async override=>{
+    const {open,reads}=await mountDirectory({link:resultLink});
+    await open(52,override);
+    await screen.findByLabelText('Detail data');
+    expect(new URL(window.location.href).searchParams.has('detail')).toBe(false);
+    expect(reads).toEqual(['list','detail']);
+  });
+
+it.each([
+  {denyRows:true},
+  {denied:true},
+  {link:{...resultLink,disabled:true}},
+  {link:{...resultLink,parameters:{...resultLink.parameters,mode:{source:'row',selector:'mode'}}}},
+  {link:{...resultLink,parameters:{...resultLink.parameters,mode:{source:'windowForm',selector:'mode'}}}},
+  {link:{...resultLink,parameters:{...resultLink.parameters,mode:['other']}}},
+  {detail:'["items","name","EntityId",52,{"sourceId":"other"}]'},
+  {detail:'["items","name","EntityId","52"]'},
+  {detail:'["items","name","EntityId",9007199254740992]'},
+])('rejects denied or nonliteral scalar result links %#',async input=>{
+  const {entry,reads}=await mountDirectory({link:resultLink,detail:detailQuery(52),...input});
+  expect(selectedWindowId.peek()).toBe(entry.windowId);
+  expect(reads).toEqual(['list']);
+});
+
+it('does not replay an obsolete record after Back overtakes a pending list',async()=>{
+  const gate=Promise.withResolvers();
+  const {entry,reads,listRead}=await mountDirectory({detail:detailQuery(52),pendingList:gate.promise});
+  fireEvent.click(screen.getByRole('button',{name:'Go back'}));
+  await waitFor(()=>expect(new URL(window.location.href).searchParams.has('detail')).toBe(false));
+  await act(async()=>gate.resolve());
+  await screen.findByText('First');
+  expect(selectedWindowId.peek()).toBe(entry.windowId);
+  expect(reads).toEqual(['list']);
+  expect(listRead).toHaveBeenCalledTimes(1);
+});
+
+it('returns from the first record to the same list on the first Back',async()=>{
+  const {entry,reads,listRead}=await mountDirectory();
+  fireEvent.click(screen.getByText('Second'));
+  await screen.findByLabelText('Detail data');
+  fireEvent.click(screen.getByRole('button',{name:'Go back'}));
+  await waitFor(()=>expect(selectedWindowId.peek()).toBe(entry.windowId));
+  expect(new URL(window.location.href).searchParams.has('detail')).toBe(false);
+  fireEvent.click(screen.getByRole('button',{name:'Go forward'}));
+  await waitFor(()=>expect(new URL(window.location.href).searchParams.get('detail')).toBe(detailQuery(52)));
+  expect(reads).toEqual(['list','detail']);
+  expect(listRead).toHaveBeenCalledTimes(1);
+});
+
+it('keeps the list selected if stale child metadata arrives after Back',async()=>{
+  const gate=Promise.withResolvers();
+  const {entry,reads,listRead}=await mountDirectory({pendingChild:gate.promise});
+  const search=screen.getByLabelText('Search directory');
+  fireEvent.change(search,{target:{value:'local filter'}});
+  fireEvent.click(screen.getByText('Second'));
+  await waitFor(()=>expect(reads).toEqual(['list','detail']));
+  fireEvent.click(screen.getByRole('button',{name:'Go back'}));
+  try {
+    await waitFor(()=>expect(selectedWindowId.peek()).toBe(entry.windowId));
+  } finally {
+    await act(async()=>gate.resolve());
+  }
+  await waitFor(()=>expect(getWindowContext(activeWindows.peek().find(w=>w.parentKey===entry.windowId).windowId)).toBeTruthy());
+  expect(selectedWindowId.peek()).toBe(entry.windowId);
+  expect(new URL(window.location.href).searchParams.has('detail')).toBe(false);
+  expect(screen.getByLabelText('Search directory')).toBe(search);
+  expect(search.value).toBe('local filter');
+  expect(listRead).toHaveBeenCalledTimes(1);
+  expect(reads).toEqual(['list','detail']);
+});
+
+it('does not record links that lack an identity declaration',async()=>{
+  const {identityParameters,...link}=recordLink;
+  const {reads}=await mountDirectory({link});
+  fireEvent.click(screen.getByText('First'));
+  await screen.findByLabelText('Detail data');
+  expect(reads).toEqual(['list','detail']);
+  expect(new URL(window.location.href).searchParams.has('detail')).toBe(false);
+});
+
+it('records declared row identities and retains the parent form through Back and Forward', async()=>{
+  const {entry,open,reads,listRead}=await mountDirectory();
+  const field=screen.getByLabelText('Search directory');
+  fireEvent.change(field,{target:{value:'private search'}});
+  fireEvent.click(screen.getByText('First'));
+  await screen.findByLabelText('Detail data');
+  const firstWindow=selectedWindowId.peek();
+  const address=()=>new URL(window.location.href).searchParams;
+  expect(address().get('detail')).toBe(detailQuery(51));
+  expect(address().get('retain')).toBe('yes');
+  expect(window.location.href).not.toMatch(/private|window%3A/i);
+  await open(52);
+  await waitFor(()=>expect(address().get('detail')).toBe(detailQuery(52)));
+  const secondWindow=selectedWindowId.peek();
+  expect(secondWindow).not.toBe(firstWindow);
+  fireEvent.click(screen.getByRole('button',{name:'Go back'}));
+  await waitFor(()=>expect(selectedWindowId.peek()).toBe(firstWindow));
+  fireEvent.click(screen.getByRole('button',{name:'Go back'}));
+  await waitFor(()=>expect(selectedWindowId.peek()).toBe(entry.windowId));
+  expect(address().has('detail')).toBe(false);
+  expect(screen.getByLabelText('Search directory')).toBe(field);
+  expect(field.value).toBe('private search');
+  fireEvent.click(screen.getByRole('button',{name:'Go forward'}));
+  await waitFor(()=>expect(selectedWindowId.peek()).toBe(firstWindow));
+  expect(reads).toEqual(['list','detail','detail']);
+  expect(listRead).toHaveBeenCalledTimes(1);
+});
+
+it('uses the admitted table as caller when a list has multiple sources',async()=>{
+  // A multi-source list has no implicit root datasource. Replay must use the
+  // same active table context as a row click, without requesting the draft.
+  const warning=vi.spyOn(console,'warn');
+  const {reads,listRead}=await mountDirectory({detail:detailQuery(52),multipleSources:true});
+  await screen.findByLabelText('Detail data');
+  expect(activeWindows.peek().find(w=>w.windowId===selectedWindowId.peek()).parameters).toEqual({EntityId:[52]});
+  expect(reads).toEqual(['list','detail']);
+  expect(listRead).toHaveBeenCalledTimes(1);
+  expect(fetch.mock.calls.some(([url])=>String(url).includes('/draft'))).toBe(false);
+  expect(warning).not.toHaveBeenCalledWith('[openWindow] resolveParameters error',expect.anything());
+});
+
+it('looks up an off-page record only through the current dynamic list and target provider',async()=>{
+  const {reads,listRead}=await mountDirectory({detail:detailQuery(807),dynamic:true});
+  await screen.findByLabelText('Detail data');
+  expect(activeWindows.peek().find(w=>w.windowId===selectedWindowId.peek()).parameters).toEqual({EntityId:[807]});
+  expect(reads).toEqual(['list','detail']);
+  expect(listRead).toHaveBeenCalledTimes(1);
+});
+
+it.each([recordLink,resultLink])('preserves a destination denial without exposing or retrying detail data %#',async link=>{
+  const {reads}=await mountDirectory({detail:detailQuery(807),link,denyChild:true});
+  await waitFor(()=>expect(reads).toEqual(['list','detail']));
+  expect(screen.queryByLabelText('Detail data')).toBeNull();
+  expect(getWindowContext(selectedWindowId.peek())).toBeFalsy();
+});
+
+it('restores a record from an admitted list link on a cold workspace visit',async()=>{
+  const {entry,reads}=await mountDirectory({detail:detailQuery(52)});
+  await screen.findByLabelText('Detail data');
+  expect(activeWindows.peek().find(w=>w.windowId===selectedWindowId.peek())).toMatchObject({
+    windowKey:'window://example/detail',parentKey:entry.windowId,parameters:{EntityId:[52]},
+  });
+  expect(reads).toEqual(['list','detail']);
+  expect(window.history.state.agentlyShell.index).toBe(0);
+  fireEvent.click(screen.getByRole('button',{name:'Go back'}));
+  await waitFor(()=>expect(selectedWindowId.peek()).toBe(entry.windowId));
+  expect(new URL(window.location.href).searchParams.has('detail')).toBe(false);
+});
+
+it.each([
+  {detail:detailQuery(52),denied:true},
+  {detail:detailQuery(52),denyRows:true},
+  {detail:detailQuery(52),link:{...recordLink,identityParameters:[]}},
+  {detail:detailQuery(52),link:{...recordLink,windowKey:'../detail'}},
+  {detail:detailQuery(52),link:{...recordLink,modal:true}},
+  {detail:detailQuery(52),link:{...recordLink,parameters:{...recordLink.parameters,extra:{source:'row',selector:'name'}}}},
+  {detail:detailQuery(52),link:{...recordLink,disabledWhen:{source:'row',field:'disabled'}}},
+  {detail:detailQuery(0)},
+  {detail:'["items","name","OtherId",52]'},
+  {detail:'["items","name","EntityId",52,"window://other/edit"]'},
+  {detail:'broken'},
+])('ignores unsupported, stale or denied record links %#',async input=>{
+  const {entry,reads}=await mountDirectory(input);
+  expect(reads).toEqual(['list']);
+  expect(selectedWindowId.peek()).toBe(entry.windowId);
+  expect(activeWindows.peek()).toHaveLength(1);
+});
 afterEach(()=>{
   cleanup();
   window.localStorage.clear();
@@ -47,6 +432,79 @@ afterEach(()=>{
   applicationScope.clear();vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+it.each(['admitted','disabled','wrong provider','stale link'])('restores Help after a global search record visit: %s', async scenario=>{
+  const help = JSON.stringify(['example','help']);
+  const uri = 'window://example/list';
+  const app = {id:'example', providerIdentity:'source', title:'Library', menus:[
+    {id:'help', title:'Help', action:{type:'window',resourceUri:'window://example/help'}},
+    {id:'directory', title:'Directory', disabled:scenario==='disabled', action:{type:'window',resourceUri:uri}},
+  ]};
+  window.history.replaceState(null,'','/?'+new URLSearchParams({section:'workspaces',destination:help,retain:'yes'}));
+  getAuthMeSilently.mockResolvedValue({subject:'reader'});
+  vi.stubGlobal('ResizeObserver',class {observe(){} unobserve(){} disconnect(){}});
+  vi.stubGlobal('matchMedia',()=>({matches:false,addEventListener(){},removeEventListener(){}}));
+  const reads = [];
+  vi.stubGlobal('fetch',vi.fn(async url=>{
+    const path=decodeURIComponent(new URL(String(url),'http://localhost').pathname);
+    if (path.endsWith('/workspace/layout')) return Response.json({workspaceId:'records',layout:{
+      left:{navigation:{presentation:'sections'}},applications:[app],
+    }});
+    if (path.endsWith('/items')) return Response.json({rows:[{id:7,name:'Field notes'}]});
+    if (!path.includes('/forge/window/')) throw new Error('Unexpected service request');
+    const key=path.split('/').at(-1);
+    reads.push(key);
+    return Response.json({data:key==='list'?{
+      namespace:'Directory',
+      dataSource:{items:{autoFetch:true,service:{uri:'/items',endpoint:'appAPI'},selectors:{data:'rows'}}},
+      view:{content:{id:'root',containers:[{id:'items',dataSourceRef:'items',fetchData:true,
+        table:{columns:[{id:'name',type:'link',name:'Item',link:scenario==='stale link'?undefined:recordLink}]}}]}},
+    }:{namespace:key,view:{content:{id:key,items:[{id:'value',type:'text',label:key+' content',scope:'windowForm',dataField:'value'}]}}}});
+  }));
+  function Shell(){
+    const [route, setRoute] = React.useState({section:'workspaces',destination:help});
+    const [entry,setEntry] = React.useState(null);
+    const navigation = useShellNavigation({...route, enabled:true, onRestore:setRoute});
+    return <>
+      <WorkspaceSidebar section={route.section} destination={route.destination} onSectionChange={navigation.selectSection}
+        onSectionWindow={setEntry} renderHeaderSearch={onRecord=>
+          <button onClick={()=>onRecord(uri,scenario==='wrong provider'?'other':'source',listRoute,detailQuery(7))}>Search result</button>}/>
+      {entry && <AppSectionContent window={entry} navigation={navigation}/>}
+    </>;
+  }
+  render(<SettingProvider endpoints={{appAPI:{baseURL:'/v1/api'}}} connectorConfig={{window:{service:{uri:'agently/forge/window',endpoint:'appAPI'}}}}>
+    <Shell/>
+  </SettingProvider>);
+  await screen.findByLabelText('help content');
+  const active = name => screen.getByRole('button',{name,exact:true}).getAttribute('aria-current');
+  expect(active('Help')).toBe('page');
+  fireEvent.click(screen.getByRole('button',{name:'Search result'}));
+  const params=()=>new URL(window.location.href).searchParams;
+  if(scenario==='disabled'||scenario==='wrong provider'){
+    expect(params().get('destination')).toBe(help);
+    expect(reads).toEqual(['help']);
+    return;
+  }
+  if(scenario==='stale link'){
+    await waitFor(()=>expect(reads).toContain('list'));
+    expect(reads).not.toContain('detail');
+    return;
+  }
+  await screen.findByLabelText('detail content');
+  expect(active('Help')).toBeNull();
+  expect(active('Directory')).toBe('page');
+  expect(params().get('destination')).toBe(listRoute);
+  expect(params().get('detail')).toBe(detailQuery(7));
+  expect(params().get('retain')).toBe('yes');
+  expect(reads.filter(key=>key==='detail')).toHaveLength(1);
+  expect(activeWindows.peek().find(entry=>entry.windowId===selectedWindowId.peek())?.parameters).toEqual({EntityId:[7]});
+  act(()=>window.history.back());
+  await waitFor(()=>expect(params().get('destination')).toBe(help));
+  expect(params().has('detail')).toBe(false);
+  await screen.findByLabelText('help content');
+  expect(active('Help')).toBe('page');
+  expect(active('Directory')).toBeNull();
+});
+
 it('keeps a bound section selector and its late-opened child when its own application scope changes',async()=>{
   getAuthMeSilently.mockResolvedValue({subject:'bound-selector-actor'});
   vi.stubGlobal('matchMedia',()=>({matches:false,addEventListener(){},removeEventListener(){}}));

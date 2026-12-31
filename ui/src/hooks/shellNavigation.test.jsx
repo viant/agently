@@ -11,6 +11,37 @@ vi.mock('../services/agentlyClient', () => ({client: {getConversation}}));
 beforeEach(() => {window.history.replaceState(null, '', '/?retain=value'); window.localStorage.clear(); getConversation.mockReset();});
 afterEach(cleanup);
 
+it.each([
+  {section:'workspaces', detail:'["items","name","EntityId",52]'},
+  {section:'workspaces', destination:'["other"]', detail:'x'.repeat(513)},
+])('does not carry an unbound record into a new destination on selection or reload %#', async query => {
+  const destination = '["example","directory"]';
+  window.history.replaceState(null, '', '/?'+new URLSearchParams({...query, retain:'yes'}));
+  const mount = () => renderHook(() => {
+    const [route, setRoute] = React.useState({section:'workspaces'});
+    return useShellNavigation({...route, enabled:true, onRestore:setRoute});
+  });
+  const {result, unmount} = mount();
+  expect(result.current.hasRecord).toBe(false);
+  act(() => result.current.selectSection('workspaces', destination));
+  const selected = () => {
+    const params = new URL(window.location.href).searchParams;
+    expect(params.get('destination')).toBe(destination);
+    expect(params.has('detail')).toBe(false);
+    expect(params.get('retain')).toBe('yes');
+    expect(result.current.hasRecord).toBe(false);
+  };
+  selected();
+  act(() => result.current.back());
+  await waitFor(() => expect(result.current.canGoForward).toBe(true));
+  act(() => result.current.forward());
+  await waitFor(selected);
+  unmount();
+  const reloaded = mount();
+  expect(reloaded.result.current.visit?.destination).toBe(destination);
+  expect(reloaded.result.current.hasRecord).toBe(false);
+});
+
 it('keeps legacy path ownership and only intercepts while the section shell is enabled', () => {
   const restore = vi.fn();
   const {rerender, unmount} = renderHook(enabled => useShellNavigation({enabled, section: 'chat', conversationId: '', onRestore: restore}), {initialProps: false});

@@ -22,6 +22,7 @@ import { client, getAuthMeSilently } from '../services/agentlyClient';
 import { subscribeMCPUIApprovalRequests } from '../services/mcpApps/approvalEvents.js';
 import { MAIN_CHAT_WINDOW_ID, resolveConversationSelection } from '../services/conversationWindow';
 import { uiSettingsHref } from '../services/uiSettingsNavigation';
+import UISettingsPage from './UISettingsPage.jsx';
 import { conversationUsageHref, shouldShowConversationUsage } from '../services/conversationUsage';
 import { resolveWorkspaceBranding } from '../services/workspaceMetadata';
 
@@ -100,6 +101,7 @@ export default function MenuBar({
   const approvalQueueOpen = Boolean(open && !selected && !tasks?.selected);
   const [user, setUser] = useState(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const userMenuRef = useRef(null);
   const [approvalPage, setApprovalPage] = useState(0);
   const [approvalSubmitting, setApprovalSubmitting] = useState(false);
@@ -481,15 +483,14 @@ export default function MenuBar({
           ) : null}
         </div>
   );
-  const renderProfile = () => (
-    <div className="app-topbar-right" ref={userMenuRef}>
+  const profileButton = (
         <Button
           {...(sectionNavigation ? typographyProps('label') : {})}
           minimal
           icon={sectionNavigation ? undefined : profileMount ? <SharedIcon name="lucide:user"/> : 'user'}
           className="app-user-btn"
           aria-label={profileMount ? `Account: ${displayName || "Profile"}` : undefined}
-          title={profileMount ? displayName || "Profile" : undefined}
+          title={profileMount && !sectionNavigation ? displayName || "Profile" : undefined}
           data-testid="user-menu-btn"
           aria-haspopup="menu"
           aria-expanded={userMenuOpen}
@@ -500,6 +501,13 @@ export default function MenuBar({
         >
           {sectionNavigation ? <Typography as="span" typeRole="caption" className="app-account-initials">{initials || <SharedIcon name="lucide:user"/>}</Typography> : profileMount ? null : displayName}
         </Button>
+  );
+  const renderProfile = () => (
+    <div className="app-topbar-right" ref={userMenuRef}>
+        {sectionNavigation && profileMount ? <Tooltip placement="right" disabled={userMenuOpen}
+          content={<span role="tooltip">Account: {displayName || 'Profile'}</span>}>
+          <span tabIndex={-1}>{profileButton}</span>
+        </Tooltip> : profileButton}
         {userMenuOpen ? (
           <div className={`app-user-menu${sectionNavigation ? ' is-document' : ''}`} {...(sectionNavigation ? typographyProps('body') : {})} id="app-user-menu" data-testid="user-menu" role="menu">
             {user?.email ? <div className="app-user-menu-email">{user.email}</div> : null}
@@ -515,7 +523,12 @@ export default function MenuBar({
               className="app-user-menu-settings"
               data-testid="ui-settings-link"
               role="menuitem"
-              onClick={() => { setUserMenuOpen(false); navigate(uiSettingsHref()); }}
+              onClick={() => {
+                setUserMenuOpen(false);
+                if (!sectionNavigation) return navigate(uiSettingsHref());
+                userMenuRef.current?.querySelector('[data-testid="user-menu-btn"]')?.focus();
+                setSettingsOpen(true);
+              }}
             />
             <Button
               minimal
@@ -554,6 +567,10 @@ export default function MenuBar({
       </div>
       {sectionNavigation ? <div className="app-shell-viewer-header" ref={viewerHeaderRef}/> : null}
       {profileMount ? createPortal(renderProfile(), profileMount) : !workspaceSearchHeader ? renderProfile() : null}
+      {sectionNavigation && <ListPageDrawer isOpen={settingsOpen} title="UI Settings"
+        size={listPageDrawerSizes.wide} onClose={() => setSettingsOpen(false)}>
+        <ListPageDrawerBody><UISettingsPage embedded/></ListPageDrawerBody>
+      </ListPageDrawer>}
 
       {approvalQueueOpen && (!sectionNavigation || compactViewerUtilities) ? renderApprovalQueue() : null}
 

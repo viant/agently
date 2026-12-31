@@ -11,6 +11,7 @@ const appearance = {
 vi.mock('./WorkspaceStyleProvider', () => ({useWorkspaceStyle: () => appearance}));
 
 const {default: ThemeModeMenu} = await import('./ThemeModeMenu.jsx');
+const {default: SectionNavigation} = await import('./SectionNavigation.jsx');
 
 describe('ThemeModeMenu', () => {
   afterEach(() => {cleanup(); appearance.manager.setPreference.mockClear();});
@@ -22,6 +23,19 @@ describe('ThemeModeMenu', () => {
     fireEvent.click(screen.getByRole('menuitemradio', {name: /Dark/}));
     expect(appearance.manager.setPreference).toHaveBeenCalledWith('baseline', 'dark');
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  });
+
+  it('keeps the phone rail open when Escape dismisses the portaled theme menu at its trigger', async () => {
+    const dismiss = vi.fn();
+    render(<SectionNavigation drawerOpen onDismiss={dismiss}/>);
+    const trigger = screen.getByRole('button', {name: 'Theme settings'});
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.keyDown(trigger, {key: 'Escape', keyCode: 27});
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(dismiss).not.toHaveBeenCalled();
+    fireEvent.keyDown(trigger, {key: 'Escape', keyCode: 27});
+    expect(dismiss).toHaveBeenCalledOnce();
   });
 
   it('supports arrow navigation, Escape, and outside dismissal', async () => {

@@ -1,4 +1,5 @@
 import React from 'react';
+import {Tooltip} from '@blueprintjs/core';
 import {Icon, Popover, typographyProps} from 'forge/components';
 import {useWorkspaceStyle} from './WorkspaceStyleProvider';
 
@@ -31,7 +32,8 @@ export default function ThemeModeMenu() {
     menuRef.current?.querySelector(`[data-mode="${MODES[next].id}"]`)?.focus();
   };
 
-  return <div className="app-theme-mode-control">
+  return <Tooltip placement="right" disabled={open} content={<span role="tooltip">Theme settings</span>}>
+    <div className="app-theme-mode-control" tabIndex={-1}>
     <Popover placement="right-end" minimal isOpen={open} onInteraction={setOpen} disabled={!state.catalog}
       autoFocus={false} enforceFocus={false} popoverClassName="app-theme-mode-popover"
       onOpened={() => menuRef.current?.querySelector('[aria-checked="true"]')?.focus()}
@@ -49,11 +51,12 @@ export default function ThemeModeMenu() {
       </button>)}
       </div>}
       renderTarget={({ref, className, onClick}) => <button type="button" className={`app-section-rail-button app-theme-mode-trigger ${className}`} ref={ref} onClick={onClick} disabled={!state.catalog}
-        aria-label="Theme settings" title="Theme settings" aria-haspopup="menu" aria-expanded={open}
+        aria-label="Theme settings" aria-haspopup="menu" aria-expanded={open}
         onKeyDown={event => {
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setOpen(true); }
         }}>
         <Icon name="lucide:sun-moon"/>
       </button>}/>
-  </div>;
+    </div>
+  </Tooltip>;
 }

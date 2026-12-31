@@ -117,3 +117,52 @@ Navigation discovery starts after the initial session probe settles or after an
 `agently:authorized` event. Confirmed authentication denial clears navigation.
 Transient probe failures preserve the optimistic shell and allow layout retry.
 Credentials remain in the existing server-side authentication transport.
+
+### Restoring a list record
+
+The section shell retains the menu destination while a list opens a detail tab.
+For a single numeric row identity, declare the same parameter on the Forge link
+and in its identity list.
+
+```yaml
+id: name
+type: link
+link:
+  kind: window
+  windowKey: detail
+  identityParameters: [EntityId]
+  parameters:
+    EntityId: {source: row, selector: id, wrap: array}
+```
+
+For the `items` table, opening record 52 adds the encoded `detail` value
+`["items","name","EntityId",52]`. The URL carries only the table, column,
+parameter name and positive integer. The selected menu and its admitted list
+definition supply the target and provider. On reload the shell waits for the
+normal list read, checks visibility, then invokes the same Forge link. The
+destination still loads under the current session. Missing, ambiguous, denied
+or malformed links cannot request a child. Back and Forward can reuse mounted
+tabs for wrapped IDs. On a fresh detail URL the header Back button returns to
+the list.
+
+A result link that opens a fresh instance can declare a scalar row ID and
+fixed string, boolean or numeric parameters.
+
+```yaml
+id: name
+type: link
+link:
+  kind: window
+  windowKey: result
+  newInstance: true
+  identityParameters: [EntityId]
+  parameters:
+    EntityId: {source: row, selector: id}
+    mode: result
+    executeOnOpen: true
+```
+
+The same four-field address applies. The current admitted link supplies
+the fixed values on each visit. A repeated click or Forward opens a fresh
+result even if a tab for that ID still exists. Additional row bindings,
+context selectors, arrays and objects are ineligible for restoration.

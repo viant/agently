@@ -1,7 +1,7 @@
 import {usesSharedDesignSystem} from 'forge/utils/componentSystem';
 import React from 'react';
 import {Icon, typographyProps} from 'forge/components';
-import {Button} from '@blueprintjs/core';
+import {Button, Tooltip} from '@blueprintjs/core';
 import ThemeModeMenu from './ThemeModeMenu.jsx';
 import {useWorkspaceStyle} from './WorkspaceStyleProvider.jsx';
 import './sectionNavigation.css';
@@ -9,6 +9,14 @@ import './sectionNavigation.css';
 export function SectionDestinationButton({selected = false, className = '', ...props}) {
   return <Button {...props} minimal fill alignText="left" className={`app-layout-menu ${className}`}
     {...typographyProps('body')} aria-current={selected ? 'page' : undefined}/>;
+}
+
+export function SectionRailButton({label, icon, ...props}) {
+  return <Tooltip placement="right" content={<span role="tooltip">{label}</span>}>
+    <button type="button" className="app-section-rail-button" aria-label={label} {...props}>
+      <Icon name={icon}/>
+    </button>
+  </Tooltip>;
 }
 
 function sectionDestinationIcon(destination) {
@@ -20,7 +28,7 @@ function sectionDestinationIcon(destination) {
 // Section selection never changes a conversation or opens a business window.
 // The host supplies those actions through the existing layout contract.
 export default function SectionNavigation({section = 'chat', actions = [], onSelect, brandRef, headingActionsRef, profileRef, children, workspaceNavigation, railUtilities, drawerOpen = false, onDismiss, returnFocusRef}) {
-  const fixedRail = usesSharedDesignSystem(useWorkspaceStyle()?.state);
+  const workspaceRail = usesSharedDesignSystem(useWorkspaceStyle()?.state) && section === 'workspaces' && workspaceNavigation !== undefined;
   const rootRef = React.useRef(null);
   const dismissRef = React.useRef(onDismiss);
   dismissRef.current = onDismiss;
@@ -33,7 +41,8 @@ export default function SectionNavigation({section = 'chat', actions = [], onSel
     (root.querySelector('[aria-current="page"]') || controls()[0])?.focus();
     const keydown = event => {
       if (event.defaultPrevented || !root.contains(event.target)) return;
-      if (event.key === 'Escape' && !root.querySelector('[role="menu"]')) {
+      // Portaled menus can receive Escape at the trigger before moving focus.
+      if (event.key === 'Escape' && !root.querySelector('[role="menu"], [aria-haspopup="menu"][aria-expanded="true"]')) {
         event.preventDefault(); dismissRef.current?.();
       } else if (event.key === 'Tab') {
         const nodes = controls();
@@ -51,25 +60,25 @@ export default function SectionNavigation({section = 'chat', actions = [], onSel
     {id: 'workspaces', title: 'Workspaces', icon: 'lucide:layout-panel-left'},
     ...actions.map(action => ({...action, id: `action:${action.id}`})),
   ];
-  return <div className={`app-section-navigation${fixedRail && section === 'workspaces' ? ' has-fixed-secondary' : ''}`} ref={rootRef} role={drawerOpen ? 'dialog' : undefined} aria-modal={drawerOpen ? true : undefined} aria-label={drawerOpen ? 'Navigation' : undefined}>
+  const masthead = <div className="app-section-masthead"><div className="app-section-brand" ref={brandRef}/><div ref={headingActionsRef} hidden={section !== 'chat'}/></div>;
+  return <div className={`app-section-navigation${workspaceRail ? ' has-workspace-rail' : ''}`} ref={rootRef} role={drawerOpen ? 'dialog' : undefined} aria-modal={drawerOpen ? true : undefined} aria-label={drawerOpen ? 'Navigation' : undefined}>
     <nav className="app-section-rail" aria-label="App sections">
-      {drawerOpen ? <button type="button" className="app-section-rail-button" aria-label="Close navigation" onClick={onDismiss}><Icon name="lucide:x"/></button> : null}
-      {destinations.map(destination => <button key={destination.id} type="button"
-        className="app-section-rail-button" disabled={destination.disabled}
-        aria-label={destination.title} title={destination.title}
+      {workspaceRail && masthead}
+      {drawerOpen ? <SectionRailButton label="Close navigation" icon="lucide:x" onClick={onDismiss}/> : null}
+      {destinations.map(destination => <SectionRailButton key={destination.id}
+        label={destination.title} icon={sectionDestinationIcon(destination)} disabled={destination.disabled}
         aria-current={section === destination.id ? 'page' : undefined}
-        onClick={() => onSelect?.(destination.id)}>
-        <Icon name={sectionDestinationIcon(destination)}/>
-      </button>)}
+        onClick={() => onSelect?.(destination.id)}/>)}
+      {workspaceRail && workspaceNavigation}
       <div className="app-section-rail-footer">
         {railUtilities}
         <ThemeModeMenu/>
         <div className="app-section-profile" ref={profileRef}/>
       </div>
     </nav>
-    <div className="app-section-menu" {...typographyProps('body')}>
-      <div className="app-section-masthead"><div className="app-section-brand" ref={brandRef}/><div ref={headingActionsRef} hidden={section !== 'chat'}/></div>
-      {fixedRail && section === 'workspaces' ? workspaceNavigation : children}
-    </div>
+    {!workspaceRail && <div className="app-section-menu" {...typographyProps('body')}>
+      {masthead}
+      {children}
+    </div>}
   </div>;
 }

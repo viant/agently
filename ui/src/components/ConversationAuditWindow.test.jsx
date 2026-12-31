@@ -41,7 +41,7 @@ it('renders host-declared audit navigation alongside Scheduled tasks', () => {
   const onSelect = vi.fn();
   const view = render(<SectionNavigation actions={[tasks, audit]} onSelect={onSelect}/>);
   const navigation = screen.getByRole('navigation', {name: 'App sections'});
-  expect(within(navigation).getAllByRole('button').map(button => button.title)).toEqual([
+  expect(within(navigation).getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual([
     'Chat', 'Workspaces', 'Scheduled tasks', 'Conversation audit',
   ]);
   fireEvent.click(within(navigation).getByRole('button', {name: 'Conversation audit'}));

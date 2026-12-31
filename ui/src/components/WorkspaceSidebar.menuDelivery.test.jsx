@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import {useState} from 'react';
+import {Classes} from '@blueprintjs/core';
 import {saveBrowserWorkspaceVisibility,workspaceVisibilityScope,workspaceApplicationKey,visibilityKey} from '../services/personalWorkspace';
 import {workspaceStyleAccountKey} from '../services/workspaceStyles';
 import {sdkBaseURL} from '../endpoint';
@@ -103,6 +104,56 @@ it('keeps DS2 categories and additional application menus without a workspace sw
   expect(screen.getByRole('button', {name: 'Records'})).not.toBeNull();
   expect([...document.querySelectorAll('.app-section-navigation svg')].every(icon => icon.classList.contains('lucide'))).toBe(true);
   expect((await screen.findByRole('menuitem', {name: 'Report history'})).querySelector('svg')).toBeNull();
+});
+
+it.each([['one', 'light', false], ['two', 'dark', true]])('combines workspace controls and published destinations in one rail for %s in %s', async (themeId, mode, drawerMode) => {
+  Object.assign(appearance, {themeId, mode, componentSystem: 'shared'});
+  const payload = layoutPayload({applications: [{id: 'library', title: 'Library', menus: [
+    {id: 'list', title: 'Records', action: {type: 'window', windowKey: 'list'}},
+  ]}], topbarActions: [
+    {id: 'missing', title: 'Missing tool'},
+    {id: 'locked', title: 'Locked tool', disabled: true, action: {type: 'window', windowKey: 'locked'}},
+    {id: 'external', title: 'External help', action: {type: 'url', url: 'https://example.com/help'}},
+  ]});
+  payload.layout.left.navigation.presentation = 'sections';
+  fetch.mockResolvedValue(response(payload));
+  const onSectionChange = vi.fn(), onDismiss = vi.fn();
+  render(<WorkspaceSidebar section="workspaces" drawerMode={drawerMode} onDismiss={onDismiss} onSectionChange={onSectionChange}/>);
+  const rail = await screen.findByRole('navigation', {name: 'App sections'});
+  for (const name of ['Workspaces', 'Chat', 'External help', 'Overview', 'Records', 'Reload navigation']) {
+    expect(rail.contains(screen.getByRole('button', {name})), name).toBe(true);
+  }
+  expect(rail.parentElement.querySelector('.app-section-menu')).toBeNull();
+  expect(screen.queryByRole('button', {name: 'Missing tool'})).toBeNull();
+  expect(screen.queryByRole('button', {name: 'Manage Workspace'})).toBeNull();
+  expect(screen.getByRole('button', {name: 'Locked tool'}).disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button', {name: 'Records'}));
+  expect(onSectionChange).toHaveBeenCalledWith('workspaces', '["library","list"]');
+  if (drawerMode) {
+    fireEvent.keyDown(screen.getByRole('button', {name: 'Close navigation'}), {key: 'Escape'});
+    expect(onDismiss).toHaveBeenCalledOnce();
+  }
+});
+
+it('shows rail hints on hover and keyboard focus without activating a destination', async () => {
+  Object.assign(appearance, {componentSystem: 'shared'});
+  const payload = layoutPayload({applications: menuApplications});
+  payload.layout.left.navigation.presentation = 'sections';
+  fetch.mockResolvedValue(response(payload));
+  const change = vi.fn();
+  render(<WorkspaceSidebar section="workspaces" onSectionChange={change}/>);
+  const chat = await screen.findByRole('button', {name: 'Chat'});
+  fireEvent.mouseEnter(chat);
+  expect((await screen.findByRole('tooltip')).textContent).toBe('Chat');
+  fireEvent.mouseLeave(chat);
+  await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+  const reload = screen.getByRole('button', {name: 'Reload navigation'});
+  act(() => reload.focus());
+  expect((await screen.findByRole('tooltip')).textContent).toBe('Reload navigation');
+  expect(document.activeElement).toBe(reload);
+  act(() => reload.blur());
+  await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+  expect(change).not.toHaveBeenCalled();
 });
 
 it('owns the built-in Scheduled Tasks icon while preserving other workspace icons', async () => {
@@ -783,6 +834,43 @@ it('defers discovery until session confirmation and clears menus when the sessio
   expect(topbar).toHaveBeenLastCalledWith([]);
 });
 
+it.each(['light','dark'])('keeps a nested workspace menu open during pointer transit in %s', async mode => {
+  Object.assign(appearance,{themeId:'sample', componentSystem:'shared', mode});
+  const payload=layoutPayload({applications:[{id:'library',title:'Library',providerIdentity:'catalog',
+    menus:[{id:'tools',title:'Tools',children:[
+      {id:'links',title:'Connections',action:{type:'window',windowKey:'links'}},
+      {id:'locked',title:'Restricted',disabled:true,action:{type:'window',windowKey:'locked'}},
+    ]}]}]});
+  payload.layout.left.navigation={enabled:true,presentation:'sections',groups:[
+    {id:'more',title:'More',items:[{applicationId:'library',providerIdentity:'catalog',menuPath:['*']}]},
+  ]};
+  fetch.mockResolvedValue(response(payload));
+  const onSectionChange=vi.fn();
+  render(<WorkspaceSidebar section="workspaces" onSectionChange={onSectionChange}/>);
+  fireEvent.click(await screen.findByRole('button',{name:'More',exact:true}));
+  const tools=await screen.findByRole('menuitem',{name:'Tools',exact:true});
+  fireEvent.mouseEnter(tools);
+  const link=await screen.findByRole('menuitem',{name:'Connections'});
+  const submenu=tools.closest('.'+Classes.POPOVER_TARGET);
+  expect(submenu.classList.contains(Classes.POPOVER_OPEN)).toBe(true);
+  expect(screen.getByRole('menuitem',{name:'Restricted'}).getAttribute('aria-disabled')).toBe('true');
+  vi.useFakeTimers();
+  try {
+    fireEvent.mouseLeave(submenu,{relatedTarget:document.body});
+    await act(()=>vi.advanceTimersByTimeAsync(90));
+    expect(submenu.classList.contains(Classes.POPOVER_OPEN)).toBe(true);
+    fireEvent.mouseEnter(link);
+    await act(()=>vi.advanceTimersByTimeAsync(350));
+    expect(link.isConnected).toBe(true);
+    expect(onSectionChange).not.toHaveBeenCalled();
+    fireEvent.click(link);
+    expect(onSectionChange).toHaveBeenCalledTimes(1);
+    expect(onSectionChange).toHaveBeenCalledWith('workspaces','["library","tools","links"]');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('opens management URL menus in an isolated browser tab', async () => {
   fetch.mockResolvedValue(response(layoutPayload({applications:[{id:'management', title:'Management', menus:[{id:'models',title:'Models', action:{type:'url',url:'https://studio.example/?section=models'}}]}]})));
   const open = vi.spyOn(window, 'open').mockImplementation(() => null);
@@ -844,6 +932,63 @@ it('opens a published search window from the workspace section rail', async () =
   expect(openWindow).toHaveBeenCalledWith(uri, 'Search workspace', [],
     expect.objectContaining({region: 'app.section', parentKey: null}));
   expect(entry.getAttribute('aria-current')).toBe('page');
+});
+
+it.each(['light', 'dark'])('places one admitted workspace utility in the header and keeps its existing section route in %s', async mode => {
+  Object.assign(appearance, {themeId: 'one', componentSystem: 'shared', mode});
+  const uri = 'window://example/visited';
+  const payload = layoutPayload({applications: [], topbarActions: [
+    {id:'search', title:'Search workspace', action:{type:'window', resourceUri:'window://example/search'}},
+    {id:'visited', title:'Viewed records', icon:'lucide:history', action:{type:'window', resourceUri:uri}},
+    {id:'schedule', title:'Schedule', action:{type:'window', windowKey:'schedule'}},
+  ]});
+  payload.layout.left.navigation = {presentation:'sections'};
+  fetch.mockResolvedValue(response(payload));
+  openWindow.mockReturnValue({windowId:'published-visited', windowKey:uri});
+  const onSectionWindow = vi.fn();
+  function Shell() {
+    const [header, setHeader] = useState(null);
+    const [section, setSection] = useState('workspaces');
+    return <>
+      <header ref={setHeader}/>
+      <WorkspaceSidebar section={section} headerActionId="search" headerUtilityActionId="visited"
+        headerUtilityMount={section === 'workspaces' ? header : null}
+        onSectionChange={setSection} onSectionWindow={onSectionWindow}/>
+    </>;
+  }
+  render(<Shell/>);
+  const button = await screen.findByRole('button', {name:'Viewed records'});
+  expect(button.closest('header')).toBeTruthy();
+  expect(screen.getByRole('button', {name:'Schedule'}).closest('nav')).toBeTruthy();
+  expect(screen.queryByRole('button', {name:'Search workspace'})).toBeNull();
+  expect(openWindow).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  await waitFor(() => expect(onSectionWindow).toHaveBeenCalledWith(
+    expect.objectContaining({windowKey:uri}), 'Viewed records', 'action:visited', '', ''));
+  expect(openWindow).toHaveBeenCalledOnce();
+  expect(openWindow).toHaveBeenCalledWith(uri, 'Viewed records', [], expect.objectContaining({region:'app.section'}));
+  expect(screen.getByRole('button', {name:'Viewed records'}).getAttribute('aria-current')).toBe('page');
+});
+
+it('never adds a missing workspace utility or enables it without its required context', async () => {
+  const payload = layoutPayload({applications: [], topbarActions: [
+    {id:'visits', title:'Scoped records', action:{type:'window', resourceUri:'window://example/visits',
+      parameterBindings:{account:{from:['account']}}}},
+  ]});
+  payload.layout.left.navigation = {presentation:'sections'};
+  fetch.mockResolvedValue(response(payload));
+  const onSectionChange = vi.fn();
+  const header = document.createElement('header');
+  const props = {section:'workspaces', headerUtilityMount:header, onSectionChange};
+  const view = render(<WorkspaceSidebar {...props} headerUtilityActionId="missing"/>);
+  await screen.findByRole('button', {name:'Scoped records'});
+  expect(header.childElementCount).toBe(0);
+  view.rerender(<WorkspaceSidebar {...props} headerUtilityActionId="visits"/>);
+  const utility = header.querySelector('button');
+  expect(utility.disabled).toBe(true);
+  fireEvent.click(utility);
+  expect(onSectionChange).not.toHaveBeenCalled();
+  expect(openWindow).not.toHaveBeenCalled();
 });
 
 it('keeps conversation history mounted while sections replace its visible menu', async () => {

@@ -1,20 +1,26 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {useSignals} from '@preact/signals-react/runtime';
 import {GlobalSearchBar, WindowContent, resolveWidgetPresentation} from 'forge/components';
 import {addWindow, removeWindow, selectedTabId, selectedWindowId} from 'forge/core';
 import {useControlEvents} from 'forge/hooks';
 import {expandRepeatItems} from 'forge/utils/repeat.js';
+import {managementWindowDestination} from 'forge/host-window/navigation';
 
-function PublishedSearch({context, metadata, onNavigate}) {
+function PublishedSearch({context, metadata, onNavigate, onRecord, source}) {
   const dataSource = metadata.view?.content?.dataSourceRef;
   const searchContext = dataSource ? context.Context(dataSource) : context;
   if (!searchContext?.signals?.windowForm) return null;
-  return <ReadySearch context={searchContext} metadata={metadata} onNavigate={onNavigate}/>;
+  return <ReadySearch context={searchContext} metadata={metadata} onNavigate={onNavigate} onRecord={onRecord} source={source}/>;
 }
 
-function ReadySearch({context, metadata, onNavigate}) {
+function ReadySearch({context, metadata, onNavigate, onRecord, source}) {
   useSignals();
+  const current = useRef(null);
+  useLayoutEffect(() => {
+    current.current = {onRecord, metadata};
+    return () => { current.current = null; };
+  }, [onRecord, metadata]);
   const state = context.signals.windowForm.value || {};
   const containers = metadata.view?.content?.containers || [];
   const controls = containers.flatMap(container => container.items || []);
@@ -61,10 +67,23 @@ function ReadySearch({context, metadata, onNavigate}) {
   const submit = () => events[submitControl.id]?.events.onClick?.();
   const retry = events[retryControl?.id]?.events.onClick;
   const select = events[categoryControl.id]?.events.onChange;
-  const open = async (_, row) => {
+  const open = async (group, row) => {
     if (row.disabled) return false;
     const activate = events[row.controlId]?.events.onClick;
     if (!activate) return false;
+    const routes = metadata.window?.navigation;
+    if (onRecord && routes && Object.hasOwn(routes, group)) {
+      const parent = managementWindowDestination(group, routes, source);
+      if (!parent) return false;
+      const route = await activate({detail:'record'});
+      const live = context.signals.windowForm.peek();
+      if (!live?.searchAllowed || live.searchGroups !== groups || current.current?.metadata !== metadata ||
+          !Array.isArray(route?.detail) || route.detail.length !== 4 || route.detail[3] !== row.id ||
+          !route.detail.slice(0,3).every(key => typeof key === 'string' && key.length > 0) ||
+          !Number.isSafeInteger(row.id) || row.id <= 0) return false;
+      return current.current.onRecord?.(parent.resourceUri, source.providerIdentity, route.destination,
+        JSON.stringify(route.detail)) === true;
+    }
     const previous = selectedWindowId.peek();
     const result = await activate();
     const next = selectedWindowId.peek();
@@ -82,7 +101,7 @@ function ReadySearch({context, metadata, onNavigate}) {
     maxLength={queryControl.properties?.maxLength} onSelectResult={open}/>;
 }
 
-export default function WorkspaceGlobalSearch({entry, mount, onNavigate}) {
+export default function WorkspaceGlobalSearch({entry, mount, onNavigate, onRecord}) {
   const [window, setWindow] = useState(null);
   const uri = entry?.action?.resourceUri;
   const providerIdentity = entry?.action?.providerIdentity;
@@ -101,6 +120,7 @@ export default function WorkspaceGlobalSearch({entry, mount, onNavigate}) {
   }, [uri, title, providerIdentity, mount]);
   if (!window || !mount) return null;
   return createPortal(<div className="app-workspace-global-search">
-    <WindowContent window={window} isInTab renderLayout={props => <PublishedSearch {...props} onNavigate={onNavigate}/>}/>
+    <WindowContent window={window} isInTab renderLayout={props =>
+      <PublishedSearch {...props} onNavigate={onNavigate} onRecord={onRecord} source={{uri, providerIdentity}}/>}/>
   </div>, mount);
 }
