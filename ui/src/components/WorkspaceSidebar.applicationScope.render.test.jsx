@@ -432,7 +432,7 @@ afterEach(()=>{
   applicationScope.clear();vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-it.each(['admitted','disabled','wrong provider','stale link'])('restores Help after a global search record visit: %s', async scenario=>{
+it.each(['admitted','disabled','wrong provider','stale link','denied read'])('restores Help and the admitted global search record: %s', async scenario=>{
   const help = JSON.stringify(['example','help']);
   const uri = 'window://example/list';
   const app = {id:'example', providerIdentity:'source', title:'Library', menus:[
@@ -449,7 +449,9 @@ it.each(['admitted','disabled','wrong provider','stale link'])('restores Help af
     if (path.endsWith('/workspace/layout')) return Response.json({workspaceId:'records',layout:{
       left:{navigation:{presentation:'sections'}},applications:[app],
     }});
-    if (path.endsWith('/items')) return Response.json({rows:[{id:7,name:'Field notes'}]});
+    if (path.endsWith('/items')) return scenario==='denied read'
+      ? Response.json({error:'Read denied'},{status:403})
+      : Response.json({rows:[{id:7,name:'Field notes'}]});
     if (!path.includes('/forge/window/')) throw new Error('Unexpected service request');
     const key=path.split('/').at(-1);
     reads.push(key);
@@ -462,11 +464,12 @@ it.each(['admitted','disabled','wrong provider','stale link'])('restores Help af
   }));
   function Shell(){
     const [route, setRoute] = React.useState({section:'workspaces',destination:help});
-    const [entry,setEntry] = React.useState(null);
+    const [view,setView] = React.useState(null);
     const navigation = useShellNavigation({...route, enabled:true, onRestore:setRoute});
+    const entry = view?.destination===route.destination && view?.section===route.section ? view.entry : null;
     return <>
       <WorkspaceSidebar section={route.section} destination={route.destination} onSectionChange={navigation.selectSection}
-        onSectionWindow={setEntry} renderHeaderSearch={onRecord=>
+        onSectionWindow={(entry,_title,section,destination)=>setView({entry,section,destination})} renderHeaderSearch={onRecord=>
           <button onClick={()=>onRecord(uri,scenario==='wrong provider'?'other':'source',listRoute,detailQuery(7))}>Search result</button>}/>
       {entry && <AppSectionContent window={entry} navigation={navigation}/>}
     </>;
@@ -484,7 +487,7 @@ it.each(['admitted','disabled','wrong provider','stale link'])('restores Help af
     expect(reads).toEqual(['help']);
     return;
   }
-  if(scenario==='stale link'){
+  if(scenario==='stale link'||scenario==='denied read'){
     await waitFor(()=>expect(reads).toContain('list'));
     expect(reads).not.toContain('detail');
     return;
@@ -503,6 +506,12 @@ it.each(['admitted','disabled','wrong provider','stale link'])('restores Help af
   await screen.findByLabelText('help content');
   expect(active('Help')).toBe('page');
   expect(active('Directory')).toBeNull();
+  act(()=>window.history.forward());
+  await screen.findByLabelText('detail content');
+  expect(active('Directory')).toBe('page');
+  expect(params().get('detail')).toBe(detailQuery(7));
+  expect(window.history.state.agentlyShell.index).toBe(1);
+  expect(activeWindows.peek().filter(entry=>entry.windowKey==='window://example/detail')).toHaveLength(1);
 });
 
 it('keeps a bound section selector and its late-opened child when its own application scope changes',async()=>{

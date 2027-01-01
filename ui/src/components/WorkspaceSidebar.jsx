@@ -649,6 +649,7 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
       const destination = actions.find(entry => `action:${entry.id}` === next);
       if (destination?.disabled) return;
       if (destination && openLayoutURL(destination.action)) return;
+      if (destination?.action?.type === 'window' && section === next) setDestinationVisit(value => value + 1);
       if (collapsed && !fixedWorkspace && !next.startsWith('action:')) onExpand?.();
       onSectionChange?.(next);
       if (next === 'chat') {

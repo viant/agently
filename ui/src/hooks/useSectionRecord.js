@@ -91,14 +91,18 @@ export function useSectionRecord(root, navigation) {
     const children = tabs.filter(tab=>tab.parentKey === rootId && tab.inTab !== false && !tab.windowScopeId);
     if (handled.current !== visit) {
       if (requested && !status?.error && (!status?.loaded || status.loading || status.stale || status.inactive)) return;
-      handled.current = visit;
       if (!requested || status?.error) {
+        handled.current = visit;
         if (children.some(tab=>tab.windowId === selected)) focusTab(rootId);
         return;
       }
       const {id,link} = requested;
       const rootContext = getWindowContext(rootId);
-      if (!rootContext || rootContext.metadata !== metadata || !link.path.every(node=>isContainerVisible(node,rootContext))) return;
+      // A retained list can still report loaded while its context is remounting.
+      // Keep the visit pending until the current owner can evaluate its link.
+      if (!rootContext || rootContext.metadata !== metadata) return;
+      handled.current = visit;
+      if (!link.path.every(node=>isContainerVisible(node,rootContext))) return;
       const child = !link.fresh && children.find(tab=>recordId(tab, link) === id);
       if (child) return focusTab(child.windowId);
       const context = rootContext.Context(ref);

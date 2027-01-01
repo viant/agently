@@ -30,7 +30,8 @@ vi.mock('forge/components', async () => {
 });
 vi.mock('forge/core', async () => {
   const {signal} = await import('@preact/signals-react');
-  return {activeWindows: signal([]), selectedWindowId: signal(null), selectedTabId: signal(null), getFormSignal: vi.fn(() => signal({}))};
+  return {activeWindows: signal([]), selectedWindowId: signal(null), selectedTabId: signal(null),
+    getFormSignal: vi.fn(() => signal({})), getWindowContext: vi.fn()};
 });
 
 let WorkspaceSidebar;
@@ -56,7 +57,9 @@ beforeEach(() => {
   sidebarRender.mockReset();
   windowSignals.activeWindows.value = [];
   windowSignals.selectedWindowId.value = null;
+  windowSignals.selectedTabId.value = null;
   windowSignals.getFormSignal.mockReset().mockReturnValue({value: {}});
+  windowSignals.getWindowContext.mockReset();
   getAuthMeSilently.mockReset().mockResolvedValue({ subject: 'menu-test-user' });
   preferencesRequest.mockReset().mockResolvedValue({workspace:{}});
   vi.stubGlobal('fetch', vi.fn());
@@ -968,6 +971,130 @@ it.each(['light', 'dark'])('places one admitted workspace utility in the header 
   expect(openWindow).toHaveBeenCalledOnce();
   expect(openWindow).toHaveBeenCalledWith(uri, 'Viewed records', [], expect.objectContaining({region:'app.section'}));
   expect(screen.getByRole('button', {name:'Viewed records'}).getAttribute('aria-current')).toBe('page');
+});
+
+it.each([
+  {themeId: 'one', mode: 'light', drawerMode: false},
+  {themeId: 'two', mode: 'dark', drawerMode: true},
+])('reselects an active window header action without changing other actions in $mode', async ({themeId, mode, drawerMode}) => {
+  Object.assign(appearance, {themeId, componentSystem: 'shared', mode});
+  const recentUri = 'window://example/visited';
+  const scheduleUri = 'window://example/schedule';
+  const reportUri = 'report://example/summary';
+  const docsUrl = 'https://example.invalid/help';
+  const payload = layoutPayload({applications: [], topbarActions: [
+    {id: 'visited', title: 'Viewed records', action: {type: 'window', resourceUri: recentUri}},
+    {id: 'schedule', title: 'Schedule', action: {type: 'window', resourceUri: scheduleUri}},
+    {id: 'hidden', title: 'Unavailable records', disabled: true, action: {type: 'window', windowKey: 'hidden'}},
+    {id: 'summary', title: 'Summary report', action: {type: 'report', resourceUri: reportUri}},
+    {id: 'docs', title: 'Documentation', action: {type: 'url', url: docsUrl}},
+  ]});
+  payload.layout.left.navigation = {presentation: 'sections'};
+  fetch.mockResolvedValue(response(payload));
+  const visited = {windowId: 'visited-root', windowKey: recentUri};
+  openWindow.mockImplementation(windowKey => {
+    const entry = windowKey === recentUri ? visited : {windowId: windowKey, windowKey};
+    windowSignals.selectedWindowId.value = entry.windowId;
+    return entry;
+  });
+  const onSectionWindow = vi.fn();
+  function Shell() {
+    const [header, setHeader] = useState(null);
+    const [section, setSection] = useState('workspaces');
+    return <>
+      <header ref={setHeader}/>
+      <WorkspaceSidebar section={section} headerUtilityActionId="visited" headerUtilityMount={header}
+        drawerMode={drawerMode} onSectionChange={setSection} onSectionWindow={onSectionWindow}/>
+    </>;
+  }
+  render(<Shell/>);
+  const recent = await screen.findByRole('button', {name: 'Viewed records', exact: true});
+  fireEvent.click(recent);
+  await waitFor(() => expect(onSectionWindow).toHaveBeenLastCalledWith(visited, 'Viewed records', 'action:visited', '', ''));
+  expect(openWindow).toHaveBeenCalledOnce();
+  const reads = fetch.mock.calls.length;
+
+  act(() => {
+    windowSignals.activeWindows.value = [visited, {windowId: 'detail-child', parentKey: visited.windowId}];
+    windowSignals.selectedWindowId.value = 'detail-child';
+  });
+  const denied = screen.getByRole('button', {name: 'Unavailable records'});
+  expect(denied.disabled).toBe(true);
+  fireEvent.click(denied);
+  const external = vi.spyOn(window, 'open').mockReturnValue(null);
+  try {
+    fireEvent.click(screen.getByRole('button', {name: 'Documentation'}));
+    expect(external).toHaveBeenCalledWith(docsUrl, '_blank', 'noopener,noreferrer');
+  } finally {
+    external.mockRestore();
+  }
+  expect(openWindow).toHaveBeenCalledOnce();
+  expect(windowSignals.selectedWindowId.peek()).toBe('detail-child');
+
+  fireEvent.click(screen.getByRole('button', {name: 'Viewed records', exact: true}));
+  await waitFor(() => expect(openWindow).toHaveBeenCalledTimes(2));
+  expect(openWindow).toHaveBeenLastCalledWith(recentUri, 'Viewed records', [], expect.objectContaining({region: 'app.section', parentKey: null}));
+  expect(windowSignals.selectedWindowId.peek()).toBe(visited.windowId);
+  expect(fetch.mock.calls).toHaveLength(reads);
+
+  fireEvent.click(screen.getByRole('button', {name: 'Schedule'}));
+  await waitFor(() => expect(openWindow).toHaveBeenCalledTimes(3));
+  expect(openWindow.mock.lastCall[0]).toBe(scheduleUri);
+  const report = screen.getByRole('button', {name: 'Summary report'});
+  fireEvent.click(report);
+  await waitFor(() => expect(openWindow).toHaveBeenCalledTimes(4));
+  expect(openWindow.mock.lastCall[0]).toBe(reportUri);
+  fireEvent.click(report);
+  expect(openWindow).toHaveBeenCalledTimes(4);
+});
+
+it('refreshes the configured datasource once when reselecting the current header window', async () => {
+  const entries = [
+    {id: 'records', title: 'Viewed records', action: {type: 'window', windowKey: 'records', refreshDataSources: ['records_page']}},
+    {id: 'restricted', title: 'Restricted records', disabled: true,
+      action: {type: 'window', windowKey: 'restricted', refreshDataSources: ['restricted_page']}},
+  ];
+  const payload = layoutPayload({applications: [], topbarActions: entries});
+  payload.layout.left.navigation = {presentation: 'sections'};
+  fetch.mockResolvedValue(response(payload));
+  const root = {windowId: 'records-root', windowKey: 'records', presentation: 'hosted', region: 'app.section'};
+  const child = {windowId: 'records-child', parentKey: root.windowId};
+  windowSignals.activeWindows.value = [root, child];
+  const refresh = vi.fn();
+  const context = vi.fn(() => ({handlers: {dataSource: {fetchCollection: refresh}}}));
+  windowSignals.getWindowContext.mockReturnValue({Context: context});
+  const {openWindow: openExistingWindow} = await vi.importActual('./menuBarHelpers.js');
+  openWindow.mockImplementation(openExistingWindow);
+
+  const header = document.createElement('header');
+  const onSectionChange = vi.fn();
+  render(<WorkspaceSidebar section="action:records" headerUtilityActionId="records"
+    headerUtilityMount={header} onSectionChange={onSectionChange}/>);
+  await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+  expect(context.mock.calls).toEqual([['records_page']]);
+  expect(windowSignals.getWindowContext.mock.calls).toEqual([[root.windowId]]);
+  refresh.mockClear();
+  context.mockClear();
+  windowSignals.getWindowContext.mockClear();
+  act(() => {
+    windowSignals.selectedWindowId.value = child.windowId;
+    windowSignals.selectedTabId.value = child.windowId;
+  });
+
+  const disabled = screen.getByRole('button', {name: 'Restricted records'});
+  expect(disabled.disabled).toBe(true);
+  fireEvent.click(disabled);
+  expect(onSectionChange).not.toHaveBeenCalled();
+  expect(refresh).not.toHaveBeenCalled();
+  expect(context).not.toHaveBeenCalled();
+
+  fireEvent.click(header.querySelector('button[aria-label="Viewed records"]'));
+  await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+  expect(context.mock.calls).toEqual([['records_page']]);
+  expect(windowSignals.getWindowContext.mock.calls).toEqual([[root.windowId]]);
+  expect(windowSignals.selectedWindowId.peek()).toBe(root.windowId);
+  expect(windowSignals.selectedTabId.peek()).toBe(root.windowId);
+  expect(windowSignals.activeWindows.peek()).toHaveLength(2);
 });
 
 describe('published header placements', () => {
