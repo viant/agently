@@ -7,9 +7,13 @@
  * instead of using raw fetch / httpClient.
  */
 import { AgentlyClient } from 'agently-core-ui-sdk';
+import { createDatePresetSession } from 'forge/utils/datePresetSession';
 import { sdkBaseURL } from '../endpoint';
 import { APIRequestError, showToast, redirectToLogin } from './httpClient';
 import { workspaceStyleAccountKey } from './workspaceStyles';
+
+const presetStore = createDatePresetSession('workspace');
+export let datePresetSession;
 
 let authRecoveryInFlight = null;
 let oauthConfigInFlight = null;
@@ -17,6 +21,7 @@ let authMeInFlight = null;
 let authMeCacheReady = false;
 let authMeRecoveryPending = false;
 let authMeCacheValue = null;
+let logoutInFlight = null;
 let unauthorizedLatched = false;
 let protocolSessionOwner = '';
 const workspaceMetadataInFlight = new Map();
@@ -72,6 +77,8 @@ export function getAuthenticatedWindowCacheScope() {
 }
 
 function resetProtocolSession(owner = '', accountKey = '') {
+  datePresetSession = undefined;
+  presetStore.clear();
   client.resetAgUiInteractions?.();
   protocolSessionOwner = owner;
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
@@ -115,6 +122,7 @@ async function probeAuthMe() {
 }
 
 export async function getAuthMeSilently({refresh = false} = {}) {
+  if (logoutInFlight) return null;
   if (authMeCacheReady && !refresh && !authMeInFlight) {
     return authMeCacheValue;
   }
@@ -151,13 +159,22 @@ export async function getAuthMeSilently({refresh = false} = {}) {
       // only invalidates cached UI state and is never sent as authorization.
       const principalId = next?.subject || next?.email || next?.username || '';
       const owner = JSON.stringify([next?.provider || '', principalId, next?.sessionBinding || '']);
+      const accountKey = workspaceStyleAccountKey(next, sdkBaseURL);
       const changed = Boolean(protocolSessionOwner && protocolSessionOwner !== owner);
       if (changed) clearAuthMeCache();
       authMeCacheValue = next;
       authMeCacheReady = true;
+      if (changed) resetProtocolSession(owner, accountKey);
+      if (logoutInFlight) return null;
+      // The endpoint and verified account partition origin-scoped session storage.
+      if (!unauthorizedLatched && next?.provider === 'session' && accountKey
+          && typeof next.sessionBinding === 'string' && next.sessionBinding.trim()) {
+        datePresetSession = presetStore.configure(next.sessionBinding, accountKey);
+      } else {
+        datePresetSession = undefined;
+        presetStore.clear();
+      }
       if (changed) {
-        const accountKey = workspaceStyleAccountKey(next, sdkBaseURL);
-        resetProtocolSession(owner, accountKey);
         dispatchAuthRecovered(accountKey);
       } else {
         protocolSessionOwner = owner;
@@ -180,16 +197,23 @@ export async function getAuthMeSilently({refresh = false} = {}) {
 }
 
 export async function recoverSessionSilently() {
+  if (logoutInFlight) return false;
   if (authRecoveryInFlight) return authRecoveryInFlight;
+  const ownerGeneration = workspaceMetadataGeneration;
   authRecoveryInFlight = (async () => {
     try {
-      if (await probeAuthMe()) {
+      const initialAuthenticated = await probeAuthMe();
+      if (ownerGeneration !== workspaceMetadataGeneration) return false;
+      if (initialAuthenticated) {
         clearAuthMeCache();
         dispatchAuthRecovered();
         return true;
       }
       await new Promise((resolve) => setTimeout(resolve, 250));
-      if (await probeAuthMe()) {
+      if (ownerGeneration !== workspaceMetadataGeneration) return false;
+      const retriedAuthenticated = await probeAuthMe();
+      if (ownerGeneration !== workspaceMetadataGeneration) return false;
+      if (retriedAuthenticated) {
         clearAuthMeCache();
         dispatchAuthRecovered();
         return true;
@@ -316,8 +340,12 @@ export async function fetchWorkspaceStyleAsset(href) {
 
 const rawLogout = client.logout.bind(client);
 client.logout = async function logoutAndClearWorkspace() {
-  resetProtocolSession();
+  if (logoutInFlight) return logoutInFlight;
+  logoutInFlight = Promise.resolve().then(rawLogout).finally(() => {
+    logoutInFlight = null;
+  });
   clearAuthMeCache();
+  resetProtocolSession();
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('agently:logout'));
-  return rawLogout();
+  return logoutInFlight;
 };

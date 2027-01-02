@@ -7,7 +7,17 @@
 }
 .app-workspace-chat-controls { display:flex; justify-content:flex-end; gap:4px; flex:none; }
 .app-chat-left-toggle .forge-icon { transform:scaleX(-1); }
-.app-workspace-chat-toggle { display:flex; gap:4px; position:absolute; right:12px; bottom:12px; z-index:31; }
+.app-chat-pane > .app-workspace-chat-toggle {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--forge-spacing-1, 4px);
+  padding: var(--forge-spacing-1, 4px) var(--forge-spacing-3, 12px) var(--forge-spacing-3, 12px);
+}
+.app-chat-pane:has(> .app-workspace-chat-toggle) > .app-section-page {
+  flex: 1 1 auto;
+}
 .app-chat-pane:has(> .app-workspace-chat-dock.is-split[data-expanded="true"]) { flex-direction:row-reverse; }
 .app-chat-pane > .app-workspace-chat-dock.is-split {
   flex:0 0 38%; min-width:320px; max-width:680px;

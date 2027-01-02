@@ -1,12 +1,13 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {activeWindows, findControlSignal, findMetadataSignal, findFormSignal, getWindowContext, selectedTabId, selectedWindowId} from 'forge/core';
-import {isContainerVisible, resolveChildContext} from 'forge/components/visibleWhen.js';
+import {evaluatePlainVisibleWhen, isContainerVisible, resolveChildContext} from 'forge/components/visibleWhen.js';
 import {getDashboardVisibleWhen} from 'forge/components/dashboard/dashboardUtils.js';
 import {permissionBoundaryAllows} from 'forge/components/primitives/PermissionBoundary.jsx';
 import {MissingDataSourceReferenceError} from 'forge/core/context/dataSourceReference.js';
 import {resolveDynamicDataSourceRef} from 'forge/runtime/dataSourceRef.js';
 import {resolveWidgetPresentation} from 'forge/runtime/WidgetRenderer.jsx';
 import {resolveLinkTarget} from 'forge/utils/linkTarget.js';
+import {resolveKey} from 'forge/utils/selector.js';
 import {resolveScopedWindowKey} from 'forge/utils/windowResourceKey.js';
 import {resolveTableLink} from 'forge/utils/tableLink.js';
 
@@ -23,26 +24,34 @@ function listLinks(metadata, owner) {
       if (!container.id || !column?.id || column.visible === false || column.visibleWhen || column.hiddenWhen ||
           link?.kind !== 'window' || typeof link.windowKey !== 'string' || !link.windowKey || link.kindSelector || link.inTab === false ||
           link.modal || link.awaitResult || link.onResult || link.closeDialogOnOpen ||
-          link.disabled || link.disabledWhen || link.visibleWhen ||
+          link.disabled || link.disabledWhen ||
           !Array.isArray(link.identityParameters) || link.identityParameters.length !== 1) continue;
       // An ID alone cannot establish the row-specific visibility of a native cell.
       if (column.cellProperties?.disabled || (Array.isArray(column.on) && column.on.some(action => action?.event === 'onVisible'))) continue;
       const [key] = link.identityParameters;
       if (typeof key !== 'string' || !key || !Object.hasOwn(link.parameters || {}, key)) continue;
       const field = link.parameters[key];
-      if (field?.source !== 'row' || field.selector !== 'id') continue;
-      // Reusable tabs have one wrapped ID. Fresh result links may add only
-      // literal inputs from this layout, never another row or context binding.
+      if (field?.source !== 'row' || !field.selector) continue;
+      // Reusable tabs have one wrapped ID. Additional row bindings require a
+      // current native row. Fresh result links retain their literal inputs.
       const fresh = link.newInstance === true;
       if (fresh ? field.wrap !== undefined : field.wrap !== 'array') continue;
-      const fixed = Object.entries(link.parameters).filter(([name]) => name !== key);
-      if (!fresh && fixed.length) continue;
-      if (fixed.some(([name, value]) => !name ||
-          (typeof value !== 'string' && typeof value !== 'boolean' && !Number.isFinite(value)))) continue;
+      const extras = Object.entries(link.parameters).filter(([name]) => name !== key);
+      const alternateIdentity = field.selector !== 'id';
+      if (alternateIdentity ? (
+        field.selector !== column.id || fresh || !link.visibleWhen || extras.length !== 1 || extras[0][1]?.wrap !== 'array'
+      ) : link.visibleWhen) continue;
+      const companions = fresh ? [] : extras;
+      const fixed = fresh ? extras : [];
+      if (fixed.some(([name, value]) => !name || !parameterScalar(value))) continue;
+      if (companions.length && (!supportsNativeRow(column) ||
+          companions.some(([name, spec]) => !name || spec?.source !== 'row' ||
+            typeof spec.selector !== 'string' || !spec.selector.trim() ||
+            spec.wrap !== 'array'))) continue;
       // A rejected relative target makes only that link ineligible for restoration.
       let windowKey;
       try { windowKey = resolveScopedWindowKey(link.windowKey, owner); } catch { continue; }
-      links.push({container, path, column, key, fixed, fresh, windowKey,
+      links.push({container, path, column, key, fixed, companions, fresh, windowKey, alternateIdentity,
         address:id=>JSON.stringify([container.id, column.id, key, id])});
     }
     if (Array.isArray(container.containers)) container.containers.forEach(child=>visit(child,path));
@@ -61,12 +70,42 @@ function fromAddress(links, address) {
 }
 
 function recordId(entry, link) {
+  const companions = link.companions || [];
   if (entry?.windowKey !== link.windowKey || !Array.isArray(entry.identityParameters) || entry.identityParameters.length !== 1 ||
-      entry.identityParameters[0] !== link.key || Object.keys(entry.parameters || {}).length !== 1 + link.fixed.length ||
+      entry.identityParameters[0] !== link.key ||
+      Object.keys(entry.parameters || {}).length !== 1 + link.fixed.length + companions.length ||
+      !Object.hasOwn(entry.parameters, link.key) ||
+      !companions.every(([name])=>Object.hasOwn(entry.parameters, name)) ||
       !link.fixed.every(([name,value])=>entry.parameters[name] === value)) return;
   const value = entry.parameters[link.key];
   const id = link.fresh ? value : Array.isArray(value) && value.length === 1 ? value[0] : undefined;
   if (Number.isSafeInteger(id) && id > 0) return id;
+}
+
+function parameterScalar(value) {
+  return typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value);
+}
+
+function positiveId(value) {
+  return Number.isSafeInteger(value) && value > 0;
+}
+
+function supportsNativeRow(column) {
+  return column.type === 'link' && column.format !== 'relationCount' && !column.link.revision &&
+    !column.hiddenInThemes?.length && !column.disabledWhen && !column.readOnlyWhen &&
+    !column.on?.some?.(action=>['onValue', 'onProperties', 'onReadonly'].includes(action?.event));
+}
+
+function parametersMatch(parameters, expected) {
+  return Object.keys(parameters || {}).length === Object.keys(expected).length &&
+    Object.entries(expected).every(([name, value]) => {
+      if (!Object.hasOwn(parameters, name)) return false;
+      const actual = parameters[name];
+      return Array.isArray(value)
+        ? Array.isArray(actual) && value.length === actual.length &&
+          value.every((item, index) => Object.hasOwn(actual, index) && item === actual[index])
+        : actual === value;
+    });
 }
 
 function focusTab(id) {
@@ -137,6 +176,61 @@ function pendingCondition(condition, context, fallback) {
     ? isContainerVisible({visibleWhen:condition}, context) : fallback;
 }
 
+function tableTarget(link, ownerContext, id) {
+  try {
+    let context = ownerContext;
+    const scopes = [];
+    for (const container of link.path) {
+      const ref = resolveDynamicDataSourceRef(container, context, context.identity?.dataSourceRef);
+      if (ref && !context.metadata?.dataSource?.[ref]) return null;
+      context = resolveChildContext(context, ref);
+      scopes.push({container, context});
+    }
+    const control = context?.signals?.control;
+    const status = control?.peek();
+    if (!control || status?.error) return null;
+    const pending = !status?.loaded || status.loading || status.stale || status.inactive;
+    const visible = scopes.every(({container, context})=>{
+      const {hiddenWhen, permissionBoundary} = container;
+      if (!pending) return isContainerVisible(container, context) && permissionBoundaryAllows(permissionBoundary, context);
+      return pendingCondition(getDashboardVisibleWhen(container), context, true) &&
+        (!hiddenWhen || !pendingCondition(hiddenWhen, context, false)) &&
+        pendingCondition(permissionBoundary?.visibleWhen, context, true);
+    });
+    if (!visible) return null;
+    if (pending) return {pending:control};
+    const rows = context.signals.collection?.peek();
+    const matches = Array.isArray(rows) ? rows.filter(row=>(
+      link.alternateIdentity ? row && resolveKey(row, link.column.id) : row?.id
+    ) === id) : [];
+    if (!matches.length || (!link.alternateIdentity && matches.length !== 1)) return null;
+    let target;
+    for (const row of matches) {
+      const value = resolveKey(row, link.column.id);
+      if (link.alternateIdentity && !evaluatePlainVisibleWhen(link.column.link.visibleWhen, context, row)) return null;
+      const resolved = resolveTableLink({column:link.column, context, row, value});
+      if (resolved?.kind !== 'window' || recordId({...resolved, windowKey:link.windowKey}, link) !== id) return null;
+      for (const [name, spec] of link.companions) {
+        const parameter = resolved.parameters[name];
+        if (link.alternateIdentity) {
+          if (!Array.isArray(parameter) || parameter.length !== 1 || !positiveId(parameter[0])) return null;
+        } else if (spec.wrap === 'array' ? !Array.isArray(parameter) || !parameter.length || !Array.from(parameter).every(parameterScalar)
+          : !parameterScalar(parameter)) return null;
+      }
+      if (target && !parametersMatch(target.parameters, resolved.parameters)) return null;
+      target = resolved;
+    }
+    return {context, target};
+  } catch (error) {
+    if (!(error instanceof MissingDataSourceReferenceError)) throw error;
+    return null;
+  }
+}
+
+function nestedTarget(link, context, id) {
+  return link.column ? tableTarget(link, context, id) : metricTarget(link, context, id);
+}
+
 function metricTarget(link, ownerContext, id) {
   try {
     return resolveMetricTarget(link, ownerContext, id);
@@ -181,6 +275,7 @@ function resolveMetricTarget(link, ownerContext, id) {
 export function useSectionRecord(root, navigation) {
   const visit = navigation?.visit;
   const rootId = visit && root?.windowId;
+  const rootVisit = useMemo(() => ({rootId, visit}), [rootId, visit]);
   const metadata = rootId && findMetadataSignal(rootId)?.value;
   const links = useMemo(()=>listLinks(metadata, metadata?.resource?.uri || root?.windowKey),
     [metadata, root?.windowKey]);
@@ -189,60 +284,72 @@ export function useSectionRecord(root, navigation) {
   const handled = useRef(null);
   const failedNested = useRef(null);
   const [restoringNested, setRestoringNested] = useState(null);
-  const [recordAddress, metricAddress] = useMemo(()=>splitAddress(visit?.detail),[visit]);
+  const [rootRead, setRootRead] = useState(null);
+  // A user can select another record without starting a new section visit.
+  // Restore the address now shown in history if the root is replaced.
+  const currentDetail = navigation?.currentDetail ?? visit?.detail;
+  const [recordAddress, metricAddress] = useMemo(()=>splitAddress(currentDetail),[currentDetail]);
   const requested = useMemo(()=>fromAddress(links, recordAddress),[links,recordAddress]);
-  const pending = handled.current !== visit && requested;
+  const pending = handled.current !== rootVisit && requested;
   // Wait for the normal list read, including its account and visibility gates.
   // Never issue a second fetch or reopen a link on a later list refresh.
   const ref = pending && resolveDynamicDataSourceRef(pending.link.container,
     {signals:{windowForm:findFormSignal(rootId + ':windowForm')}});
   const status = ref && findControlSignal(rootId + 'DS' + ref)?.value;
+  if (pending && rootRead?.rootVisit === rootVisit) rootRead.control.value;
   const selectRecord = navigation?.selectRecord;
   const children = tabs.filter(tab=>tab.parentKey === rootId && tab.inTab !== false && !tab.windowScopeId);
   const selectedTab = tabs.find(tab=>tab.windowId === selected && tab.inTab !== false && !tab.windowScopeId);
-  const restoration = restoringNested?.visit === visit && restoringNested?.rootId === rootId ? restoringNested : null;
+  const restoration = restoringNested?.rootVisit === rootVisit ? restoringNested : null;
   const owner = restoration ? children.find(tab=>tab.windowId === restoration.ownerId)
     : children.find(tab=>tab.windowId === selectedTab?.parentKey);
   const ownerMetadata = owner && findMetadataSignal(owner.windowId)?.value;
-  const itemLinks = useMemo(()=>metricLinks(ownerMetadata, ownerMetadata?.resource?.uri || owner?.windowKey),
+  const itemLinks = useMemo(()=>{
+    const key = ownerMetadata?.resource?.uri || owner?.windowKey;
+    const tables = listLinks(ownerMetadata, key).filter(({column})=>supportsNativeRow(column));
+    return [...metricLinks(ownerMetadata, key), ...tables];
+  },
     [ownerMetadata, owner?.windowKey]);
   const itemRequest = fromAddress(itemLinks, metricAddress);
   const activeItemLinks = itemLinks.filter(link=>recordId(selectedTab, link));
   // Subscribe after the mounted context identifies the native read.
   restoration?.control?.value;
   useEffect(()=>{
-    if (!rootId || !metadata || metadata.__provisionalInline || !links.length) return;
+    if (!rootId || !metadata || metadata.__provisionalInline || !links.length ||
+      !activeWindows.peek().some(tab => tab.windowId === rootId)) return;
     if (restoration) {
-      if (handled.current === visit) return;
+      if (handled.current === rootVisit) return;
       if (selected !== restoration.ownerId) {
-        handled.current = visit;
+        handled.current = rootVisit;
         setRestoringNested(null);
         return;
       }
       if (owner && (!ownerMetadata || ownerMetadata.__provisionalInline)) return;
       const context = owner && getWindowContext(owner.windowId);
       if (owner && context?.metadata !== ownerMetadata) return;
-      const result = itemRequest && context && metricTarget(itemRequest.link, context, itemRequest.id);
+      const result = itemRequest && context && nestedTarget(itemRequest.link, context, itemRequest.id);
       if (result?.pending) {
         if (restoration.control !== result.pending) setRestoringNested({...restoration, control:result.pending});
         return;
       }
-      handled.current = visit;
+      handled.current = rootVisit;
       setRestoringNested(null);
       if (result?.target) {
         const existing = !itemRequest.link.fresh && tabs.find(tab=>tab.parentKey === owner.windowId &&
-          tab.inTab !== false && !tab.windowScopeId && recordId(tab, itemRequest.link) === itemRequest.id);
+          tab.inTab !== false && !tab.windowScopeId && recordId(tab, itemRequest.link) === itemRequest.id &&
+          (!itemRequest.link.column || parametersMatch(tab.parameters, result.target.parameters)));
         if (existing) focusTab(existing.windowId);
         else result.context.handlers.window.openTarget({context:result.context, target:result.target});
       } else {
-        failedNested.current = {visit, selected};
+        failedNested.current = {rootVisit, selected};
       }
       return;
     }
-    if (handled.current !== visit) {
-      if (requested && !status?.error && (!status?.loaded || status.loading || status.stale || status.inactive)) return;
-      if (!requested || status?.error) {
-        handled.current = visit;
+    if (handled.current !== rootVisit) {
+      const rowBound = !!requested?.link.companions.length;
+      if (requested && !rowBound && !status?.error && (!status?.loaded || status.loading || status.stale || status.inactive)) return;
+      if (!requested || (!rowBound && status?.error)) {
+        handled.current = rootVisit;
         if (owner || children.includes(selectedTab)) focusTab(rootId);
         return;
       }
@@ -251,13 +358,23 @@ export function useSectionRecord(root, navigation) {
       // A retained list can still report loaded while its context is remounting.
       // Keep the visit pending until the current owner can evaluate its link.
       if (!rootContext || rootContext.metadata !== metadata) return;
-      if (!link.path.every(node=>isContainerVisible(node,rootContext))) {
-        handled.current = visit;
+      const result = rowBound ? tableTarget(link, rootContext, id) : null;
+      if (result?.pending) {
+        if (rootRead?.rootVisit !== rootVisit || rootRead.control !== result.pending) {
+          setRootRead({rootVisit, control:result.pending});
+        }
         return;
       }
-      const child = !link.fresh && children.find(tab=>recordId(tab, link) === id);
+      if (rowBound ? !result?.target : !link.path.every(node=>isContainerVisible(node,rootContext))) {
+        handled.current = rootVisit;
+        return;
+      }
+      const child = !link.fresh && children.find(tab=>recordId(tab, link) === id &&
+        (!rowBound || parametersMatch(tab.parameters, result.target.parameters)));
       if (child) {
         focusTab(child.windowId);
+      } else if (rowBound) {
+        result.context.handlers.window.openTarget({context:result.context, target:result.target});
       } else {
         const context = rootContext.Context(ref);
         const target = resolveTableLink({column:link.column, context, row:{id}, value:link.column.link.windowTitle || link.column.name || String(id)});
@@ -265,16 +382,17 @@ export function useSectionRecord(root, navigation) {
       }
       if (metricAddress) {
         const opened = child || activeWindows.peek().find(tab=>tab.windowId === selectedTabId.peek() &&
-          tab.parentKey === rootId && tab.inTab !== false && !tab.windowScopeId && recordId(tab, link) === id);
+          tab.parentKey === rootId && tab.inTab !== false && !tab.windowScopeId && recordId(tab, link) === id &&
+          (!rowBound || parametersMatch(tab.parameters, result.target.parameters)));
         if (opened) {
-          setRestoringNested({visit, rootId, ownerId:opened.windowId});
+          setRestoringNested({rootVisit, ownerId:opened.windowId});
           return;
         }
       }
-      handled.current = visit;
+      handled.current = rootVisit;
       return;
     }
-    if (failedNested.current?.visit === visit && failedNested.current.selected === selected) return;
+    if (failedNested.current?.rootVisit === rootVisit && failedNested.current.selected === selected) return;
     failedNested.current = null;
     const child = owner || children.find(tab=>tab.windowId === selected);
     if (!child && selected !== rootId) return;
@@ -284,14 +402,18 @@ export function useSectionRecord(root, navigation) {
       // visibility check on click as on restore so the address can reopen.
       const context = getWindowContext(rootId);
       if (!context || context.metadata !== metadata) return;
-      const visible = link => link.path.every(node => isContainerVisible(node, context));
+      const visible = (link, id) => {
+        if (!link.companions.length) return link.path.every(node => isContainerVisible(node, context));
+        const target = tableTarget(link, context, id)?.target;
+        return target && parametersMatch(child.parameters, target.parameters);
+      };
       // Preserve the admitted column when two visible columns share a target.
-      if (requested && recordId(child, requested.link) === requested.id && visible(requested.link)) {
+      if (requested && recordId(child, requested.link) === requested.id && visible(requested.link, requested.id)) {
         detail = recordAddress;
       } else {
         for (const link of links) {
           const id = recordId(child, link);
-          if (id && visible(link)) {
+          if (id && visible(link, id)) {
             detail = link.address(id);
             break;
           }
@@ -304,7 +426,10 @@ export function useSectionRecord(root, navigation) {
       if (!context || context.metadata !== ownerMetadata) return;
       const candidates = activeItemLinks.includes(itemRequest?.link)
         ? [itemRequest.link, ...activeItemLinks.filter(link=>link !== itemRequest.link)] : activeItemLinks;
-      const metric = candidates.find(link=>metricTarget(link, context, recordId(selectedTab, link))?.target);
+      const metric = candidates.find(link=>{
+        const target = nestedTarget(link, context, recordId(selectedTab, link))?.target;
+        return target && (!link.column || parametersMatch(selectedTab.parameters, target.parameters));
+      });
       if (!metric) return;
       const address = metric.address(recordId(selectedTab, metric));
       if (!fromAddress(itemLinks, address)) return;

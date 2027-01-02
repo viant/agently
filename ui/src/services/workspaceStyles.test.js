@@ -264,6 +264,49 @@ describe('one managed global stylesheet', () => {
     await manager.loadApplicationStyles([],{accountKey:'alice',styleSource:'managed',globalStyle:source('unavailable'),readResource});expect(elements[0].textContent).toContain('color:blue');
     await manager.loadApplicationStyles([],{accountKey:'alice',styleSource:'managed',globalStyle:source('denied'),readResource});expect(elements).toHaveLength(0);expect(reads).toBe(4);manager.dispose();
   });
+  it('retries a failed managed global read on a later refresh of the same revision', async () => {
+    const {manager, elements} = fixture();
+    const globalStyle = source();
+    const workspace = {workspaceId: 'example', uiStyleSource: 'managed', globalStyle};
+    let reads = 0;
+    const options = {styleSource: 'managed', globalStyle, readResource: async ({uri}) => {
+      if (++reads === 1) throw new Error('Temporary read failure');
+      return response(uri);
+    }};
+    try {
+      await manager.refresh(workspace);
+      await manager.loadApplicationStyles([], options);
+      expect(reads).toBe(1);
+      expect(elements).toHaveLength(0);
+      expect(manager.getSnapshot().diagnostics).toContain(`${globalStyle.resourceUri}: Temporary read failure`);
+
+      await manager.refresh(workspace);
+      expect(manager.getSnapshot().diagnostics).toContain(`${globalStyle.resourceUri}: Temporary read failure`);
+      await manager.loadApplicationStyles([], options);
+      expect(reads).toBe(2);
+      expect(elements).toHaveLength(1);
+      expect(elements[0].textContent).toContain('color:red');
+      expect(manager.getSnapshot()).toMatchObject({revision: globalStyle.styleRevision, diagnostics: []});
+    } finally {
+      manager.dispose();
+    }
+  });
+  it('reports a managed global descriptor without a server and does not read it', async () => {
+    const {manager, elements} = fixture();
+    const globalStyle = {...source(), resourceConnection: undefined};
+    let reads = 0;
+    try {
+      await manager.loadApplicationStyles([], {styleSource: 'managed', globalStyle, readResource: async ({uri}) => {
+        reads++;
+        return response(uri);
+      }});
+      expect(reads).toBe(0);
+      expect(elements).toHaveLength(0);
+      expect(manager.getSnapshot().diagnostics).toEqual([expect.stringMatching(/managed global style/i)]);
+    } finally {
+      manager.dispose();
+    }
+  });
   it('does not install a pending sheet after withdrawal or logout',async()=>{
     const {manager,elements}=fixture();let release;
     const pending=manager.loadApplicationStyles([],{accountKey:'alice',styleSource:'managed',globalStyle:source(),readResource:({uri})=>new Promise(resolve=>{release=()=>resolve(response(uri));})});

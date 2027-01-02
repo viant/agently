@@ -131,6 +131,8 @@ export class WorkspaceStyleManager {
     this.onStorage = event => { if (this.storageKey && event.key === this.storageKey) { this.preference = this.readPreference(); this.onSystemChange(); } };
     this.observer = null;
     this.applicationStyles = new Map(); this.applicationStyleOrder = []; this.applicationStyleGeneration = 0; this.applicationStyleKey = ''; this.applicationStyleAccount = '';
+    this.applicationStyleError = null;
+    this.applicationStyleFontDiagnostics = [];
   }
   retain() { this.references++; this.connect(); }
   release() { if (this.references > 0 && --this.references === 0) this.dispose(); }
@@ -193,10 +195,25 @@ export class WorkspaceStyleManager {
     this.publishCatalog();
   }
   removeApplicationStyle(style) { style?.releaseResourceFonts?.(); style?.remove(); }
+  managedStyleDiagnostics(metadataDiagnostics = this.latestDiagnostics || []) {
+    return [...metadataDiagnostics, ...this.applicationStyleFontDiagnostics,
+      ...(this.applicationStyleError ? [this.applicationStyleError] : [])];
+  }
+  publishManagedStyleDiagnostics() {
+    const diagnostics = this.managedStyleDiagnostics();
+    if (diagnostics.length !== this.state.diagnostics.length ||
+        diagnostics.some((message, index) => message !== this.state.diagnostics[index])) {
+      this.publish({...this.state, diagnostics});
+    }
+  }
   clearApplicationStyles() {
     this.applicationStyleGeneration++;
     for (const style of this.applicationStyles.values()) this.removeApplicationStyle(style);
     this.applicationStyles.clear(); this.applicationStyleOrder = []; this.applicationStyleKey = ''; this.applicationStyleAccount = ''; this.applicationStylePending = null;
+    const hadDiagnostics = this.applicationStyleError || this.applicationStyleFontDiagnostics.length;
+    this.applicationStyleError = null;
+    this.applicationStyleFontDiagnostics = [];
+    if (hadDiagnostics) this.publishManagedStyleDiagnostics();
     this.publishCatalog();
   }
   loadApplicationStyles(applications, {accountKey = '', readResource, globalStyle, styleSource, force = false} = {}) {
@@ -207,22 +224,27 @@ export class WorkspaceStyleManager {
     const entryID = ({revision, ...identity}) => JSON.stringify(identity);
     const globals=globalStyle?[globalStyleEntry(globalStyle)]:[];
     const entries=globals.filter(entry=>entry.server&&entry.providerIdentity);
-    const key = JSON.stringify([accountKey, this.styleSource, entries]);
-    if (!force && key === this.applicationStyleKey) return this.applicationStylePending || Promise.resolve();
+    const key = JSON.stringify([accountKey, this.styleSource, globals]);
+    const sameKey = key === this.applicationStyleKey;
+    if (!force && sameKey) {
+      if (this.applicationStylePending) return this.applicationStylePending;
+      if (!this.applicationStyleError || !entries.length) return Promise.resolve();
+    }
     if (accountKey !== this.applicationStyleAccount) this.clearApplicationStyles();
     this.applicationStyleAccount = accountKey; this.applicationStyleKey = key;
-    const missing='Managed global style is unavailable.';
-    const diagnostics=this.state.diagnostics.filter(message=>message!==missing);
-    if(styleSource==='managed'&&!globalStyle)diagnostics.push(missing);
-    if(diagnostics.join('\n')!==this.state.diagnostics.join('\n'))this.publish({...this.state,diagnostics});
     const generation = ++this.applicationStyleGeneration;
+    const retry = sameKey && !!this.applicationStyleError;
+    if (!sameKey || force) this.applicationStyleError = null;
+    this.applicationStyleFontDiagnostics = [];
+    if (this.styleSource === 'managed' && !entries.length) this.applicationStyleError = 'Managed global style is unavailable.';
+    this.publishManagedStyleDiagnostics();
     this.applicationStyleOrder = entries.map(entryID);
     const wanted = new Set(this.applicationStyleOrder);
     for (const [id, style] of this.applicationStyles) if (!wanted.has(id)) { this.removeApplicationStyle(style); this.applicationStyles.delete(id); }
     this.ensureOrder();this.publishCatalog();
-    this.applicationStylePending = Promise.all(entries.map(async entry => {
+    const pending = Promise.all(entries.map(async entry => {
       const id = entryID(entry);
-      if (!force && this.applicationStyles.get(id)?.dataset.applicationStyleRevision === entry.revision) return;
+      if (!force && !retry && this.applicationStyles.get(id)?.dataset.applicationStyleRevision === entry.revision) return;
       try {
         if (!entry.uri.startsWith('style://') || typeof readResource !== 'function') throw new Error('Invalid application style reference');
         const response = await readResource(entry);
@@ -241,27 +263,38 @@ export class WorkspaceStyleManager {
         style.dataset.applicationStyleRevision = entry.revision;
         if (this.nonce) style.nonce = this.nonce;
         style.textContent = prepared.css;
-        style.releaseResourceFonts = prepared.installFonts({fontSet:this.doc.fonts,onError:()=>{if(generation===this.applicationStyleGeneration)this.publish({...this.state,diagnostics:[...this.state.diagnostics,`${entry.uri}: A workspace font could not be loaded.`]});}});
+        style.releaseResourceFonts = prepared.installFonts({fontSet: this.doc.fonts, onError: () => {
+          if (generation !== this.applicationStyleGeneration) return;
+          this.applicationStyleFontDiagnostics.push(`${entry.uri}: A workspace font could not be loaded.`);
+          this.publishManagedStyleDiagnostics();
+        }});
         this.doc.head.appendChild(style);
         if ('sheet' in style && (!style.sheet || !style.sheet.cssRules.length)) { this.removeApplicationStyle(style); throw new Error('Scoped CSS was rejected by this browser'); }
         const previous = this.applicationStyles.get(id);
+        this.applicationStyleError = null;
         this.applicationStyles.set(id, style); this.removeApplicationStyle(previous); this.ensureOrder();this.publishCatalog();
+        this.publishManagedStyleDiagnostics();
       } catch (error) {
         if (generation === this.applicationStyleGeneration) {
+          this.applicationStyleError = `${entry.uri}: ${error.message}`;
           if ([401, 403, 404].includes(error.status) || ['forbidden', 'denied', 'not_found'].includes(error.code)) {
             this.removeApplicationStyle(this.applicationStyles.get(id)); this.applicationStyles.delete(id);this.publishCatalog();
           }
-          this.publish({...this.state, diagnostics: [...this.state.diagnostics, `${entry.uri}: ${error.message}`]});
+          this.publishManagedStyleDiagnostics();
         }
       }
-    }));
-    return this.applicationStylePending;
+    })).finally(() => {
+      if (this.applicationStylePending === pending) this.applicationStylePending = null;
+    });
+    this.applicationStylePending = pending;
+    return pending;
   }
   refresh(metadata, options = {}) {
     this.latestDiagnostics = Array.isArray(metadata?.uiStyleDiagnostics) ? metadata.uiStyleDiagnostics.filter(value => typeof value === 'string') : [];
-    const key = JSON.stringify([options.accountKey, options.workspaceKey, metadata?.workspaceId, metadata?.workspaceRoot, metadata?.uiStyles, metadata?.uiThemes, metadata?.uiStyleSource]);
+    const key = JSON.stringify([options.accountKey, options.workspaceKey, metadata?.workspaceId, metadata?.workspaceRoot, metadata?.uiStyles, metadata?.uiThemes, metadata?.uiStyleSource, metadata?.globalStyle]);
     if (this.pending?.key === key) {
-      if (this.state.revision === metadata?.uiStyles?.revision) this.publish({...this.state, diagnostics: this.latestDiagnostics});
+      if (this.styleSource === 'managed') this.publishManagedStyleDiagnostics();
+      else if (this.state.revision === metadata?.uiStyles?.revision) this.publish({...this.state, diagnostics: this.latestDiagnostics});
       return this.pending.promise;
     }
     const promise = this.load(metadata, options);
@@ -283,7 +316,8 @@ export class WorkspaceStyleManager {
     }
     this.workspaceId = scopeId;
     const request = ++this.sequence;
-    const diagnostics = metadata?.uiStyleDiagnostics || [];
+    const diagnostics = Array.isArray(metadata.uiStyleDiagnostics)
+      ? metadata.uiStyleDiagnostics.filter(value => typeof value === 'string') : [];
     if (this.styleSource==='managed' || !metadata?.uiStyles) {
       this.style?.remove(); this.style = null;this.workspaceThemeCatalog=null;
       const catalog=this.effectiveCatalog();
@@ -291,7 +325,9 @@ export class WorkspaceStyleManager {
         this.preference=null;
         try {if(this.storageKey)this.storage?.removeItem(this.storageKey);}catch{}
       }
-      this.publish({catalog,revision:this.effectiveRevision(),diagnostics,...this.themeSelection(catalog)});
+      this.publish({catalog,revision:this.effectiveRevision(),
+        diagnostics: this.styleSource === 'managed' ? this.managedStyleDiagnostics(diagnostics) : diagnostics,
+        ...this.themeSelection(catalog)});
       return;
     }
 

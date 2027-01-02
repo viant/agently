@@ -5,7 +5,7 @@ const validSection = value => value === 'workspaces' || /^action:[\w-]+$/.test(v
 const validDestination = (section, value) => section === 'workspaces' && typeof value === 'string' && value.length <= 1024 ? value : '';
 
 // Own only entries created by this shell. Back never escapes the known trail.
-export function useShellNavigation({enabled, section, destination = '', conversationId, onRestore}) {
+export function useShellNavigation({enabled, section, destination = '', conversationId, onRestore, waitForStartup}) {
   const restoreRef = useRef(onRestore);
   restoreRef.current = onRestore;
   const currentRef = useRef({section, destination, conversationId});
@@ -14,6 +14,7 @@ export function useShellNavigation({enabled, section, destination = '', conversa
   const restoring = useRef(false);
   const [position, setPosition] = useState(bounds.current);
   const [visit, setVisit] = useState(null);
+  const startup = useRef(null);
   const publish = useCallback((nextSection, nextConversationId, pathname = window.location.pathname, destination = '', detail = '') => {
     const nextDestination = validDestination(nextSection, destination);
     const url = new URL(window.location.href);
@@ -40,28 +41,55 @@ export function useShellNavigation({enabled, section, destination = '', conversa
     const initial = {index: 0, section: initialSection, destination: validDestination(initialSection, query.get('destination')), conversationId: currentRef.current.conversationId};
     const detail = query.get('detail');
     if (initial.destination && detail && detail.length <= 512) initial.detail = detail;
-    setVisit(initial);
-    window.history.replaceState({...window.history.state, [KEY]: initial}, '');
+    // Do not mount an addressed list before startup replaces its registry
+    // and clears its signals. User navigation supersedes this initial visit.
+    const enter = () => {
+      if (startup.current !== initial) return;
+      startup.current = null;
+      initial.conversationId = currentRef.current.conversationId;
+      window.history.replaceState({...window.history.state, [KEY]: initial}, '');
+      setVisit(initial);
+      if (initial.section !== currentRef.current.section || initial.destination !== currentRef.current.destination) restoreRef.current?.(initial);
+    };
+    startup.current = initial;
+    let pending;
+    if (initial.detail && waitForStartup) {
+      pending = waitForStartup(0).catch(() => false).then(() => {
+        pending = null;
+        enter();
+      });
+    } else enter();
+    if (pending) window.history.replaceState({...window.history.state, [KEY]: initial}, '');
     bounds.current = {index: 0, end: 0, detail:initial.detail};
     setPosition(bounds.current);
-    if (initial.section !== currentRef.current.section || initial.destination !== currentRef.current.destination) restoreRef.current?.(initial);
     const onPath = event => {
       event.preventDefault();
       if (restoring.current) return;
+      startup.current = null;
       publish('chat', event.detail.conversationId, event.detail.pathname);
       restoreRef.current?.({section: 'chat', destination: '', conversationId: event.detail.conversationId, selectionInProgress: true});
     };
     const onPop = event => {
       const entry = event.state?.[KEY];
+      startup.current = null;
       if (!entry) return;
       // Each traversal is a new visit, even if history reuses the initial state object.
-      setVisit({...entry});
       bounds.current = {...bounds.current, index: entry.index, detail:entry.detail};
       setPosition(bounds.current);
-      restoring.current = true;
-      try {restoreRef.current?.(entry);} finally {restoring.current = false;}
+      const visit = {...entry};
+      startup.current = visit;
+      const apply = () => {
+        if (startup.current !== visit) return;
+        startup.current = null;
+        setVisit(visit);
+        restoring.current = true;
+        try {restoreRef.current?.(visit);} finally {restoring.current = false;}
+      };
+      if (pending && visit.detail) pending.then(apply);
+      else apply();
     };
     const onChatLocation = () => {
+      startup.current = null;
       const index = bounds.current.index + 1;
       const entry = {index, ...currentRef.current};
       window.history.replaceState({...window.history.state, [KEY]: entry}, '');
@@ -71,12 +99,14 @@ export function useShellNavigation({enabled, section, destination = '', conversa
     window.addEventListener('agently:conversation-path', onPath);
     window.addEventListener('popstate', onPop);
     return () => {
+      startup.current = null;
       window.removeEventListener('agently:conversation-path', onPath);
       window.removeEventListener('popstate', onPop);
       window.removeEventListener('forge:chat-location', onChatLocation);
     };
-  }, [enabled, publish]);
+  }, [enabled, publish, waitForStartup]);
   const selectSection = useCallback((next, destination = '', detail = '') => {
+    startup.current = null;
     const nextDestination = validDestination(next, destination);
     const record = nextDestination && typeof detail === 'string' && detail.length <= 512 ? detail : '';
     if (enabled) publish(next, currentRef.current.conversationId, window.location.pathname, nextDestination, record);
@@ -93,7 +123,7 @@ export function useShellNavigation({enabled, section, destination = '', conversa
   }, [enabled, publish]);
   const activeVisit = enabled && section === 'workspaces' && destination && visit?.destination === destination ? visit : null;
   const hasRecord = !!(activeVisit && position.detail);
-  return {selectSection, selectRecord, visit:activeVisit, hasRecord,
+  return {selectSection, selectRecord, visit:activeVisit, hasRecord, currentDetail:activeVisit ? position.detail || '' : '',
     canGoBack: position.index > 0 || hasRecord, canGoForward: position.index < position.end,
     back: () => {
       if (bounds.current.index > 0) window.history.back();

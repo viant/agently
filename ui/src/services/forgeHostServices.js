@@ -6,7 +6,7 @@ import { reportingHostServices } from './reportingHostServices';
 import {applyPermission} from './permissionService';
 import {workspaceResources} from './workspaceResources';
 import {createPublishedManagementHostWindow} from './publishedManagementHostWindow';
-import {getAuthenticatedWindowCacheScope} from './agentlyClient';
+import {datePresetSession, getAuthenticatedWindowCacheScope} from './agentlyClient';
 import {recoverPublishedWindowBinding} from './publishedWindowBindingRecovery';
 import {showToast} from './httpClient';
 
@@ -15,6 +15,7 @@ export const forgeHostServices = {
   applicationScope,
   createHostWindow:createPublishedManagementHostWindow,
   windowModelCacheScope:getAuthenticatedWindowCacheScope,
+  get datePresetSession() { return datePresetSession; },
 	resourceFS: workspaceResources,
   chat: chatService,
   schedule: scheduleService,

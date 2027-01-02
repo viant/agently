@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React, {useState} from 'react';
 import {afterEach, expect, it, vi} from 'vitest';
-import {cleanup, fireEvent, render, screen} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 const {openWindow, services} = vi.hoisted(() => ({openWindow: vi.fn(), services: {reportStore: {getReport: vi.fn()}}}));
 vi.mock('./menuBarHelpers', () => ({openWindow}));
 vi.mock('../services/agentlyClient', () => ({getAuthMeSilently: vi.fn(async () => ({subject: 'example-reader'}))}));
@@ -70,4 +70,60 @@ it('opens a menu report in the visible Workspaces pane while retaining its secti
   expect((await screen.findByLabelText('Date range from')).value).toBe('2026-01-01');
   expect(screen.getByRole('button', {name: 'Apply'})).not.toBeNull();
   expect(services.reportStore.getReport).toHaveBeenCalledWith({resource: {uri: action.resourceUri}, windowInstance: {windowId: "example-report-window", conversationId: undefined}});
+});
+
+it('recovers the current unscoped section destination after a transport snapshot replaces its window', async () => {
+  const action = {type: 'window', resourceUri: 'window://example/records', parameters: {mode: 'summary'}};
+  const route = JSON.stringify(['examples', 'records']);
+  const snapshotEntry = {windowId: 'restored-peer', windowKey: 'window://example/peer', region: 'app.section'};
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({workspaceId: 'example', layout: {
+    left: {navigation: {presentation: 'sections'}, history: {enabled: false}},
+    applications: [{id: 'examples', title: 'Examples', menus: [{id: 'records', title: 'Example records', action}]}],
+  }}), {headers: {'Content-Type': 'application/json'}})));
+  openWindow.mockImplementation((windowKey, windowTitle, _refresh, options) => {
+    const entry = {windowId: `records-${openWindow.mock.calls.length}`, windowKey, windowTitle, ...options};
+    activeWindows.value = [...activeWindows.peek(), entry];
+    return entry;
+  });
+  const onSectionWindow = vi.fn();
+  function Shell() {
+    const [section, setSection] = useState('workspaces');
+    const [destination, setDestination] = useState('');
+    return <WorkspaceSidebar section={section} destination={destination} onSectionWindow={onSectionWindow}
+      onSectionChange={(next, target = '') => {setSection(next); setDestination(target);}}/>;
+  }
+  const transportReady = () => window.dispatchEvent(new CustomEvent('forge:retry-window-metadata', {
+    detail: {reason: 'transport-ready'},
+  }));
+
+  render(<Shell/>);
+  fireEvent.click(await screen.findByRole('button', {name: 'Example records'}));
+  await waitFor(() => expect(openWindow).toHaveBeenCalledTimes(1));
+  const [original] = activeWindows.peek();
+  expect(onSectionWindow).toHaveBeenLastCalledWith(original, 'Example records', 'workspaces', route, '');
+
+  await act(async () => {
+    await Promise.resolve();
+    activeWindows.value = [snapshotEntry];
+    transportReady();
+  });
+  await waitFor(() => expect(openWindow).toHaveBeenCalledTimes(2));
+  expect(openWindow).toHaveBeenLastCalledWith(action.resourceUri, 'Example records', [], expect.objectContaining({
+    region: 'app.section', parentKey: null, parameters: action.parameters,
+  }));
+  const [peer, recovered] = activeWindows.peek();
+  expect(peer).toBe(snapshotEntry);
+  expect(recovered.windowId).not.toBe(original.windowId);
+  expect(onSectionWindow).toHaveBeenLastCalledWith(recovered, 'Example records', 'workspaces', route, '');
+
+  await act(async () => transportReady());
+  expect(openWindow).toHaveBeenCalledTimes(2);
+  expect(activeWindows.peek()).toEqual([snapshotEntry, recovered]);
+
+  await act(async () => {
+    activeWindows.value = activeWindows.peek().filter(entry => entry.windowId !== recovered.windowId);
+    window.dispatchEvent(new CustomEvent('forge:retry-window-metadata'));
+  });
+  expect(openWindow).toHaveBeenCalledTimes(2);
+  expect(activeWindows.peek()).toEqual([snapshotEntry]);
 });

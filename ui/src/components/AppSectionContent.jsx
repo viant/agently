@@ -13,14 +13,14 @@ import ConversationAuditWindow, {isConversationAuditWindow} from './Conversation
 
 // App destinations share the visible section pane. Conversation-owned outputs
 // keep their separate retained viewer and do not select the primary route.
-export default function AppSectionContent({window: entry, title = 'Workspace', error = '', headerMount, noHeaderTabs = false, overview, content, navigation}) {
+export default function AppSectionContent({window: entry, title = 'Workspace', error = '', headerMount, noHeaderTabs = false, overview, content, navigation, onCloseWindow}) {
   useSignals();
   useSectionRecord(entry, navigation);
   const owned = sectionWindowIds(activeWindows.value, entry?.windowId);
   return <section className="app-section-page" data-agently-presentation="legacy" aria-label={title}>
     {noHeaderTabs && headerMount && navigation?.visit && (navigation.hasRecord || navigation.canGoForward) &&
       createPortal(<ShellHistory history={navigation}/>,headerMount)}
-    {entry ? <WindowManager includeHosted workspaceRuntime={noHeaderTabs ? {tabVisibility:'never'} : headerMount ? {
+    {entry ? <WindowManager includeHosted onCloseWindow={onCloseWindow} workspaceRuntime={noHeaderTabs ? {tabVisibility:'never'} : headerMount ? {
       tabMount:headerMount, tabListClassName:'app-shell-viewer-tabs', tabItemClassName:'app-shell-viewer-tab',
       renderTabLabel:window=><><Icon name="lucide:file-text"/><span {...typographyProps('label')}>{window.windowTitle || window.windowKey}</span></>,
     } : {}} windowFilter={window => !window.windowScopeId && owned.has(window.windowId)}

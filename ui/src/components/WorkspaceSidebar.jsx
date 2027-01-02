@@ -63,7 +63,7 @@ export function selectedWindowInputs() {
   return {...opened?.parameters, ...form};
 }
 
-export default function WorkspaceSidebar({ discoveryReady = true, conversationId = '', collapsed = false, onNavigate, onExpand, onOpenWorkspace, onManageWorkspace, onTopbarActionsChange, onWorkflowApplicationsChange, section = 'chat', destination = '', onSectionChange, headerActionId, renderHeaderSearch, headerUtilityActionId, headerUtilityMount, onSectionWindow, onSectionPresentationChange, brandRef, profileRef, drawerHidden = false, drawerMode = false, onDismiss, returnFocusRef }) {
+export default function WorkspaceSidebar({ discoveryReady = true, conversationId = '', collapsed = false, onNavigate, onExpand, onOpenWorkspace, onManageWorkspace, onTopbarActionsChange, onWorkflowApplicationsChange, section = 'chat', destination = '', onSectionChange, headerActionId, renderHeaderSearch, headerUtilityActionId, headerUtilityMount, onSectionWindow, onSectionPresentationChange, closedSectionWindowRef, brandRef, profileRef, drawerHidden = false, drawerMode = false, onDismiss, returnFocusRef }) {
   useSignals();
   const workspaceStyle = useWorkspaceStyle();
   const themeId = workspaceStyle?.state.themeId;
@@ -400,6 +400,18 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
     onSectionPresentationChange?.(layout ? sections : null);
   }, [layout, sections, onSectionPresentationChange]);
   const sectionRouteSignature = useRef(null);
+  const [transportRetry, setTransportRetry] = useState(null);
+  useEffect(() => {
+    const retry = event => {
+      const opened = sectionRouteSignature.current;
+      if (event.detail?.reason !== 'transport-ready' || !opened?.windowId || opened.scoped ||
+        closedSectionWindowRef?.current === opened.windowId ||
+        activeWindows.peek().some(window => window.windowId === opened.windowId)) return;
+      setTransportRetry(opened);
+    };
+    window.addEventListener('forge:retry-window-metadata', retry);
+    return () => window.removeEventListener('forge:retry-window-metadata', retry);
+  }, [closedSectionWindowRef]);
   const overviewPublished = useRef(false);
   const sectionWindowRef = useRef(onSectionWindow);
   sectionWindowRef.current = onSectionWindow;
@@ -452,7 +464,10 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
       && previous.visit === destinationVisit && previous.scopeOwner === scopeOwner
       && JSON.stringify(previous.menu.action) === JSON.stringify(selected.action);
     const previousWindowIsLive = previous && activeWindows.peek().some(window => window.windowId === previous.windowId);
-    if (sameDestination && (!scopeKeys.length || previousWindowIsLive)
+    // The startup snapshot can replace the registry after the URL opened this root.
+    const recoverRoot = sameDestination && !scopeKeys.length && !previousWindowIsLive &&
+      previous === transportRetry && closedSectionWindowRef?.current !== previous.windowId;
+    if (sameDestination && !recoverRoot && (!scopeKeys.length || previousWindowIsLive)
       && JSON.stringify(previous.options) === JSON.stringify(options)) {
       sectionRouteSignature.current = {...previous, scope};
       return;
@@ -472,11 +487,11 @@ export default function WorkspaceSidebar({ discoveryReady = true, conversationId
     }
     if (selected.applicationId) setActiveApp(selected.applicationId);
     const entry = openWindow(resolveLayoutWindowKey(selected.action), selected.title, selected.action.refreshDataSources || [],
-      {...options, parentKey: null, region: 'app.section', restoreSelection: !previous && !destinationVisit});
-    sectionRouteSignature.current = {section, destination, visit: destinationVisit, menu: selected, options, scope, scopeOwner, windowId: entry?.windowId};
+      {...options, parentKey: null, region: 'app.section', restoreSelection: (!previous || recoverRoot) && !destinationVisit});
+    sectionRouteSignature.current = {section, destination, visit: destinationVisit, menu: selected, options, scope, scopeOwner, scoped: scopeKeys.length > 0, windowId: entry?.windowId};
     applicationScope.register(entry, application, selected.action);
     publish(entry, selected.title);
-  }, [sections, layout, destinations, topbarActions, personalPreferences, section, destination, destinationVisit, activeApp, error]);
+  }, [sections, layout, destinations, topbarActions, personalPreferences, section, destination, destinationVisit, activeApp, error, transportRetry, closedSectionWindowRef]);
   if (layout && !navigationEnabled && historyEnabled) {
     return <Sidebar hidden={drawerHidden} history={history} collapsed={collapsed} onNavigate={onNavigate} onExpand={onExpand} showNewConversation={history.newConversation !== false} />;
   }

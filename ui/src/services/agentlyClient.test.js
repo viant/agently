@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const presetSession = vi.hoisted(() => ({configure: vi.fn(), clear: vi.fn()}));
+const logoutRequest = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+vi.mock('forge/utils/datePresetSession', () => ({
+  createDatePresetSession: () => presetSession,
+}));
+
 vi.mock('agently-core-ui-sdk', () => ({
   AgentlyClient: class AgentlyClient {
     constructor(options = {}) {
@@ -20,7 +26,7 @@ vi.mock('agently-core-ui-sdk', () => ({
       return Promise.resolve({});
     }
 
-    logout() { return Promise.resolve(); }
+    logout() { return logoutRequest(); }
 
     loginWithRedirect() {}
 
@@ -314,6 +320,87 @@ describe('getAuthMeSilently', () => {
     const other=await import('./agentlyClient.js');
     await other.getAuthMeSilently();
     expect(other.getAuthenticatedWindowCacheScope()).not.toBe(alice);
+  });
+
+  it('configures presets after identity verification and clears them on rotation and logout', async () => {
+    const identity = (subject, sessionBinding) => ({
+      status: 200,
+      json: async () => ({provider: 'session', subject, sessionBinding}),
+    });
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce(identity('reader', 'first-binding'))
+      .mockResolvedValueOnce(identity('other-reader', 'next-binding'));
+    presetSession.configure.mockClear();
+    presetSession.clear.mockClear();
+    const first = {read: vi.fn(), write: vi.fn()};
+    const second = {read: vi.fn(), write: vi.fn()};
+    presetSession.configure.mockReturnValueOnce(first).mockReturnValueOnce(second);
+    const api = await import('./agentlyClient.js');
+    expect(api.datePresetSession).toBeUndefined();
+    expect(presetSession.configure).not.toHaveBeenCalled();
+    await api.getAuthMeSilently();
+    expect(api.datePresetSession).toBe(first);
+    expect(presetSession.configure).toHaveBeenLastCalledWith(
+      'first-binding', JSON.stringify(['/v1', 'session', 'reader']),
+    );
+    expect(presetSession.clear).not.toHaveBeenCalled();
+    await api.getAuthMeSilently({refresh: true});
+    expect(api.datePresetSession).toBe(second);
+    expect(presetSession.clear).toHaveBeenCalledOnce();
+    expect(presetSession.configure).toHaveBeenLastCalledWith(
+      'next-binding', JSON.stringify(['/v1', 'session', 'other-reader']),
+    );
+    expect(presetSession.clear.mock.invocationCallOrder[0]).toBeLessThan(
+      presetSession.configure.mock.invocationCallOrder[1],
+    );
+    await api.client.logout();
+    expect(presetSession.clear).toHaveBeenCalledTimes(2);
+    expect(api.datePresetSession).toBeUndefined();
+  });
+
+  it.each([
+    {status: 404},
+    {status: 200, json: async () => ({provider: 'session', subject: 'reader'})},
+    {status: 200, json: async () => ({provider: 'session', sessionBinding: 'unscoped-binding'})},
+    {status: 200, json: async () => ({provider: 'jwt', subject: 'reader', sessionBinding: 'jwt-binding'})},
+  ])('leaves presets disabled without a verified account and session binding', async response => {
+    globalThis.fetch = vi.fn().mockResolvedValue(response);
+    presetSession.configure.mockClear();
+    const api = await import('./agentlyClient.js');
+    await api.getAuthMeSilently();
+    expect(presetSession.configure).not.toHaveBeenCalled();
+    expect(api.datePresetSession).toBeUndefined();
+  });
+
+  it('keeps presets disabled for identity reads racing with server logout', async () => {
+    const identity = {
+      status: 200,
+      json: async () => ({provider: 'session', subject: 'reader', sessionBinding: 'browser-binding'}),
+    };
+    let resolveIdentity;
+    let resolveLogout;
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce(identity)
+      .mockImplementationOnce(() => new Promise(resolve => { resolveIdentity = resolve; }))
+      .mockResolvedValueOnce({status: 401});
+    logoutRequest.mockImplementationOnce(() => new Promise(resolve => { resolveLogout = resolve; }));
+    const api = await import('./agentlyClient.js');
+    await api.getAuthMeSilently();
+    presetSession.configure.mockClear();
+    const pendingIdentity = api.getAuthMeSilently({refresh: true});
+    const pendingLogout = api.client.logout();
+    expect(api.datePresetSession).toBeUndefined();
+    expect(await api.getAuthMeSilently()).toBeNull();
+    expect(await api.recoverSessionSilently()).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(2);
+
+    resolveIdentity(identity);
+    expect(await pendingIdentity).toBeNull();
+    resolveLogout();
+    await pendingLogout;
+    expect(await api.getAuthMeSilently()).toBeNull();
+    expect(presetSession.configure).not.toHaveBeenCalled();
+    expect(api.datePresetSession).toBeUndefined();
   });
 });
 

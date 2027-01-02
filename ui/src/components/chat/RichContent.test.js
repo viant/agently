@@ -1980,4 +1980,58 @@ describe('RichContent fence parsing', () => {
       expect.objectContaining({ id: 'overallIpu', selector: 'block_0.overallIpu' }),
     ]);
   });
+
+  it('preserves producer-aggregated rates and their explicit percent format', () => {
+    const normalized = normalizeDashboardPayload({
+      type: 'forge_dashboard',
+      dataSources: [{
+        id: 'weekly_rates',
+        collection: [{ rate: 2.75 }, { rate: 1.25 }],
+      }],
+      blocks: [
+        { kind: 'dashboard.summary', dataSourceRef: 'weekly_rates', metrics: [
+          { id: 'rate', selector: '0.rate', format: 'percent' },
+        ] },
+        { kind: 'dashboard.compare', dataSourceRef: 'weekly_rates', items: [
+          { id: 'rate', current: '0.rate', previous: '1.rate', format: 'percent' },
+        ] },
+        { kind: 'dashboard.kpiTable', dataSourceRef: 'weekly_rates', columns: [
+          { field: 'rate', label: 'Weekly rate', format: 'percent' },
+        ] },
+      ],
+    });
+
+    expect(normalized.metrics.block_0.rate).toBe(2.75);
+    expect(normalized.blocks[0].metrics[0].format).toBe('percent');
+    expect(normalized.metrics.block_1.rate).toEqual({ current: 2.75, previous: 1.25 });
+    expect(normalized.blocks[1].items[0].format).toBe('percent');
+    expect(normalized.blocks[2].columns[0]).toMatchObject({ key: 'rate', label: 'Weekly rate', format: 'percent' });
+    expect(normalized.blocks[2].rows).toEqual([[2.75], [1.25]]);
+  });
+
+  it('continues summing unconfigured legacy numeric metrics', () => {
+    const normalized = normalizeDashboardPayload({
+      type: 'forge_dashboard',
+      dataSources: [{
+        id: 'weekly_counts',
+        collection: [
+          { week: 'current', completed: 2, queued: 5 },
+          { week: 'current', completed: 8, queued: 1 },
+          { week: 'prior', completed: 3, queued: 2 },
+        ],
+      }],
+      blocks: [
+        { kind: 'dashboard.summary', dataSourceRef: 'weekly_counts', metrics: ['completed', 'queued'] },
+        { kind: 'dashboard.compare', dataSourceRef: 'weekly_counts', groupBy: 'week', metrics: ['completed', 'queued'] },
+      ],
+    });
+
+    expect(normalized.metrics.block_0).toEqual({ completed: 13, queued: 8 });
+    expect(normalized.metrics.block_1).toEqual({
+      completed: { current: 10, previous: 3 },
+      queued: { current: 6, previous: 2 },
+    });
+    expect(normalized.blocks[0].metrics.map(({format}) => format)).toEqual([undefined, undefined]);
+    expect(normalized.blocks[1].items.map(({format}) => format)).toEqual([undefined, undefined]);
+  });
 });

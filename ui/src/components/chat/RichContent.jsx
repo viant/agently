@@ -200,19 +200,12 @@ function aggregateDashboardMetric(collection = [], key = '') {
     .filter((value) => value !== undefined && value !== null && value !== '');
   if (!values.length) return null;
   if (values.every((value) => typeof value === 'number')) {
-    if (key === 'ctr' || key === 'vtr') {
-      return values.reduce((sum, value) => sum + value, 0) / values.length;
-    }
     return values.reduce((sum, value) => sum + value, 0);
   }
   return values[0];
 }
 
-function inferMetricFormat(key = '', value) {
-  const name = String(key || '').trim().toLowerCase();
-  if (name === 'ctr' || name === 'vtr' || name.endsWith('_ctr') || name.endsWith('_vtr')) {
-    return 'percent';
-  }
+function inferMetricFormat(value) {
   if (typeof value === 'number' && value > 0 && value < 1) {
     return 'percent';
   }
@@ -267,35 +260,25 @@ function aggregateRowsByDimension(collection = [], dimension = '', metrics = [])
     }
     const key = String(groupValue);
     if (!grouped.has(key)) {
-      grouped.set(key, { __count: 0 });
+      grouped.set(key, new Map());
     }
     const bucket = grouped.get(key);
-    bucket.__count += 1;
     for (const metric of metrics) {
       const value = row?.[metric];
       if (typeof value !== 'number') {
-        if (bucket[metric] == null && value != null) {
-          bucket[metric] = value;
+        if (bucket.get(metric) == null && value != null) {
+          bucket.set(metric, value);
         }
         continue;
       }
-      if (metric === 'ctr' || metric === 'vtr') {
-        bucket[metric] = (bucket[metric] || 0) + value;
-      } else {
-        bucket[metric] = (bucket[metric] || 0) + value;
-      }
+      bucket.set(metric, (bucket.get(metric) || 0) + value);
     }
   }
   const rows = [];
   for (const [groupValue, bucket] of grouped.entries()) {
     const row = { [dimension]: groupValue };
     for (const metric of metrics) {
-      const value = bucket[metric];
-      if (typeof value === 'number' && (metric === 'ctr' || metric === 'vtr') && bucket.__count > 0) {
-        row[metric] = value / bucket.__count;
-      } else {
-        row[metric] = value ?? null;
-      }
+      row[metric] = bucket.get(metric) ?? null;
     }
     rows.push(row);
   }
@@ -328,7 +311,7 @@ export function normalizeDashboardPayload(payload) {
             id,
             selector: `${keyBase}.${id}`,
             label: String(metric.label || '').trim() || titleizeDashboardKey(id),
-            format: metric.format || inferMetricFormat(id, target[id]),
+            format: metric.format || inferMetricFormat(target[id]),
           });
         }
         if (normalizedMetrics.length > 0) {
@@ -351,7 +334,7 @@ export function normalizeDashboardPayload(payload) {
           id: metric,
           label: metric.toUpperCase(),
           selector: `${keyBase}.${metric}`,
-          format: inferMetricFormat(metric, target[metric]),
+          format: inferMetricFormat(target[metric]),
         })),
       };
     }
@@ -378,17 +361,22 @@ export function normalizeDashboardPayload(payload) {
           id: metric,
           label: itemLabels[metric] || titleizeDashboardKey(metric),
           selector: `${keyBase}.${metric}`,
-          format: itemFormats[metric] || inferMetricFormat(metric, target[metric]),
+          format: itemFormats[metric] || inferMetricFormat(target[metric]),
         })),
       };
     }
 
     if (block?.kind === 'dashboard.kpiTable' && Array.isArray(block.columns)) {
-      const columnKeys = block.columns.map(dashboardColumnKey).filter(Boolean);
+      const columns = block.columns.flatMap((column) => {
+        const key = dashboardColumnKey(column);
+        if (!key) return [];
+        return [typeof column === 'string' ? key : { ...column, key }];
+      });
+      const columnKeys = columns.map(dashboardColumnKey);
       if (Array.isArray(block.rows)) {
         return {
           ...block,
-          columns: columnKeys,
+          columns,
           rows: block.rows.map((row) =>
             Array.isArray(row) ? row : columnKeys.map((column) => row?.[column])
           ),
@@ -397,12 +385,12 @@ export function normalizeDashboardPayload(payload) {
       if (!collection.length) {
         return {
           ...block,
-          columns: columnKeys,
+          columns,
         };
       }
       return {
         ...block,
-        columns: columnKeys,
+        columns,
         rows: collection.map((row) => columnKeys.map((column) => row?.[column])),
       };
     }
@@ -458,7 +446,6 @@ export function normalizeDashboardPayload(payload) {
           currentLabel: String(rows[0] ?? '').trim(),
           previousLabel: String(rows[1] ?? '').trim(),
           deltaLabel: String(rows[1] ?? '').trim() ? `vs ${String(rows[1]).trim()}` : 'vs previous',
-          format: metric === 'ctr' || metric === 'vtr' ? 'percent' : undefined,
         });
       }
       metrics[keyBase] = compareMetrics;
@@ -507,7 +494,7 @@ export function normalizeDashboardPayload(payload) {
       const metricsSpec = (Array.isArray(block.metrics) ? block.metrics : [])
         .map((metric) => {
           if (typeof metric === 'string') {
-            return { key: metric, label: titleizeDashboardKey(metric), format: inferMetricFormat(metric, collection?.[0]?.[metric]) };
+            return { key: metric, label: titleizeDashboardKey(metric), format: inferMetricFormat(collection?.[0]?.[metric]) };
           }
           const key = String(metric?.key || metric?.field || metric?.id || metric?.metricKey || metric?.label || '').trim();
           if (!key) return null;
@@ -515,7 +502,7 @@ export function normalizeDashboardPayload(payload) {
             ...metric,
             key,
             label: String(metric?.label || '').trim() || titleizeDashboardKey(key),
-            format: metric?.format || inferMetricFormat(key, collection?.[0]?.[key]),
+            format: metric?.format || inferMetricFormat(collection?.[0]?.[key]),
           };
         })
         .filter(Boolean);
@@ -704,7 +691,7 @@ export function normalizeDashboardPayload(payload) {
             name: entry?.name || entry?.label || titleizeDashboardKey(value),
             value,
             type: entry?.kind || entry?.type || chartType,
-            format: entry?.format || inferMetricFormat(value, collection?.[0]?.[value]),
+            format: entry?.format || inferMetricFormat(collection?.[0]?.[value]),
             axis: entry?.axis || 'left',
             color: entry?.color,
           };
@@ -765,7 +752,7 @@ export function normalizeDashboardPayload(payload) {
           label,
           name: label,
           value: label,
-          format: block.chart.format || inferMetricFormat(yKey, collection?.[0]?.[yKey]),
+          format: block.chart.format || inferMetricFormat(collection?.[0]?.[yKey]),
         }));
         return {
           ...block,
@@ -816,7 +803,7 @@ export function normalizeDashboardPayload(payload) {
             values: [{
               label: block.chart.label || titleizeDashboardKey(yKey),
               value: yKey,
-              format: block.chart.format || inferMetricFormat(yKey, collection?.[0]?.[yKey]),
+              format: block.chart.format || inferMetricFormat(collection?.[0]?.[yKey]),
             }],
             palette: block.chart.palette || DEFAULT_DASHBOARD_PALETTE,
           },

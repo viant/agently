@@ -648,6 +648,7 @@ export default function Root() {
   const workspaceTheme = useWorkspaceStyle()?.state;
   const [sectionDestination, setSectionDestination] = useState('');
   const [sectionView, setSectionView] = useState(null);
+  const closedSectionWindowRef = useRef(null);
   const [brandMount, setBrandMount] = useState(null);
   const [profileMount, setProfileMount] = useState(null);
   const navigationTriggerRef = useRef(null);
@@ -734,6 +735,7 @@ export default function Root() {
   ).trim();
   const conversationHeading = useConversationHeading(mainConversationId, sectionNavigation);
   const shellNavigation = useShellNavigation({enabled: sectionNavigation, section: appSection, destination: sectionDestination, conversationId: mainConversationId,
+    waitForStartup:waitForUIBridgeReady,
     onRestore: entry => {
       setAppSection(entry.section);
       setSectionDestination(entry.destination || '');
@@ -1604,7 +1606,9 @@ export default function Root() {
                 openWorkspaceSettingsWindow(mainConversationId);setWorkspacePresentationMode('split');setActiveSurface('workspace');
               }}
               onSectionPresentationChange={setSectionNavigation}
+              closedSectionWindowRef={closedSectionWindowRef}
               onSectionWindow={(entry, title, section, destination, error, overview) => {
+                if (entry) closedSectionWindowRef.current = null;
                 setSectionView({windowId: entry?.windowId, title, section, destination, error, overview});
               }}
               brandRef={setBrandMount}
@@ -1644,6 +1648,10 @@ export default function Root() {
             {workspaceSearchHeader && isCompactShell && <ShellIconButton ref={navigationTriggerRef} icon="lucide:menu" label="Open navigation"
               className="app-workspace-navigation-trigger" data-testid="sidebar-toggle" aria-expanded={isSidebarOpen} onClick={() => setIsSidebarOpen(true)}/>}
             {showAppSection ? <AppSectionContent noHeaderTabs={workspaceSearchHeader} headerMount={viewerHeaderMount} window={sectionWindow}
+              onCloseWindow={windowId => {
+                if (windowId === currentSectionView?.windowId) closedSectionWindowRef.current = windowId;
+                return removeWindow(windowId);
+              }}
               navigation={sectionWindow?.windowId === currentSectionView?.windowId ? shellNavigation : null}
               title={workspaceOverview ? 'Overview' : currentSectionView?.overview ? currentSectionView.overview.title || 'My workspace' : appSectionTitle} error={currentSectionView?.error} overview={currentSectionView?.overview}
               content={workspaceOverview ? <ForgeThemeBoundary presentation="document" windowKey="workspace-overview"><SampleDashboard/></ForgeThemeBoundary> : undefined}/> : null}

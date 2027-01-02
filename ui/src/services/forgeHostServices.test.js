@@ -2,7 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('./chatStore', () => ({getProjection: vi.fn(), subscribe: vi.fn()}));
 
-vi.mock('./agentlyClient', () => ({client: {}, getAuthMeSilently: vi.fn(), getReportRestoreScope: vi.fn(), getAuthenticatedWindowCacheScope: vi.fn()}));
+const preset = vi.hoisted(() => ({session: undefined}));
+vi.mock('./agentlyClient', () => ({
+  client: {},
+  get datePresetSession() { return preset.session; },
+  getAuthMeSilently: vi.fn(),
+  getReportRestoreScope: vi.fn(),
+  getAuthenticatedWindowCacheScope: vi.fn(),
+}));
 
 vi.mock('./permissionService', () => ({applyPermission: vi.fn()}));
 
@@ -107,6 +114,13 @@ import { forgeHostServices } from './forgeHostServices';
 import {showToast} from './httpClient';
 
 describe('forgeHostServices', () => {
+  it('exposes the current preset session to Forge', () => {
+    expect(forgeHostServices.datePresetSession).toBeUndefined();
+    preset.session = {read: vi.fn(), write: vi.fn()};
+    expect(forgeHostServices.datePresetSession).toBe(preset.session);
+    preset.session = undefined;
+    expect(forgeHostServices.datePresetSession).toBeUndefined();
+  });
   it('exposes the existing host notification service to authored page actions',()=>{
     expect(forgeHostServices.notifications.show).toBe(showToast);
   });
