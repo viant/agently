@@ -16,7 +16,7 @@ require (
 	github.com/viant/agently-core v0.1.61-0.20270102035102-c6775d054b46
 	github.com/viant/datly v1.2.1-0.20261229203755-fdfc519e6f35
 	github.com/viant/embedius v0.5.8-0.20261108015858-2dbb2e0a515a // indirect
-	github.com/viant/forge v0.3.47-0.20270102023452-7e817c6bfdd9
+	github.com/viant/forge v0.3.47-0.20270102043528-34f59b813f5d
 	github.com/viant/jsonrpc v0.25.2-0.20261113180529-6b4100cf455d
 	github.com/viant/linager v0.1.0 // indirect
 	github.com/viant/mcp v0.24.2-0.20261123190721-fe65ff2ff9ca
