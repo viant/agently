@@ -13,7 +13,7 @@ require (
 	github.com/stretchr/testify v1.12.1
 	github.com/viant/afs v1.30.1
 	github.com/viant/afsc v1.18.0
-	github.com/viant/agently-core v0.1.60
+	github.com/viant/agently-core v0.1.61-0.20270102035102-c6775d054b46
 	github.com/viant/datly v1.2.1-0.20261229203755-fdfc519e6f35
 	github.com/viant/embedius v0.5.8-0.20261108015858-2dbb2e0a515a // indirect
 	github.com/viant/forge v0.3.47-0.20270102023452-7e817c6bfdd9
