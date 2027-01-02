@@ -2,7 +2,7 @@
 import React from 'react';
 import {afterEach, expect, it, vi} from 'vitest';
 import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
-import {SettingProvider, activeWindows, selectedWindowId, addWindow, removeWindow} from 'forge/core';
+import {SettingProvider, activeWindows, selectedTabId, selectedWindowId, addWindow, removeWindow} from 'forge/core';
 import {getWindowContext} from 'forge/core/context/registry.js';
 import {resolveTableLink} from 'forge/utils/tableLink.js';
 import {useShellNavigation} from '../hooks/useShellNavigation.js';
@@ -66,7 +66,8 @@ function Directory({entry, destination}) {
 }
 
 async function mountDirectory({detail, link=recordLink, denied=false, denyRows=false, denyChild=false, dynamic=false, pendingList, pendingChild, multipleSources=false,
-  destination=listRoute, listKey='window://example/list', containerId='items', rows=[{id:51,name:'First'},{id:52,name:'Second'}], href, idLink, idColumn}={}) {
+  destination=listRoute, listKey='window://example/list', containerId='items', rows=[{id:51,name:'First'},{id:52,name:'Second'}], href, idLink, idColumn,
+  relationship}={}) {
   vi.stubGlobal('ResizeObserver',class {observe(){} unobserve(){} disconnect(){}});
   const query = new URLSearchParams({section:'workspaces', destination, retain:'yes'});
   if (detail) query.set('detail',detail);
@@ -74,6 +75,28 @@ async function mountDirectory({detail, link=recordLink, denied=false, denyRows=f
   const reads=[];
   vi.stubGlobal('matchMedia',()=>({matches:false,addEventListener(){},removeEventListener(){}}));
   const column = {id:'name',type:'link',name:'Item',link};
+  const detailFields = [{id:'detailName',type:'text',label:'Detail data',scope:'windowForm',dataField:'value'}];
+  const detailContent = relationship ? {
+    id:'detail',kind:'details.page',containers:[
+      {id:'breadcrumbs',role:'details-breadcrumbs',dataSourceRef:'relationship',fetchData:false,containers:[
+        {id:'relatedCrumb',role:relationship.unrendered ? 'details-breadcrumb-label' : 'details-breadcrumb-parent',
+          title:'Related',dataSourceRef:'relationship',fetchData:false,
+          visibleWhen:{source:'metrics',field:'relatedId',gt:0,
+            ...(relationship.missingConditionSource && {dataSourceRef:'unavailable'})},
+          ...(relationship.hidden && {hiddenWhen:{source:'metrics',field:'relatedId',gt:0}}),
+          ...(relationship.gated && {hiddenWhen:{source:'windowForm',field:'EnableRelationship',notEquals:true}}),
+          items:[{id:'relatedLink',type:'link',scope:'metrics',dataField:'relatedName',link:{
+            kind:'window',windowKey:'related',windowTitle:'Related entry',identityParameters:['RelatedId'],
+            ...(relationship.revision && {revision:relationship.revision}),
+            parameters:{RelatedId:{source:'metrics',selector:'relatedId',wrap:'array'}},
+          }}]},
+        {id:'currentCrumb',role:'details-breadcrumb-current',
+          items:[{id:'currentLabel',type:'label',value:'Current entry'}]},
+      ]},
+      ...(relationship.gated ? [] : [{id:'relationshipSource',dataSourceRef:'relationship',fetchData:true}]),
+      {id:'detailFields',items:detailFields},
+    ],
+  } : {id:'detail',items:detailFields};
   const listRead = vi.fn(()=>denyRows ? new Response('Forbidden',{status:403}) : new Response(JSON.stringify({rows}),
     {headers:{'Content-Type':'application/json'}}));
   vi.stubGlobal('fetch',vi.fn(async url=>{
@@ -83,7 +106,19 @@ async function mountDirectory({detail, link=recordLink, denied=false, denyRows=f
       if (pendingList) await pendingList;
       return result;
     }
+    if (relationship && path.endsWith('/relationship')) {
+      reads.push('relationship');
+      if (relationship.pending) await relationship.pending;
+      return new Response(JSON.stringify({metrics:{relatedId:relationship.id, relatedName:'Related entry'}}),
+        {headers:{'Content-Type':'application/json'}});
+    }
     if (!path.includes('/forge/window/')) throw Error('Unexpected service request');
+    if (relationship && path.endsWith('/related')) {
+      reads.push('related');
+      const data = {namespace:'Related',view:{content:{id:'related',
+        items:[{id:'relatedName',type:'text',label:'Related data',scope:'windowForm',dataField:'value'}]}}};
+      return new Response(JSON.stringify({data}),{headers:{'Content-Type':'application/json'}});
+    }
     const isList=path.endsWith('/'+listKey.split('/').at(-1));
     reads.push(isList?'list':'detail');
     if (!isList && pendingChild) await pendingChild;
@@ -99,7 +134,9 @@ async function mountDirectory({detail, link=recordLink, denied=false, denyRows=f
         {id:containerId,...(dynamic ? {dataSourceRefs:{all:'items'},dataSourceRefSelector:'viewMode'} : {dataSourceRef:'items'}),
           fetchData:true,table:{columns:idLink ? [column,{id:'id',name:'ID',type:'link',link:idLink,...idColumn}] : [column]}},
       ]}},
-    }:{namespace:'Detail',view:{content:{id:'detail',items:[{id:'detailName',type:'text',label:'Detail data',scope:'windowForm',dataField:'value'}]}}};
+    }:{namespace:'Detail',...(relationship && {dataSource:{relationship:{autoFetch:!relationship.gated,
+      service:{uri:'/relationship',endpoint:'appAPI'},selectors:{metrics:'metrics'}}}}),
+      view:{content:detailContent}};
     return new Response(JSON.stringify({data}),{headers:{'Content-Type':'application/json'}});
   }));
   const entry=addWindow('Directory',null,listKey,null,true,dynamic?{viewMode:'all'}:{},{region:'app.section'});
@@ -119,6 +156,86 @@ async function mountDirectory({detail, link=recordLink, denied=false, denyRows=f
   });
   return {entry,open,reads,app,listRead};
 }
+
+const nestedDetail = id => JSON.stringify([JSON.parse(detailQuery(52)),['relatedCrumb','relatedLink','RelatedId',id]]);
+
+it('restores native metric breadcrumb visits with Back, Forward and a copied URL', async()=>{
+  const relationship = {id:73};
+  const original = await mountDirectory({relationship});
+  fireEvent.click(screen.getByRole('button',{name:'Second'}));
+  await screen.findByLabelText('Detail data');
+  const directURL = window.location.href;
+  const directId = selectedWindowId.peek();
+  expect(new URL(directURL).searchParams.get('detail')).toBe(detailQuery(52));
+  fireEvent.click(await screen.findByText('Related entry'));
+  await screen.findByLabelText('Related data');
+  const nestedURL = window.location.href;
+  const nestedId = selectedWindowId.peek();
+  expect(new URL(nestedURL).searchParams.get('detail')).toBe(nestedDetail(73));
+  expect(activeWindows.peek().find(tab=>tab.windowId === nestedId))
+    .toMatchObject({parentKey:directId,parameters:{RelatedId:[73]}});
+  act(()=>window.history.back());
+  await waitFor(()=>expect(selectedWindowId.peek()).toBe(directId));
+  expect(window.location.href).toBe(directURL);
+  act(()=>window.history.forward());
+  await waitFor(()=>expect(selectedWindowId.peek()).toBe(nestedId));
+  expect(window.location.href).toBe(nestedURL);
+  expect(original.reads).toEqual(['list','detail','relationship','related']);
+
+  original.app.unmount();
+  for (const tab of [...activeWindows.peek()]) removeWindow(tab.windowId);
+  let finishRead;
+  const pending = new Promise(resolve=>{finishRead = resolve;});
+  const copied = await mountDirectory({relationship:{...relationship,pending},href:nestedURL});
+  await waitFor(()=>expect(copied.reads).toEqual(['list','detail','relationship']));
+  expect(screen.queryByLabelText('Related data')).toBeNull();
+  await act(async()=>finishRead());
+  await screen.findByLabelText('Related data');
+  expect(copied.reads).toEqual(['list','detail','relationship','related']);
+  expect(window.location.href).toBe(nestedURL);
+  expect(window.history.state.agentlyShell.index).toBe(0);
+});
+
+it.each([
+  {id:74}, {id:73,hidden:true}, {id:73,unrendered:true},
+  {id:73,missingConditionSource:true}, {id:73,revision:'7'},
+])('keeps an unavailable metric breadcrumb from opening on reload %#', async relationship=>{
+  const {entry, reads} = await mountDirectory({relationship,detail:nestedDetail(73)});
+  await screen.findByLabelText('Detail data');
+  const parent = activeWindows.peek().find(tab=>tab.parentKey === entry.windowId);
+  await waitFor(()=>expect(getWindowContext(parent.windowId)?.Context('relationship').signals.control.peek().loaded).toBe(true));
+  expect(reads).toEqual(['list','detail','relationship']);
+  expect(activeWindows.peek().some(tab=>tab.parentKey === parent.windowId)).toBe(false);
+  expect(window.history.state.agentlyShell.index).toBe(0);
+  expect(new URL(window.location.href).searchParams.get('detail')).toBe(nestedDetail(73));
+});
+
+it('lets a user leave a copied breadcrumb whose source is gated by visibility', async()=>{
+  const {entry, reads} = await mountDirectory({relationship:{id:73,gated:true},detail:nestedDetail(73)});
+  await screen.findByLabelText('Detail data');
+  expect(reads).toEqual(['list','detail']);
+  expect(new URL(window.location.href).searchParams.get('detail')).toBe(nestedDetail(73));
+  act(()=>{
+    selectedTabId.value = entry.windowId;
+    selectedWindowId.value = entry.windowId;
+  });
+  await waitFor(()=>expect(new URL(window.location.href).searchParams.has('detail')).toBe(false));
+});
+
+it('leaves the selected list in place when a superseded breadcrumb read completes', async()=>{
+  let finishRead;
+  const pending = new Promise(resolve=>{finishRead = resolve;});
+  const {entry, reads} = await mountDirectory({relationship:{id:73,pending},detail:nestedDetail(73)});
+  await waitFor(()=>expect(reads).toEqual(['list','detail','relationship']));
+  act(()=>{
+    selectedTabId.value = entry.windowId;
+    selectedWindowId.value = entry.windowId;
+  });
+  await waitFor(()=>expect(new URL(window.location.href).searchParams.has('detail')).toBe(false));
+  await act(async()=>finishRead());
+  expect(selectedWindowId.peek()).toBe(entry.windowId);
+  expect(reads).toEqual(['list','detail','relationship']);
+});
 
 it.each([undefined,detailQuery(52)])('isolates a malformed sibling when indexing a list and restoring a valid link %#', async detail=>{
   const {entry,reads,listRead}=await mountDirectory({detail,idLink:{...recordLink,windowKey:'../detail'}});
